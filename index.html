@@ -2795,6 +2795,10 @@ let pspPopupPieMonth = '';
 const PSP_PIE_COLORS = ['#e8001c','#7dd3fc','#22c55e','#f59e0b','#a78bfa','#f472b6','#14b8a6','#facc15','#fb923c','#60a5fa','#94a3b8','#4ade80','#c084fc','#f87171'];
 function pspPopupToggle(v){ pspPopupInclPvr = !!v; openPspPopup(); }
 function pspPopupSetPie(v){ pspPopupPieMonth = v; openPspPopup(); }
+let pspPopupMethod = '';     /* '' = all methods, otherwise lowercase method key */
+let pspPopupKind = 'tot';    /* 'tot' = deposits + withdrawals, 'dep', 'wd' */
+function pspPopupSetMethod(v){ pspPopupMethod = v; openPspPopup(); }
+function pspPopupSetKind(v){ pspPopupKind = v; openPspPopup(); }
 function openPspPopup(){
   const isEn = currentLang==='en';
   const ms = pnlMonths().filter(function(m){ return pnlDb[m] && pnlDb[m].psp; }).slice(-12);
@@ -2805,13 +2809,28 @@ function openPspPopup(){
   const esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   const pct2 = function(a,b){ return (a!==null && b) ? (a/b*100).toFixed(2).replace('.',',')+'%' : '—'; };
 
+  /* method filter: '' = all methods; otherwise one method (matched by lowercase name).
+     kind filter: 'tot' = deposits + withdrawals (+ chargeback), 'dep' or 'wd' only. */
+  const mKey = function(n){ return n.toLowerCase().replace(/\s+/g,' ').trim(); };
+  const methodNames = {};
+  ms.forEach(function(m){ const p=pnlDb[m].psp; ['dep','wd','other'].forEach(function(kind){ p[kind].forEach(function(x){ const k=mKey(x.m); if(!methodNames[k] || (/^[a-z]/.test(methodNames[k]) && /^[A-Z]/.test(x.m))) methodNames[k]=x.m; }); }); });
+  if(pspPopupMethod && !methodNames[pspPopupMethod]) pspPopupMethod = '';
+  const mFind = function(list){ return list.find(function(x){ return mKey(x.m)===pspPopupMethod; }); };
   const rows = ms.map(function(m){
     const p = pnlDb[m].psp;
-    const fDep = v(p.cashless.dep && p.cashless.dep.fee), fWd = v(p.cashless.wd && p.cashless.wd.fee);
-    const fCb = p.other.reduce(function(a,o){ const x=v(o.fee); return x===null?a:add(a,x); }, null);
-    const cost = add(fDep, fWd, fCb);
-    const vDep = v((p.total.dep || p.cashless.dep || {}).vol), vWd = v((p.total.wd || p.cashless.wd || {}).vol);
-    const vol = add(vDep, vWd);
+    let fDep, fWd, fCb, vDep, vWd;
+    if(!pspPopupMethod){
+      fDep = v(p.cashless.dep && p.cashless.dep.fee); fWd = v(p.cashless.wd && p.cashless.wd.fee);
+      fCb = p.other.reduce(function(a,o){ const x=v(o.fee); return x===null?a:add(a,x); }, null);
+      vDep = v((p.total.dep || p.cashless.dep || {}).vol); vWd = v((p.total.wd || p.cashless.wd || {}).vol);
+    } else {
+      const d = mFind(p.dep), w = mFind(p.wd), o = mFind(p.other);
+      fDep = d ? v(d.fee) : null; fWd = w ? v(w.fee) : null; fCb = o ? v(o.fee) : null;
+      vDep = d ? v(d.vol) : null; vWd = w ? v(w.vol) : null;
+      if(vWd!==null) vWd = Math.abs(vWd);
+    }
+    const cost = pspPopupKind==='dep' ? fDep : (pspPopupKind==='wd' ? fWd : add(fDep, fWd, fCb));
+    const vol  = pspPopupKind==='dep' ? vDep : (pspPopupKind==='wd' ? vWd : add(vDep, vWd));
     const ggr = pnlVal(m, ch, 'TOTAL', 'actuals', 'GGR/Rake');
     return {m:m, cost:cost, ggr:ggr, vol:vol, vDep:vDep, vWd:vWd, fDep:fDep, fWd:fWd, fCb:fCb,
             pGgr:(cost!==null && ggr) ? cost/ggr*100 : null, pVol:(cost!==null && vol) ? cost/vol*100 : null};
@@ -2840,7 +2859,8 @@ function openPspPopup(){
   const popup = document.getElementById('pnl-popup');
   popup.style.width = 'min(1000px,96vw)';
   document.getElementById('pnl-popup-title').textContent = 'PSP Processing fees';
-  document.getElementById('pnl-popup-sub').innerHTML = (pspPopupInclPvr ? 'TOTAL (Online + PVR)' : 'Online') + ' — ' + ml(ms[0]) + ' → ' + ml(ms[ms.length-1]);
+  const kindLbl = pspPopupKind==='dep' ? (isEn?'Deposits':'Depositi') : (pspPopupKind==='wd' ? (isEn?'Withdrawals':'Prelievi') : (isEn?'Total transacted':'Totale transato'));
+  document.getElementById('pnl-popup-sub').innerHTML = (pspPopupInclPvr ? 'TOTAL (Online + PVR)' : 'Online') + ' — ' + esc(pspPopupMethod ? methodNames[pspPopupMethod] : (isEn?'All methods':'Tutti i metodi')) + ' — ' + kindLbl + ' — ' + ml(ms[0]) + ' → ' + ml(ms[ms.length-1]);
 
   const tableRows = rows.slice().reverse().map(function(r){
     return `<tr><td style="font-size:12px;color:var(--text2)">${ml(r.m)}</td>
@@ -2866,11 +2886,23 @@ function openPspPopup(){
         <input type="checkbox" ${pspPopupInclPvr?'checked':''} onchange="pspPopupToggle(this.checked)">
         ${isEn?'Include PVR (off = Online only: fees, volumes and GGR)':'Includi PVR (spento = solo Online: fee, volumi e GGR)'}
       </label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--text2)">
+        ${isEn?'Method':'Metodo'}
+        <select onchange="pspPopupSetMethod(this.value)" style="font-size:12px">
+          <option value="">${isEn?'All methods':'Tutti i metodi'}</option>
+          ${Object.keys(methodNames).sort(function(a,b){ return methodNames[a].localeCompare(methodNames[b]); }).map(function(k){ return `<option value="${esc(k)}"${pspPopupMethod===k?' selected':''}>${esc(methodNames[k])}</option>`; }).join('')}
+        </select>
+        <select onchange="pspPopupSetKind(this.value)" style="font-size:12px">
+          <option value="tot"${pspPopupKind==='tot'?' selected':''}>${isEn?'Total transacted':'Totale transato'}</option>
+          <option value="dep"${pspPopupKind==='dep'?' selected':''}>${isEn?'Deposits':'Depositi'}</option>
+          <option value="wd"${pspPopupKind==='wd'?' selected':''}>${isEn?'Withdrawals':'Prelievi'}</option>
+        </select>
+      </div>
     </div>
     <div style="position:relative;height:280px"><canvas id="psp-popup-chart"></canvas></div>
     <div style="overflow-x:auto;margin-top:16px"><table><thead><tr>
       <th>${isEn?'Month':'Mese'}</th><th class="th-num">${isEn?'PSP cost':'Costo PSP'}</th><th class="th-num">% GGR</th>
-      <th class="th-num">${isEn?'Transacted volume':'Volume transato'}</th><th class="th-num">${isEn?'% of volume':'% su transato'}</th>
+      <th class="th-num">${pspPopupKind==='dep'?(isEn?'Deposit volume':'Volume depositi'):(pspPopupKind==='wd'?(isEn?'Withdrawal volume':'Volume prelievi'):(isEn?'Transacted volume':'Volume transato'))}</th><th class="th-num">${isEn?'% of volume':'% su volume'}</th>
       <th class="th-num">Dep / ${isEn?'Wd':'Prel'}</th>
     </tr></thead><tbody>${tableRows}</tbody></table></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;flex-wrap:wrap;gap:10px">
