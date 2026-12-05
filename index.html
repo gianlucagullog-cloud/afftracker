@@ -2799,7 +2799,17 @@ let pspPopupMethod = '';     /* '' = all methods, otherwise lowercase method key
 let pspPopupKind = 'tot';    /* 'tot' = deposits + withdrawals, 'dep', 'wd' */
 function pspPopupSetMethod(v){ pspPopupMethod = v; openPspPopup(); }
 function pspPopupSetKind(v){ pspPopupKind = v; openPspPopup(); }
+let pspPopupView = 'cost';   /* 'cost' = costs & incidence, 'share' = PSP share ranking */
+let pspShareKind = 'tot';
+function pspPopupSetView(v){ pspPopupView = v; openPspPopup(); }
+function pspShareSetKind(v){ pspShareKind = v; openPspPopup(); }
+function pspViewTabs(){
+  const isEn = currentLang==='en';
+  const b = function(v, txt){ const on = pspPopupView===v; return `<button onclick="pspPopupSetView('${v}')" style="font-size:12px;padding:6px 12px;border-radius:8px;cursor:pointer;border:1px solid ${on?'var(--sky)':'var(--border)'};background:${on?'rgba(125,211,252,.15)':'transparent'};color:${on?'var(--text)':'var(--text2)'};font-weight:${on?700:400}">${txt}</button>`; };
+  return `<div style="display:flex;gap:6px;margin-bottom:14px">${b('cost', isEn?'Costs & incidence':'Costi e incidenza')}${b('share','PSP share')}</div>`;
+}
 function openPspPopup(){
+  if(pspPopupView==='share') return pspShareRender();
   const isEn = currentLang==='en';
   const ms = pnlMonths().filter(function(m){ return pnlDb[m] && pnlDb[m].psp; }).slice(-12);
   if(!ms.length){ showToast(isEn?'No PSP detail available':'Nessun dettaglio PSP disponibile','error'); return; }
@@ -2880,7 +2890,7 @@ function openPspPopup(){
   };
   const sumObj = function(o){ return Object.keys(o).reduce(function(a,k){ return a+o[k]; },0); };
 
-  document.getElementById('pnl-popup-body').innerHTML = `
+  document.getElementById('pnl-popup-body').innerHTML = pspViewTabs() + `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer">
         <input type="checkbox" ${pspPopupInclPvr?'checked':''} onchange="pspPopupToggle(this.checked)">
@@ -2948,6 +2958,89 @@ function openPspPopup(){
   window.cPspPieTot = pie('psp-pie-tot', shares.tot);
   window.cPspPieDep = pie('psp-pie-dep', shares.dep);
   window.cPspPieWd  = pie('psp-pie-wd',  shares.wd);
+}
+
+/* ── PSP SHARE: month-by-month ranking of each method's share of the transacted volume ── */
+function pspShareRender(){
+  const isEn = currentLang==='en';
+  const ms = pnlMonths().filter(function(m){ return pnlDb[m] && pnlDb[m].psp; }).slice(-12);
+  if(!ms.length){ showToast(isEn?'No PSP detail available':'Nessun dettaglio PSP disponibile','error'); return; }
+  const ch = pspPopupInclPvr ? 'TOTAL' : 'ONLINE';
+  const kinds = pspShareKind==='tot' ? ['dep','wd'] : [pspShareKind];
+  const esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  const keyOf = function(n){ return n.toLowerCase().replace(/\s+/g,' ').trim(); };
+  const names = {};
+  /* vol[m][k] = volume of method k in month m */
+  const vol = {}, tot = {};
+  ms.forEach(function(m){
+    const p = pnlDb[m].psp; vol[m] = {}; tot[m] = 0;
+    kinds.forEach(function(kind){
+      p[kind].forEach(function(x){
+        const k = keyOf(x.m); if(!names[k] || (/^[a-z]/.test(names[k]) && /^[A-Z]/.test(x.m))) names[k] = x.m;
+        const o = x.vol && x.vol[ch]; const val = (o===undefined||o===null) ? 0 : Math.abs(o);
+        if(!val) return;
+        vol[m][k] = (vol[m][k]||0) + val; tot[m] += val;
+      });
+    });
+  });
+  const share = function(m,k){ return tot[m] ? (vol[m][k]||0)/tot[m]*100 : null; };
+  const last = ms[ms.length-1];
+  const keys = Object.keys(names).filter(function(k){ return ms.some(function(m){ return vol[m][k]; }); })
+    .sort(function(a,b){ return (share(last,b)||0)-(share(last,a)||0) || ms.reduce(function(s,m){ return s+(vol[m][b]||0)-(vol[m][a]||0); },0); });
+  const rankOf = {};
+  ms.forEach(function(m){ rankOf[m] = {}; keys.filter(function(k){ return vol[m][k]; }).sort(function(a,b){ return vol[m][b]-vol[m][a]; }).forEach(function(k,i){ rankOf[m][k] = i+1; }); });
+  const colorOf = {}; keys.forEach(function(k,i){ colorOf[k] = PSP_PIE_COLORS[i % PSP_PIE_COLORS.length]; });
+  const kindLbl = pspShareKind==='dep' ? (isEn?'Deposits':'Depositi') : (pspShareKind==='wd' ? (isEn?'Withdrawals':'Prelievi') : (isEn?'Total transacted':'Totale transato'));
+
+  const popup = document.getElementById('pnl-popup');
+  popup.style.width = 'min(1100px,96vw)';
+  document.getElementById('pnl-popup-title').textContent = 'PSP share';
+  document.getElementById('pnl-popup-sub').innerHTML = (pspPopupInclPvr ? 'TOTAL (Online + PVR)' : 'Online') + ' — ' + kindLbl + ' — ' + ml(ms[0]) + ' → ' + ml(ms[ms.length-1]);
+
+  const dispMs = ms.slice().reverse();
+  const head = dispMs.map(function(m){ return `<th class="th-num">${ml(m)}</th>`; }).join('');
+  const body = keys.map(function(k, i){
+    const cells = dispMs.map(function(m, j){
+      const sh = vol[m][k] ? share(m,k) : null;
+      if(sh===null) return `<td class="td-num" style="color:var(--text3)">—</td>`;
+      const prevM = dispMs[j+1]; const prev = prevM && vol[prevM][k] ? share(prevM,k) : null;
+      const d = prev===null ? null : sh-prev;
+      const arrow = d===null || Math.abs(d)<0.05 ? '' : `<span style="color:${d>0?'#22c55e':'#f87171'};font-size:9px;margin-left:3px">${d>0?'▲':'▼'}</span>`;
+      return `<td class="td-num">${sh.toFixed(1).replace('.',',')}%${arrow}<div style="font-size:10px;color:var(--text3)">#${rankOf[m][k]} · ${fe(vol[m][k])}</div></td>`;
+    }).join('');
+    return `<tr><td style="position:sticky;left:0;background:var(--card-bg);font-size:12px;white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${colorOf[k]};margin-right:6px"></span>${i+1}. ${esc(names[k])}</td>${cells}</tr>`;
+  }).join('');
+  const totRow = `<tr style="font-weight:700;background:rgba(125,211,252,.05)"><td style="position:sticky;left:0;background:var(--card-bg)">${isEn?'Total':'Totale'}</td>${dispMs.map(function(m){ return `<td class="td-num">${fe(tot[m])}</td>`; }).join('')}</tr>`;
+
+  document.getElementById('pnl-popup-body').innerHTML = pspViewTabs() + `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer">
+        <input type="checkbox" ${pspPopupInclPvr?'checked':''} onchange="pspPopupToggle(this.checked)">
+        ${isEn?'Include PVR (off = Online only)':'Includi PVR (spento = solo Online)'}
+      </label>
+      <select onchange="pspShareSetKind(this.value)" style="font-size:12px">
+        <option value="tot"${pspShareKind==='tot'?' selected':''}>${isEn?'Total transacted':'Totale transato'}</option>
+        <option value="dep"${pspShareKind==='dep'?' selected':''}>${isEn?'Deposits':'Depositi'}</option>
+        <option value="wd"${pspShareKind==='wd'?' selected':''}>${isEn?'Withdrawals':'Prelievi'}</option>
+      </select>
+    </div>
+    <div style="position:relative;height:300px"><canvas id="psp-share-chart"></canvas></div>
+    <div style="font-size:11px;color:var(--text3);margin:14px 0 6px">${isEn?'Ranking by share in':'Ranking per quota a'} ${ml(last)} · ${isEn?'cells: share, monthly rank, volume; ▲▼ vs previous month':'celle: quota, posizione nel mese, volume; ▲▼ rispetto al mese prima'}</div>
+    <div style="overflow-x:auto"><table><thead><tr><th style="position:sticky;left:0;background:var(--card-bg)">${isEn?'Method':'Metodo'}</th>${head}</tr></thead><tbody>${body}${totRow}</tbody></table></div>`;
+
+  document.getElementById('pnl-popup-overlay').style.display='block';
+  popup.style.display='block';
+  document.body.style.overflow='hidden';
+  ['cPspBar','cPspPieTot','cPspPieDep','cPspPieWd','cPspShare','cDcBar','cDcPie'].forEach(function(k){ if(window[k]){ window[k].destroy(); window[k]=null; } });
+  window.cPspShare = new Chart(document.getElementById('psp-share-chart'), {type:'bar',
+    data:{labels:ms.map(ml), datasets:keys.map(function(k){ return {label:names[k], data:ms.map(function(m){ return vol[m][k] ? share(m,k) : 0; }), backgroundColor:colorOf[k], stack:'s'}; })},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{position:'right', labels:{color:'#94a3b8', font:{size:10}, boxWidth:10}},
+        tooltip:{mode:'index', intersect:false, filter:function(c){ return c.parsed.y>0; }, itemSort:function(a,b){ return b.parsed.y-a.parsed.y; },
+          callbacks:{label:function(c){ return c.dataset.label+': '+c.parsed.y.toFixed(1).replace('.',',')+'%'; }}}},
+      scales:{x:{stacked:true, ticks:{color:'#94a3b8', font:{size:11}}, grid:{display:false}},
+        y:{stacked:true, max:100, ticks:{color:'#64748b', callback:function(x){ return x+'%'; }}, grid:{color:'rgba(128,128,128,0.1)'}}}}
+  });
 }
 
 /* ── DIRECT COSTS CHARTS POPUP ──
