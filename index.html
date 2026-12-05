@@ -4204,41 +4204,100 @@ function renderPnl(){
     const labelTd = function(txt, indent, strong){
       return `<td style="position:sticky;left:0;background:var(--card-bg);font-size:${strong?12:11}px;padding-left:${indent}px;${isSingleMonth?'padding-top:5px;padding-bottom:5px;':''}color:${strong?'var(--text)':'var(--text2)'};${strong?'font-weight:700;':''}">${txt}</td>`;
     };
-    const section = function(kind, title){
-      /* section total: cashless fee vs total transacted, with cashless incidence too */
+    /* Tree under PSP Processing fees, each node expandable:
+         ▸ Totale per metodo  → every method: total fee, with Dep / Prel split and fee % on its own volume
+         ▸ Totale depositi    → every method, deposits only
+         ▸ Totale prelievi    → every method, withdrawals only
+         ▸ Altre fee          → other fees by provider */
+    const isEn = currentLang==='en';
+    const su = isEn ? 'of' : 'su';
+    const node = function(key, title, cellsHtml){
+      const open = pnlExpandedGroups.has(key);
+      const arr = `<span style="display:inline-block;width:14px;color:var(--sky)">${open?'▾':'▸'}</span>`;
+      return `<tr class="clickable-row pnl-row" onclick="togglePnlGroup('${key}')" style="cursor:pointer;background:rgba(125,211,252,.05)">${labelTd(arr+title, 32, true)}${cellsHtml}</tr>`;
+    };
+    const val = function(o){ if(!o) return null; const v=o[channel]; return v===undefined?null:v; };
+    /* methods, merged across deposits / withdrawals / other fees by lowercase name */
+    const methods = [];
+    const keyOf = function(n){ return n.toLowerCase().replace(/\s+/g,' ').trim(); };
+    const addName = function(n){
+      const k = keyOf(n); let e = methods.find(function(x){ return x.k===k; });
+      if(!e){ e = {k:k, name:n}; methods.push(e); }
+      else if(/^[a-z]/.test(e.name) && /^[A-Z]/.test(n)) e.name = n;   /* prefer the capitalised spelling */
+    };
+    displayMs.slice().reverse().forEach(function(m){ const p=pspOf(m); if(!p) return; p.dep.forEach(function(x){ addName(x.m); }); p.wd.forEach(function(x){ addName(x.m); }); p.other.forEach(function(x){ addName(x.m); }); });
+    const pickM = function(m, kind, k, field){
+      const p=pspOf(m); if(!p) return null;
+      const x=p[kind].find(function(y){ return keyOf(y.m)===k; });
+      return x ? val(x[field]) : null;
+    };
+    const sumM = function(ms, kind, k, field){ return pspSum(ms, function(m){ return pickM(m, kind, k, field); }); };
+    const add = function(){ let s=0, any=false; for(let i=0;i<arguments.length;i++){ if(arguments[i]!==null){ s+=arguments[i]; any=true; } } return any?s:null; };
+    const line = function(label, f, v){
+      if(f===null && !v) return '';
+      if(f===null) return label+' '+(isEn?'no fee':'nessuna fee')+' · '+fe(v);
+      return label+' '+fe(f)+' · '+pspPct(f,v)+' '+su+' '+(v?fe(v):'—');
+    };
+
+    /* 1. Totale per metodo */
+    const totFee = function(ms){ return pspSum(ms, function(m){ const p=pspOf(m); if(!p) return null;
+      return add(val(p.cashless.dep && p.cashless.dep.fee), val(p.cashless.wd && p.cashless.wd.fee), pspSum(p.other, function(o){ return val(o.fee); })); }); };
+    html += node('PSP:metodi', isEn?'Total by method':'Totale per metodo', pspCells(totFee, function(){ return ''; }, true));
+    if(pnlExpandedGroups.has('PSP:metodi')){
+      methods.forEach(function(e){
+        const fD=function(ms){ return sumM(ms,'dep',e.k,'fee'); }, vD=function(ms){ return sumM(ms,'dep',e.k,'vol'); };
+        const fW=function(ms){ return sumM(ms,'wd',e.k,'fee'); },  vW=function(ms){ return sumM(ms,'wd',e.k,'vol'); };
+        const fO=function(ms){ return sumM(ms,'other',e.k,'fee'); };
+        const fT=function(ms){ return add(fD(ms), fW(ms), fO(ms)); };
+        if(fT(displayMs)===null && !vD(displayMs) && !vW(displayMs)) return;
+        html += `<tr class="pnl-row">${labelTd(pspEsc(e.name), 48, false)}${pspCells(fT, function(ms){
+          const vt = add(vD(ms), vW(ms)), ft = fT(ms);
+          const parts = [];
+          if(ft!==null && vt) parts.push(pspPct(ft,vt)+' '+su+' '+fe(vt));
+          const d = line('Dep', fD(ms), vD(ms)); if(d) parts.push(d);
+          const w = line(isEn?'Wd':'Prel', fW(ms), vW(ms)); if(w) parts.push(w);
+          const o = fO(ms); if(o) parts.push((isEn?'Other ':'Altre ')+fe(o));
+          return parts.join('<br>');
+        })}</tr>`;
+      });
+    }
+
+    /* 2./3. Totale depositi / Totale prelievi, then split by method */
+    const section = function(kind, key, title){
       const feeT = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless[kind] && p.cashless[kind].fee; }); }); };
       const volT = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return (p.total[kind] || p.cashless[kind] || {}).vol; }); }); };
       const volC = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless[kind] && p.cashless[kind].vol; }); }); };
-      let out = `<tr class="pnl-row" style="background:rgba(125,211,252,.05)">${labelTd(title, 32, true)}${pspCells(feeT, function(ms){
+      let out = node(key, title, pspCells(feeT, function(ms){
         const f=feeT(ms), vt=volT(ms), vc=volC(ms);
-        return pspPct(f,vt)+' '+(currentLang==='en'?'of':'su')+' '+(vt===null?'—':fe(vt))+(vc!==null && vc!==vt ? '<br>cashless '+pspPct(f,vc) : '');
-      }, true)}</tr>`;
-      const names = [];
-      displayMs.slice().reverse().forEach(function(m){ const p=pspOf(m); if(p) p[kind].forEach(function(x){ if(!names.includes(x.m)) names.push(x.m); }); });
-      names.forEach(function(name){
-        const pick = function(m, field){ const p=pspOf(m); if(!p) return null; const x=p[kind].find(function(y){ return y.m===name; }); if(!x) return null; const v=x[field][channel]; return v===undefined?null:v; };
-        const feeF = function(ms){ return pspSum(ms, function(m){ return pick(m,'fee'); }); };
-        const volF = function(ms){ return pspSum(ms, function(m){ return pick(m,'vol'); }); };
+        return pspPct(f,vt)+' '+su+' '+(vt===null?'—':fe(vt))+(vc!==null && vc!==vt ? '<br>cashless '+pspPct(f,vc) : '');
+      }, true));
+      if(!pnlExpandedGroups.has(key)) return out;
+      methods.forEach(function(e){
+        const feeF = function(ms){ return sumM(ms, kind, e.k, 'fee'); };
+        const volF = function(ms){ return sumM(ms, kind, e.k, 'vol'); };
         if(feeF(displayMs)===null && !volF(displayMs)) return;
-        out += `<tr class="pnl-row">${labelTd(pspEsc(name), 48, false)}${pspCells(feeF, function(ms){
+        out += `<tr class="pnl-row">${labelTd(pspEsc(e.name), 48, false)}${pspCells(feeF, function(ms){
           const f=feeF(ms), v=volF(ms);
           if(v===null || v===0) return '';
-          return f===null ? (currentLang==='en'?'no fee · ':'nessuna fee · ')+fe(v) : pspPct(f,v)+' '+(currentLang==='en'?'of':'su')+' '+fe(v);
+          return f===null ? (isEn?'no fee · ':'nessuna fee · ')+fe(v) : pspPct(f,v)+' '+su+' '+fe(v);
         })}</tr>`;
       });
       return out;
     };
-    html += section('dep', currentLang==='en'?'Deposits':'Depositi');
-    html += section('wd', currentLang==='en'?'Withdrawals':'Prelievi');
-    const otherNames = [];
-    displayMs.forEach(function(m){ const p=pspOf(m); if(p) p.other.forEach(function(x){ if(!otherNames.includes(x.m)) otherNames.push(x.m); }); });
-    const otherVals = otherNames.map(function(name){
-      return {name:name, fn:function(ms){ return pspSum(ms, function(m){ const p=pspOf(m); if(!p) return null; const x=p.other.find(function(y){ return y.m===name; }); return x ? (x.fee[channel]===undefined?null:x.fee[channel]) : null; }); }};
-    }).filter(function(o){ const v=o.fn(displayMs); return v!==null && v!==0; });
-    if(otherVals.length){
-      const otherT = function(ms){ return pspSum(otherVals.map(function(o){ return o; }), function(o){ return o.fn(ms); }); };
-      html += `<tr class="pnl-row" style="background:rgba(125,211,252,.05)">${labelTd(currentLang==='en'?'Other fees':'Altre fee', 32, true)}${pspCells(otherT, function(){ return ''; }, true)}</tr>`;
-      otherVals.forEach(function(o){ html += `<tr class="pnl-row">${labelTd(pspEsc(o.name), 48, false)}${pspCells(o.fn, function(){ return ''; })}</tr>`; });
+    html += section('dep', 'PSP:dep', isEn?'Total deposits':'Totale depositi');
+    html += section('wd', 'PSP:wd', isEn?'Total withdrawals':'Totale prelievi');
+
+    /* 4. Altre fee */
+    const otherT = function(ms){ return pspSum(ms, function(m){ const p=pspOf(m); return p ? pspSum(p.other, function(o){ return val(o.fee); }) : null; }); };
+    if(otherT(displayMs)){
+      html += node('PSP:altre', isEn?'Other fees':'Altre fee', pspCells(otherT, function(){ return ''; }, true));
+      if(pnlExpandedGroups.has('PSP:altre')){
+        methods.forEach(function(e){
+          const fO=function(ms){ return sumM(ms,'other',e.k,'fee'); };
+          const v=fO(displayMs); if(v===null || v===0) return;
+          html += `<tr class="pnl-row">${labelTd(pspEsc(e.name), 48, false)}${pspCells(fO, function(){ return ''; })}</tr>`;
+        });
+      }
     }
     return html;
   }
