@@ -3719,7 +3719,11 @@ function handlePnlFile(e){
       const rowMonth   = rows[0]||[];
       const rowChannel = rows[1]||[];
       const rowSegment = rows[2]||[];
-      const rowMetric  = rows[4]||[];
+      /* the Actuals/Fcst/Achieved header sits on row 5 in the original export and on
+         row 4 in the SharePoint "PNL vs Forecast Monthly" sheet: pick whichever has it */
+      const hasMetricHeader = function(r){ return (r||[]).some(function(v){ return /^\s*actuals?\s*$/i.test(String(v||'')); }); };
+      const metricRowIdx = hasMetricHeader(rows[4]) ? 4 : (hasMetricHeader(rows[3]) ? 3 : 4);
+      const rowMetric  = rows[metricRowIdx]||[];
 
       /* find month block start columns */
       const monthBlocks = [];
@@ -3776,8 +3780,9 @@ function handlePnlFile(e){
                            PVR:{TOTAL:{actuals:{},fcst:{},achieved:{}},SPORT:{actuals:{},fcst:{},achieved:{}},CASINO:{actuals:{},fcst:{},achieved:{}}}};
 
         /* walk every indicator row (1-indexed in original sheet => rows array idx = rowNum-1) */
-        for(let r=5;r<rows.length;r++){
-          const label = normPnlLabel((rows[r]||[])[0]);
+        for(let r=metricRowIdx+1;r<rows.length;r++){
+          const rawLabel = normPnlLabel((rows[r]||[])[0]);
+          const label = PNL_LABEL_ALIASES[rawLabel] || rawLabel;
           if(!label) continue;
           const dataRow = rows[r]||[];
           Object.keys(colMap).forEach(function(cStr){
@@ -3794,6 +3799,12 @@ function handlePnlFile(e){
         parsedByMonth[b.monthKey] = {channels};
       });
 
+      /* PSP detail (optional): per-method volumes and fees from the "PSP" sheet */
+      try{
+        const pspByMonth = parsePspSheet(wb);
+        Object.keys(pspByMonth).forEach(function(mk){ if(parsedByMonth[mk]) parsedByMonth[mk].psp = pspByMonth[mk]; });
+      }catch(pspErr){ console.warn('[P&L] PSP sheet non letto:', pspErr); }
+
       pnlPendingMonths = monthBlocks.map(b=>b.monthKey).sort();
       pnlPendingData = parsedByMonth;
       showPnlPreview();
@@ -3808,7 +3819,11 @@ function handlePnlFile(e){
 function showPnlPreview(){
   if(!pnlPendingData) return;
   document.getElementById('pnl-preview-content').innerHTML =
-    `<div class="preview-stat">${currentLang==='en'?'Months detected':'Mesi rilevati'}: <strong>${pnlPendingMonths.map(ml).join(', ')}</strong></div>`;
+    `<div class="preview-stat">${currentLang==='en'?'Months detected':'Mesi rilevati'}: <strong>${pnlPendingMonths.map(ml).join(', ')}</strong></div>` +
+    (function(){
+      const pspMs = pnlPendingMonths.filter(function(mk){ return pnlPendingData[mk] && pnlPendingData[mk].psp; });
+      return `<div class="preview-stat">${currentLang==='en'?'PSP detail':'Dettaglio PSP'}: <strong>${pspMs.length ? pspMs.map(ml).join(', ') : '—'}</strong></div>`;
+    })();
   document.getElementById('pnl-preview-zone').style.display='block';
 }
 
@@ -3877,6 +3892,87 @@ function cleanPnlNumber(raw, isPercent){
   const v = parseFloat(s);
   if(isNaN(v)) return null;
   return isPct ? v/100 : v;
+}
+
+/* Labels used in the SharePoint report -> labels used by this table */
+const PNL_LABEL_ALIASES = {
+  'Affiliate Commission':'Affiliates revenue share',
+  'PVR Agent Commission':'PVR Agent Comission',
+  'KYC (SumSub + SPID)':'KYC (SumSub)',
+  'Audit - Profesional fees':'Audit - Profesional fees (Crowe Bompani)'
+};
+
+/* ── PSP detail ──────────────────────────────────────────────
+   Reads the "PSP FEE" section of the "PSP" sheet. For every month block
+   (date header on the row above "PSP FEE") the columns are, from the block start:
+   +0 volume All, +1 volume Online, +2 volume PVR, +3 accounting volume,
+   +4 fee All, +5/+6 fee %, +7 fee Online, +8 fee PVR.
+   Result per month: { dep:[{m,vol,fee}], wd:[...], other:[{m,fee}],
+                       cashless:{dep:{vol,fee}, wd:{vol,fee}}, total:{dep:{vol}, wd:{vol}}, feeAll:{...} }
+   where vol / fee are {TOTAL, ONLINE, PVR}. */
+function pspNum(v){
+  if(v===null||v===undefined) return null;
+  let s = String(v).replace(/[€\s]/g,'');
+  if(!s || s==='-') return null;
+  const neg = /^\(.*\)$/.test(s) || s.startsWith('-');
+  s = s.replace(/[()\-]/g,'').replace(/,/g,'');
+  const n = parseFloat(s);
+  if(isNaN(n)) return null;
+  return neg ? -n : n;
+}
+function pspMonthKey(v){
+  if(v instanceof Date && !isNaN(v)) return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0');
+  const m = String(v||'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);   /* m/d/yy */
+  if(!m) return null;
+  let y = +m[3]; if(y<100) y += 2000;
+  return y+'-'+String(+m[1]).padStart(2,'0');
+}
+function parsePspSheet(wb){
+  const sn = wb.SheetNames.find(function(n){ return n.trim().toUpperCase()==='PSP'; });
+  if(!sn) return {};
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:null, raw:false});
+  const norm = function(v){ return String(v==null?'':v).replace(/\s+/g,' ').trim(); };
+  let feeRow = -1;
+  for(let r=0;r<rows.length && feeRow<0;r++){
+    if((rows[r]||[]).some(function(v){ return norm(v).toUpperCase()==='PSP FEE'; })) feeRow = r;
+  }
+  if(feeRow<1) return {};
+  let headerRow = -1;
+  for(let r=feeRow;r<Math.min(rows.length, feeRow+6);r++){
+    if(norm((rows[r]||[])[1]).toLowerCase()==='channel'){ headerRow = r; break; }
+  }
+  if(headerRow<0) return {};
+  const dateCells = rows[feeRow-1]||[];
+  const out = {};
+  for(let c=3;c<dateCells.length;c++){
+    const mk = pspMonthKey(dateCells[c]);
+    if(!mk) continue;
+    const res = {dep:[], wd:[], other:[], cashless:{}, total:{}, feeAll:null};
+    for(let r=headerRow+1;r<rows.length;r++){
+      const row = rows[r]||[];
+      const method = norm(row[1]), type = norm(row[2]).toLowerCase();
+      if(!method) continue;
+      if(method.toLowerCase().startsWith('finance system')) break;
+      const kind = type.startsWith('dep') ? 'dep' : (type.startsWith('with') ? 'wd' : (type.includes('fee') ? 'other' : (type==='all' ? 'all' : null)));
+      if(!kind) continue;
+      const vol = {TOTAL:pspNum(row[c]), ONLINE:pspNum(row[c+1]), PVR:pspNum(row[c+2])};
+      const fee = {TOTAL:pspNum(row[c+4]), ONLINE:pspNum(row[c+7]), PVR:pspNum(row[c+8])};
+      const ml_ = method.toLowerCase();
+      if(ml_.startsWith('total cashless')){
+        if(kind==='all') res.feeAll = fee; else res.cashless[kind] = {vol:vol, fee:fee};
+      } else if(ml_==='total'){
+        if(kind==='dep'||kind==='wd') res.total[kind] = {vol:vol};
+      } else if(kind==='dep'||kind==='wd'){
+        if(vol.TOTAL===null && fee.TOTAL===null) continue;
+        res[kind].push({m:method, vol:vol, fee:fee});
+      } else if(kind==='other'){
+        if(fee.TOTAL===null) continue;
+        res.other.push({m:method, fee:fee});
+      }
+    }
+    if(res.dep.length || res.wd.length) out[mk] = res;
+  }
+  return out;
 }
 
 function pnlVal(monthKey, channel, segment, metric, indicator){
@@ -4056,6 +4152,97 @@ function renderPnl(){
     }).join('');
   }
 
+  /* ── PSP Processing fees: expandable detail by method (from the "PSP" sheet) ──
+     Shown for Actuals with Segmento = Totale (PSP costs have no Sport/Casino split).
+     Main row: cost + % GGR + incidence on transacted volume (deposits / withdrawals).
+     Detail: every method, deposits and withdrawals, with fee, volume and fee %. */
+  const PSP_LABEL = 'PSP Processing fees';
+  const pspOk = metric==='actuals' && segment==='TOTAL' && displayMs.some(function(m){ return pnlDb[m] && pnlDb[m].psp; });
+  const pspEsc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  const pspSub = function(txt){ return txt ? `<div style="font-size:10px;color:var(--text3);font-weight:400;margin-top:1px;white-space:nowrap">${txt}</div>` : ''; };
+  const pspPct = function(a,b){ return (a!==null && b) ? (a/b*100).toFixed(2).replace('.',',')+'%' : '—'; };
+  const pspSum = function(ms, fn){ let s=0, any=false; ms.forEach(function(m){ const v=fn(m); if(v!==null && v!==undefined && !isNaN(v)){ s+=v; any=true; } }); return any ? s : null; };
+  const pspOf = function(m){ return (pnlDb[m] && pnlDb[m].psp) || null; };
+  const pspGet = function(m, path){ /* path: function(psp) -> {TOTAL,ONLINE,PVR} | undefined */
+    const p = pspOf(m); if(!p) return null; const o = path(p); if(!o) return null; const v = o[channel]; return (v===undefined) ? null : v; };
+  function pspCells(valueFn, subFn, bold){
+    const fmt = function(v){ return v===null ? '<span style="color:var(--text3)">—</span>' : fe(v); };
+    const tdS = cellPad ? ` style="padding:${cellPad}"` : '';
+    const totS = ` style="${cellPad?'padding:'+cellPad+';':''}border-left:2px solid var(--border);font-weight:700"`;
+    const tot = isMultiMonth ? `<td class="td-num"${totS}>${fmt(valueFn(displayMs))}${pspSub(subFn(displayMs))}</td>` : '';
+    return tot + displayMs.map(function(m){ return `<td class="td-num"${tdS}>${bold?'<b>':''}${fmt(valueFn([m]))}${bold?'</b>':''}${pspSub(subFn([m]))}</td>`; }).join('');
+  }
+  function pspIncidenceText(ms){
+    const fd = pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless.dep && p.cashless.dep.fee; }); });
+    const vd = pspSum(ms, function(m){ return pspGet(m, function(p){ return (p.total.dep || p.cashless.dep || {}).vol; }); });
+    const fw = pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless.wd && p.cashless.wd.fee; }); });
+    const vw = pspSum(ms, function(m){ return pspGet(m, function(p){ return (p.total.wd || p.cashless.wd || {}).vol; }); });
+    if(fd===null && fw===null) return '';
+    return (currentLang==='en'?'Dep ':'Dep ')+pspPct(fd,vd)+' · '+(currentLang==='en'?'Wd ':'Prel ')+pspPct(fw,vw);
+  }
+  function pspMainRow(){
+    const isOpen = pnlExpandedGroups.has(PSP_LABEL);
+    const arrow = `<span style="display:inline-block;width:14px;color:var(--sky)">${isOpen?'▾':'▸'}</span>`;
+    const popupIcon = `<span onclick="event.stopPropagation();openPnlPopup('${PSP_LABEL}')" title="${currentLang==='en'?'View 12-month detail':'Vedi dettaglio 12 mesi'}" style="margin-left:8px;color:var(--text3);cursor:pointer;font-size:11px">📊</span>`;
+    const cells = pspOk ? pspCells(
+      function(ms){ return pspSum(ms, function(m){ return pnlVal(m, channel, segment, metric, PSP_LABEL); }); },
+      function(ms){
+        const v = pspSum(ms, function(m){ return pnlVal(m, channel, segment, metric, PSP_LABEL); });
+        const g = pspSum(ms, function(m){ return pnlVal(m, channel, segment, metric, 'GGR/Rake'); });
+        const ggrTxt = (v!==null && g) ? (v/g*100).toFixed(1)+'% GGR' : '';
+        const inc = pspIncidenceText(ms);
+        return ggrTxt + (inc ? (ggrTxt?'<br>':'')+inc : '');
+      }) : cellsForWithIncidence(PSP_LABEL);
+    let html = `<tr class="clickable-row pnl-row" onclick="togglePnlGroup('${PSP_LABEL}')" style="cursor:pointer"><td style="position:sticky;left:0;background:var(--card-bg);font-size:12px;padding-left:16px;${isSingleMonth?'padding-top:6px;padding-bottom:6px;':''}color:var(--text2)">${arrow}${PSP_LABEL}${popupIcon}</td>${cells}</tr>`;
+    if(!isOpen) return html;
+    if(!pspOk){
+      const why = segment!=='TOTAL' ? (currentLang==='en'?'PSP detail is available with Segment = Total':'Dettaglio PSP disponibile con Segmento = Totale')
+               : metric!=='actuals' ? (currentLang==='en'?'PSP detail is available for Actuals':'Dettaglio PSP disponibile solo per Actuals')
+               : (currentLang==='en'?'No PSP detail for these months':'Nessun dettaglio PSP per questi mesi');
+      return html + `<tr><td colspan="${displayMs.length+(isMultiMonth?2:1)}" style="padding-left:48px;font-size:11px;color:var(--text3)">${why}</td></tr>`;
+    }
+    const labelTd = function(txt, indent, strong){
+      return `<td style="position:sticky;left:0;background:var(--card-bg);font-size:${strong?12:11}px;padding-left:${indent}px;${isSingleMonth?'padding-top:5px;padding-bottom:5px;':''}color:${strong?'var(--text)':'var(--text2)'};${strong?'font-weight:700;':''}">${txt}</td>`;
+    };
+    const section = function(kind, title){
+      /* section total: cashless fee vs total transacted, with cashless incidence too */
+      const feeT = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless[kind] && p.cashless[kind].fee; }); }); };
+      const volT = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return (p.total[kind] || p.cashless[kind] || {}).vol; }); }); };
+      const volC = function(ms){ return pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless[kind] && p.cashless[kind].vol; }); }); };
+      let out = `<tr class="pnl-row" style="background:rgba(125,211,252,.05)">${labelTd(title, 32, true)}${pspCells(feeT, function(ms){
+        const f=feeT(ms), vt=volT(ms), vc=volC(ms);
+        return pspPct(f,vt)+' '+(currentLang==='en'?'of':'su')+' '+(vt===null?'—':fe(vt))+(vc!==null && vc!==vt ? '<br>cashless '+pspPct(f,vc) : '');
+      }, true)}</tr>`;
+      const names = [];
+      displayMs.slice().reverse().forEach(function(m){ const p=pspOf(m); if(p) p[kind].forEach(function(x){ if(!names.includes(x.m)) names.push(x.m); }); });
+      names.forEach(function(name){
+        const pick = function(m, field){ const p=pspOf(m); if(!p) return null; const x=p[kind].find(function(y){ return y.m===name; }); if(!x) return null; const v=x[field][channel]; return v===undefined?null:v; };
+        const feeF = function(ms){ return pspSum(ms, function(m){ return pick(m,'fee'); }); };
+        const volF = function(ms){ return pspSum(ms, function(m){ return pick(m,'vol'); }); };
+        if(feeF(displayMs)===null && !volF(displayMs)) return;
+        out += `<tr class="pnl-row">${labelTd(pspEsc(name), 48, false)}${pspCells(feeF, function(ms){
+          const f=feeF(ms), v=volF(ms);
+          if(v===null || v===0) return '';
+          return f===null ? (currentLang==='en'?'no fee · ':'nessuna fee · ')+fe(v) : pspPct(f,v)+' '+(currentLang==='en'?'of':'su')+' '+fe(v);
+        })}</tr>`;
+      });
+      return out;
+    };
+    html += section('dep', currentLang==='en'?'Deposits':'Depositi');
+    html += section('wd', currentLang==='en'?'Withdrawals':'Prelievi');
+    const otherNames = [];
+    displayMs.forEach(function(m){ const p=pspOf(m); if(p) p.other.forEach(function(x){ if(!otherNames.includes(x.m)) otherNames.push(x.m); }); });
+    const otherVals = otherNames.map(function(name){
+      return {name:name, fn:function(ms){ return pspSum(ms, function(m){ const p=pspOf(m); if(!p) return null; const x=p.other.find(function(y){ return y.m===name; }); return x ? (x.fee[channel]===undefined?null:x.fee[channel]) : null; }); }};
+    }).filter(function(o){ const v=o.fn(displayMs); return v!==null && v!==0; });
+    if(otherVals.length){
+      const otherT = function(ms){ return pspSum(otherVals.map(function(o){ return o; }), function(o){ return o.fn(ms); }); };
+      html += `<tr class="pnl-row" style="background:rgba(125,211,252,.05)">${labelTd(currentLang==='en'?'Other fees':'Altre fee', 32, true)}${pspCells(otherT, function(){ return ''; }, true)}</tr>`;
+      otherVals.forEach(function(o){ html += `<tr class="pnl-row">${labelTd(pspEsc(o.name), 48, false)}${pspCells(o.fn, function(){ return ''; })}</tr>`; });
+    }
+    return html;
+  }
+
   const POSITIVE_LABELS = ['GGR/Rake','NGR 1st Level','NGR 2nd Level','Gross Profit after Marketing','EBITDA'];
   const NEGATIVE_LABELS = ['BONUS COST','Gaming Taxes','TOTAL COSTS'];
   const clickHint = `<span class="pnl-click-hint" style="margin-left:6px;font-size:10px;color:var(--text3);opacity:.55">↗</span>`;
@@ -4096,6 +4283,7 @@ function renderPnl(){
     const costGroupLabels = ['Direct Costs','Partner Costs','Marketing','Fixed Costs'];
     const isCostGroupForChildren = costGroupLabels.includes(item.label);
     const detailRows = isOpen ? item.children.map(function(childLabel){
+      if(childLabel===PSP_LABEL) return pspMainRow();
       const isMarginChild = childLabel==='Margin';
       const cellsHtml = isCostGroupForChildren ? cellsForWithIncidence(childLabel, isMarginChild) : cellsFor(childLabel, isMarginChild);
       return `<tr class="clickable-row pnl-row" onclick="openPnlPopup('${childLabel}')" style="cursor:pointer"><td style="position:sticky;left:0;background:var(--card-bg);font-size:12px;padding-left:30px;${isSingleMonth?'padding-top:6px;padding-bottom:6px;':''}color:var(--text2)">${childLabel}${clickHint}</td>${cellsHtml}</tr>`;
