@@ -3781,7 +3781,11 @@ function handlePnlFile(e){
 
         /* walk every indicator row (1-indexed in original sheet => rows array idx = rowNum-1) */
         for(let r=metricRowIdx+1;r<rows.length;r++){
-          const rawLabel = normPnlLabel((rows[r]||[])[0]);
+          /* sub-items such as "Flat Fee" / "CPA" (under "Affiliation") carry their name in
+             column B; column B otherwise only holds units ("€", "GGR %", ...) */
+          const colB = normPnlLabel((rows[r]||[])[1]);
+          const colBIsItem = colB && !/[%€]/.test(colB);
+          const rawLabel = colBIsItem ? colB : normPnlLabel((rows[r]||[])[0]);
           const label = PNL_LABEL_ALIASES[rawLabel] || rawLabel;
           if(!label) continue;
           const dataRow = rows[r]||[];
