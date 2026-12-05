@@ -792,6 +792,14 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
           <option value="settimanale" data-i18n="settimanale">Settimanale</option>
         </select>
       </div>
+      <div>
+        <label class="field-label">Promoter dell'export</label>
+        <select id="skin-input" class="field-input">
+          <option value="pvr">marathonbet_pvr-skin (PVR)</option>
+          <option value="mb">marathonbet-skin</option>
+          <option value="tip">marathonbettipster-skin</option>
+        </select>
+      </div>
     </div>
     <div id="preview-zone" style="display:none;margin-bottom:20px">
       <div class="section-label" data-i18n="anteprimaDati">Anteprima dati</div>
@@ -5349,6 +5357,7 @@ function loadDB(){
     const raw=JSON.parse(s);
     db={};
     Object.entries(raw).forEach(([k,v])=>{db[normalizeKey(k)]=filterRowsByNetworkPerm(v);});
+    normalizeAffNetworks();
   }catch(e){}
 }
 function exportCSV(){
@@ -5415,6 +5424,28 @@ function updateBadge(){
   document.getElementById('months-badge').textContent = months().length;
 }
 
+/* Network ("rete") of a row of the statistics export.
+   PVR skin: the first known network found in the point's hierarchy (cod punto, liv 1..4);
+   the Netbreath sub-networks (MasterNetbreath, MBplanetplane…) roll up to SuperNetbreath.
+   Other promoters are one network each. */
+const AFF_NETWORKS = {'TANGO_PVR_NETWORK':'TANGO_PVR_NETWORK','TANGO_WEB_NETWORK':'TANGO_WEB_NETWORK','SUPERNETBREATH':'SuperNetbreath'};
+function affNetworkOf(skin, chain){
+  if(skin==='mb') return 'MARATHONBET_SKIN';
+  if(skin==='tip') return 'MARATHONBET_TIPSTER';
+  for(const c of chain){ const k=(c||'').toString().trim().toUpperCase(); if(AFF_NETWORKS[k]) return AFF_NETWORKS[k]; }
+  return 'ALTRO_PVR';
+}
+/* rows saved before the promoter split only kept liv3||liv2: map those names */
+const AFF_LEGACY_NETWORKS = {'MASTERNETBREATH':'SuperNetbreath','MBPLANETPLANE':'SuperNetbreath','MBPLANETPLANE2':'SuperNetbreath','SUPERNETBREATH':'SuperNetbreath','MARATHON_PVR_NETWORK':'SuperNetbreath','TANGO_PVR_NETWORK':'TANGO_PVR_NETWORK','TANGO_WEB_NETWORK':'TANGO_WEB_NETWORK'};
+function normalizeAffNetworks(){
+  Object.keys(db||{}).forEach(function(m){ (db[m]||[]).forEach(function(r){
+    if(r.skin) return;
+    r.skin = 'pvr';
+    const k = (r.network||'').toUpperCase();
+    r.network = AFF_LEGACY_NETWORKS[k] || (r.aff && r.aff.toUpperCase()==='TANGO_PVR_NETWORK' ? 'TANGO_PVR_NETWORK' : (r.network || 'ALTRO_PVR'));
+  }); });
+}
+
 function handleFile(e){
   if(!isAdminUser){ showToast(currentLang==='en'?'Only the administrator can upload data.':'Solo l\'amministratore può caricare dati.', 'error'); return; }
   const file = e.target.files[0];
@@ -5426,13 +5457,16 @@ function handleFile(e){
     const ws   = wb.Sheets[wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(ws, {header:1});
     if(rows.length < 2){ alert('File non valido o vuoto'); return; }
+    const skin = (document.getElementById('skin-input')||{}).value || 'pvr';
     const h = rows[0].map(x=>(x||'').toString().toLowerCase().trim());
     const i = {
       cat:     h.indexOf('categoria'),
       cod:     h.indexOf('cod punto'),
       padre:   h.indexOf('padre'),
       lv2:     h.indexOf('cod liv 2'),
+      lv1:     h.indexOf('cod liv 1'),
       lv3:     h.indexOf('cod liv 3'),
+      lv4:     h.indexOf('cod liv 4'),
       buyIn:   h.indexOf('buy in'),
       giocato: h.indexOf('giocato'),
       vinto:   h.indexOf('vinto'),
@@ -5446,7 +5480,8 @@ function handleFile(e){
       cat:     (r[i.cat]||'').toString().toLowerCase().trim(),
       aff:     (r[i.cod]||'').toString().trim(),
       padre:   (r[i.padre]||'').toString().trim(),
-      network: (r[i.lv3]||r[i.lv2]||'').toString().trim(),
+      network: affNetworkOf(skin, [r[i.cod], r[i.lv1], r[i.lv2], r[i.lv3], r[i.lv4]]),
+      skin:    skin,
       buyIn:   parseFloat(r[i.buyIn])||0,
       giocato: parseFloat(r[i.giocato])||0,
       vinto:   parseFloat(r[i.vinto])||0,
@@ -5478,7 +5513,9 @@ function showPreview(){
 function confirmUpload(){
   const m = document.getElementById('month-input').value;
   if(!m){ alert(t('selezionaMese')); return; }
-  db[m] = pendingData;
+  /* each export covers one promoter (skin): replace only that skin's rows for the month */
+  const skin = (pendingData[0] && pendingData[0].skin) || 'pvr';
+  db[m] = (db[m]||[]).filter(function(r){ return (r.skin||'pvr')!==skin; }).concat(pendingData);
   saveDB();
   pendingData = null;
   document.getElementById('preview-zone').style.display = 'none';
@@ -6043,6 +6080,7 @@ async function loadFromFirestore(){
         const {monthKey, data} = docData;
         if(monthKey && data) db[normalizeKey(monthKey)] = filterRowsByNetworkPerm(data);
       });
+      normalizeAffNetworks();
       try{ localStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
       updateBadge();
       renderOverview();
