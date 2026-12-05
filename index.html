@@ -2950,6 +2950,116 @@ function openPspPopup(){
   window.cPspPieWd  = pie('psp-pie-wd',  shares.wd);
 }
 
+/* ── DIRECT COSTS CHARTS POPUP ──
+   For the Direct Costs total and each of its items: monthly cost (bars, actual)
+   vs forecast (dashed line), incidence on the relevant GGR (line, right axis),
+   a table, and a doughnut with the composition of Direct Costs.
+   Base for the incidence: Trading Feeds → Sport GGR, Game Providers → Casino GGR,
+   everything else → total GGR. Channel: TOTAL / ONLINE / PVR. */
+const DC_ITEMS = ['Exalogic direct cost','Trading Feeds','Concession fee','RG Contribution','PSP Processing fees','Game Providers'];
+let dcPopupItem = 'Direct Costs';
+let dcPopupChannel = 'TOTAL';
+let dcPopupPieMonth = '';
+function dcBaseSegment(label){ return label==='Trading Feeds' ? 'SPORT' : (label==='Game Providers' ? 'CASINO' : 'TOTAL'); }
+function openDcPopup(label){ if(label) dcPopupItem = label; dcRender(); }
+function dcSet(field, v){ if(field==='item') dcPopupItem=v; else if(field==='ch') dcPopupChannel=v; else dcPopupPieMonth=v; dcRender(); }
+function dcRender(){
+  const isEn = currentLang==='en';
+  const ch = dcPopupChannel, item = dcPopupItem;
+  const ms = pnlMonths().filter(function(m){ return pnlVal(m, 'TOTAL', 'TOTAL', 'actuals', 'Direct Costs')!==null; }).slice(-12);
+  if(!ms.length){ showToast(isEn?'No data':'Nessun dato','error'); return; }
+  const seg = dcBaseSegment(item);
+  const segLbl = seg==='SPORT' ? 'GGR Sport' : (seg==='CASINO' ? 'GGR Casino' : 'GGR');
+  const pct = function(a,b){ return (a!==null && b) ? (a/b*100).toFixed(2).replace('.',',')+'%' : '—'; };
+  const rows = ms.map(function(m){
+    const cost = pnlVal(m, ch, 'TOTAL', 'actuals', item), fc = pnlVal(m, ch, 'TOTAL', 'fcst', item);
+    const base = pnlVal(m, ch, seg, 'actuals', 'GGR/Rake'), baseF = pnlVal(m, ch, seg, 'fcst', 'GGR/Rake');
+    const ggr = pnlVal(m, ch, 'TOTAL', 'actuals', 'GGR/Rake');
+    return {m:m, cost:cost, fc:fc, base:base, ggr:ggr,
+      pBase:(cost!==null && base) ? cost/base*100 : null, pBaseF:(fc!==null && baseF) ? fc/baseF*100 : null,
+      dPct:(cost!==null && fc) ? (cost-fc)/Math.abs(fc)*100 : null};
+  });
+  /* composition of Direct Costs */
+  if(dcPopupPieMonth && dcPopupPieMonth!=='ALL' && !ms.includes(dcPopupPieMonth)) dcPopupPieMonth = '';
+  const pieMs = dcPopupPieMonth==='ALL' ? ms : [dcPopupPieMonth || ms[ms.length-1]];
+  const comp = DC_ITEMS.map(function(l){ return {l:l, v:pieMs.reduce(function(a,m){ const x=pnlVal(m, ch, 'TOTAL', 'actuals', l); return a+(x||0); },0)}; }).filter(function(x){ return x.v>0; });
+  const compTot = comp.reduce(function(a,x){ return a+x.v; },0);
+  const colors = ['#60a5fa','#f59e0b','#a78bfa','#14b8a6','#e8001c','#22c55e'];
+
+  const popup = document.getElementById('pnl-popup');
+  popup.style.width = 'min(1000px,96vw)';
+  document.getElementById('pnl-popup-title').textContent = item;
+  document.getElementById('pnl-popup-sub').innerHTML = ch + ' — ' + (isEn?'incidence on ':'incidenza su ') + segLbl + ' — ' + ml(ms[0]) + ' → ' + ml(ms[ms.length-1]);
+
+  const opt = function(val, cur, txt){ return `<option value="${val}"${val===cur?' selected':''}>${txt}</option>`; };
+  const tableRows = rows.slice().reverse().map(function(r){
+    const dCol = r.dPct===null ? 'var(--text3)' : (r.dPct>0 ? '#f87171' : '#22c55e');
+    return `<tr><td style="font-size:12px;color:var(--text2)">${ml(r.m)}</td>
+      <td class="td-num">${r.cost===null?'—':fe(r.cost)}</td>
+      <td class="td-num">${r.fc===null?'—':fe(r.fc)}</td>
+      <td class="td-num" style="color:${dCol}">${r.dPct===null?'—':(r.dPct>0?'+':'')+r.dPct.toFixed(1).replace('.',',')+'%'}</td>
+      <td class="td-num">${r.base===null?'—':fe(r.base)}</td>
+      <td class="td-num">${pct(r.cost, r.base)}</td>
+      ${seg!=='TOTAL' ? `<td class="td-num" style="font-size:11px;color:var(--text3)">${pct(r.cost, r.ggr)}</td>` : ''}</tr>`;
+  }).join('');
+
+  document.getElementById('pnl-popup-body').innerHTML = `
+    <div style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:12px;color:var(--text2)">
+      ${isEn?'Cost':'Voce'}
+      <select onchange="dcSet('item',this.value)" style="font-size:12px">
+        ${opt('Direct Costs', item, isEn?'Direct Costs (total)':'Direct Costs (totale)')}
+        ${DC_ITEMS.map(function(l){ return opt(l, item, l); }).join('')}
+      </select>
+      ${isEn?'Channel':'Canale'}
+      <select onchange="dcSet('ch',this.value)" style="font-size:12px">
+        ${opt('TOTAL', ch, 'TOTAL')}${opt('ONLINE', ch, 'Online')}${opt('PVR', ch, 'PVR')}
+      </select>
+      ${item==='PSP Processing fees' ? `<button onclick="openPspPopup()" style="font-size:12px;cursor:pointer">${isEn?'PSP detail by method →':'Dettaglio PSP per metodo →'}</button>` : ''}
+    </div>
+    <div style="position:relative;height:280px"><canvas id="dc-popup-chart"></canvas></div>
+    <div style="overflow-x:auto;margin-top:16px"><table><thead><tr>
+      <th>${isEn?'Month':'Mese'}</th><th class="th-num">${isEn?'Cost':'Costo'}</th><th class="th-num">Forecast</th><th class="th-num">Δ vs Fcst</th>
+      <th class="th-num">${segLbl}</th><th class="th-num">% ${segLbl}</th>${seg!=='TOTAL'?'<th class="th-num">% GGR</th>':''}
+    </tr></thead><tbody>${tableRows}</tbody></table></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;flex-wrap:wrap;gap:10px">
+      <div style="font-size:13px;font-weight:700;color:var(--text)">${isEn?'Direct Costs composition':'Composizione Direct Costs'} · ${fe(compTot)}</div>
+      <select onchange="dcSet('pie',this.value)" style="font-size:12px">
+        ${opt('ALL', dcPopupPieMonth, (isEn?'All months':'Tutti i mesi')+' ('+ms.length+')')}
+        ${ms.slice().reverse().map(function(m){ return `<option value="${m}"${(dcPopupPieMonth||ms[ms.length-1])===m && dcPopupPieMonth!=='ALL'?' selected':''}>${ml(m)}</option>`; }).join('')}
+      </select>
+    </div>
+    <div style="position:relative;height:300px"><canvas id="dc-popup-pie"></canvas></div>`;
+
+  document.getElementById('pnl-popup-overlay').style.display='block';
+  popup.style.display='block';
+  document.body.style.overflow='hidden';
+
+  ['cDcBar','cDcPie','cPspBar','cPspPieTot','cPspPieDep','cPspPieWd'].forEach(function(k){ if(window[k]){ window[k].destroy(); window[k]=null; } });
+  window.cDcBar = new Chart(document.getElementById('dc-popup-chart'), {
+    data:{labels:rows.map(function(r){ return ml(r.m); }), datasets:[
+      {type:'bar', label:isEn?'Cost (actual)':'Costo (actual)', data:rows.map(function(r){ return r.cost; }), backgroundColor:'rgba(232,0,28,.55)', borderRadius:4, yAxisID:'y', order:3},
+      {type:'line', label:'Forecast', data:rows.map(function(r){ return r.fc; }), borderColor:'#94a3b8', borderDash:[5,4], pointRadius:2, tension:.3, yAxisID:'y', order:2, spanGaps:true},
+      {type:'line', label:'% '+segLbl, data:rows.map(function(r){ return r.pBase; }), borderColor:'#f59e0b', backgroundColor:'#f59e0b', tension:.3, pointRadius:3, yAxisID:'y1', order:1, spanGaps:true},
+      {type:'line', label:'% '+segLbl+' (fcst)', data:rows.map(function(r){ return r.pBaseF; }), borderColor:'#7dd3fc', borderDash:[3,3], pointRadius:2, tension:.3, yAxisID:'y1', order:0, spanGaps:true, hidden:true}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      plugins:{legend:{labels:{color:'#94a3b8', font:{size:11}}},
+        tooltip:{callbacks:{label:function(c){ return c.dataset.yAxisID==='y' ? c.dataset.label+': '+fe(c.parsed.y) : c.dataset.label+': '+(c.parsed.y===null?'—':c.parsed.y.toFixed(2).replace('.',',')+'%'); }}}},
+      scales:{x:{ticks:{color:'#94a3b8', font:{size:11}}, grid:{display:false}},
+        y:{position:'left', ticks:{color:'#64748b', callback:function(x){ return '€'+fn(x); }}, grid:{color:'rgba(128,128,128,0.1)'}},
+        y1:{position:'right', ticks:{color:'#64748b', callback:function(x){ return x.toFixed(1)+'%'; }}, grid:{display:false}}}}
+  });
+  window.cDcPie = new Chart(document.getElementById('dc-popup-pie'), {type:'doughnut',
+    data:{labels:comp.map(function(x){ return x.l; }), datasets:[{data:comp.map(function(x){ return x.v; }),
+      backgroundColor:comp.map(function(x){ return colors[DC_ITEMS.indexOf(x.l)]; }),
+      borderColor:comp.map(function(x){ return x.l===item ? '#fff' : 'rgba(0,0,0,.25)'; }), borderWidth:comp.map(function(x){ return x.l===item ? 3 : 1; })}]},
+    options:{responsive:true, maintainAspectRatio:false, cutout:'45%',
+      plugins:{legend:{position:'right', labels:{color:'#94a3b8', font:{size:11}, boxWidth:10,
+          generateLabels:function(chart){ const d=chart.data; return d.labels.map(function(l,i){ const val=d.datasets[0].data[i]; return {text:l+' '+fe(val)+' · '+(compTot?(val/compTot*100).toFixed(1).replace('.',','):'0')+'%', fillStyle:d.datasets[0].backgroundColor[i], strokeStyle:'transparent', fontColor:'#94a3b8', index:i}; }); }}},
+        tooltip:{callbacks:{label:function(c){ return c.label+': '+fe(c.parsed)+' ('+(compTot?(c.parsed/compTot*100).toFixed(1).replace('.',','):'0')+'%)'; }}}}}
+  });
+}
+
 function closePnlPopup(){
   document.getElementById('pnl-popup-overlay').style.display='none';
   document.getElementById('pnl-popup').style.display='none';
@@ -4504,7 +4614,7 @@ function renderPnl(){
       : (isMultiMonth ? `<td class="td-num" style="border-left:2px solid var(--border)"></td>` : '') + displayMs.map(function(){ return `<td class="td-num"${cellPad?` style="padding:${cellPad}"`:''}></td>`; }).join('');
     const groupBg = isCostGroup ? 'rgba(232,0,28,.07)' : 'rgba(125,211,252,.06)';
     const groupColor = isCostGroup ? '#f87171' : 'var(--text)';
-    const popupIcon = item.summaryLabel ? `<span onclick="event.stopPropagation();openPnlPopup('${item.summaryLabel}')" title="${currentLang==='en'?'View 12-month detail':'Vedi dettaglio 12 mesi'}" style="margin-left:8px;color:var(--text3);cursor:pointer;font-size:11px">📊</span>` : '';
+    const popupIcon = item.summaryLabel ? `<span onclick="event.stopPropagation();${item.label==='Direct Costs'?"openDcPopup('Direct Costs')":"openPnlPopup('"+item.summaryLabel+"')"}" title="${currentLang==='en'?'View 12-month detail':'Vedi dettaglio 12 mesi'}" style="margin-left:8px;color:var(--text3);cursor:pointer;font-size:11px">📊</span>` : '';
     const summaryRow = `<tr class="clickable-row pnl-group-row" onclick="togglePnlGroup('${item.label}')" style="cursor:pointer;font-weight:700;background:${groupBg}">
       <td style="position:sticky;left:0;background:${groupBg};font-size:12px;${labelPad}color:${groupColor}">
         <span style="display:inline-block;width:14px;color:var(--sky)">${arrow}</span>${item.summaryLabel||item.label}${popupIcon}
@@ -4515,7 +4625,8 @@ function renderPnl(){
       if(childLabel===PSP_LABEL) return pspMainRow();
       const isMarginChild = childLabel==='Margin';
       const cellsHtml = isCostGroupForChildren ? cellsForWithIncidence(childLabel, isMarginChild) : cellsFor(childLabel, isMarginChild);
-      return `<tr class="clickable-row pnl-row" onclick="openPnlPopup('${childLabel}')" style="cursor:pointer"><td style="position:sticky;left:0;background:var(--card-bg);font-size:12px;padding-left:30px;${isSingleMonth?'padding-top:6px;padding-bottom:6px;':''}color:var(--text2)">${childLabel}${clickHint}</td>${cellsHtml}</tr>`;
+      const childClick = item.label==='Direct Costs' ? `openDcPopup('${childLabel}')` : `openPnlPopup('${childLabel}')`;
+      return `<tr class="clickable-row pnl-row" onclick="${childClick}" style="cursor:pointer"><td style="position:sticky;left:0;background:var(--card-bg);font-size:12px;padding-left:30px;${isSingleMonth?'padding-top:6px;padding-bottom:6px;':''}color:var(--text2)">${childLabel}${clickHint}</td>${cellsHtml}</tr>`;
     }).join('') : '';
     return summaryRow + detailRows;
   }).join('');
