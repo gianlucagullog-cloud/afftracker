@@ -4208,7 +4208,7 @@ function renderPnl(){
          ▸ Totale per metodo  → every method: total fee, with Dep / Prel split and fee % on its own volume
          ▸ Totale depositi    → every method, deposits only
          ▸ Totale prelievi    → every method, withdrawals only
-         ▸ Altre fee          → other fees by provider */
+         ▸ Chargeback         → chargeback fees by provider ("Othe fee" rows of the PSP sheet) */
     const isEn = currentLang==='en';
     const su = isEn ? 'of' : 'su';
     const node = function(key, title, cellsHtml){
@@ -4256,7 +4256,7 @@ function renderPnl(){
           if(ft!==null && vt) parts.push(pspPct(ft,vt)+' '+su+' '+fe(vt));
           const d = line('Dep', fD(ms), vD(ms)); if(d) parts.push(d);
           const w = line(isEn?'Wd':'Prel', fW(ms), vW(ms)); if(w) parts.push(w);
-          const o = fO(ms); if(o) parts.push((isEn?'Other ':'Altre ')+fe(o));
+          const o = fO(ms); if(o) parts.push('Chargeback '+fe(o));
           return parts.join('<br>');
         })}</tr>`;
       });
@@ -4287,10 +4287,10 @@ function renderPnl(){
     html += section('dep', 'PSP:dep', isEn?'Total deposits':'Totale depositi');
     html += section('wd', 'PSP:wd', isEn?'Total withdrawals':'Totale prelievi');
 
-    /* 4. Altre fee */
+    /* 4. Chargeback */
     const otherT = function(ms){ return pspSum(ms, function(m){ const p=pspOf(m); return p ? pspSum(p.other, function(o){ return val(o.fee); }) : null; }); };
     if(otherT(displayMs)){
-      html += node('PSP:altre', isEn?'Other fees':'Altre fee', pspCells(otherT, function(){ return ''; }, true));
+      html += node('PSP:altre', 'Chargeback', pspCells(otherT, function(){ return ''; }, true));
       if(pnlExpandedGroups.has('PSP:altre')){
         methods.forEach(function(e){
           const fO=function(ms){ return sumM(ms,'other',e.k,'fee'); };
