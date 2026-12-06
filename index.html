@@ -5652,14 +5652,15 @@ function openAffPopup(affCode, contextMonths, contextCat){
       }
     }
     rowsHTML +=
-      '<div class="popup-month-row" style="grid-template-columns:110px 1fr 60px 1fr 70px 1fr">' +
+      '<div class="popup-month-row" onclick="affPopupToggleMonth(\'' + r.month + '\')" title="' + (currentLang==='en'?'Show product split':'Mostra split prodotti') + '" style="grid-template-columns:110px 1fr 60px 1fr 70px 1fr;cursor:pointer">' +
         '<div style="font-weight:600;color:' + (ctxSet.has(r.month) ? 'var(--sky)' : 'var(--text)') + '">' + ml(r.month) + (ctxSet.has(r.month) && ctxSet.size < ms.length ? ' •' : '') + '</div>' +
         '<div style="font-weight:700;color:var(--text)">' + fe(r.rake) + '</div>' +
         '<div>' + deltaBadge + '</div>' +
         '<div style="color:var(--text2)">' + fe(r.giocato) + '</div>' +
         '<div style="color:#7dd3fc;font-weight:600">' + fn(r.conti) + '</div>' +
         '<div><div class="popup-bar-wrap"><div class="popup-bar-fill positive" style="width:' + barW + '%"></div></div></div>' +
-      '</div>';
+      '</div>' +
+      '<div id="affm-' + r.month + '" style="display:none"></div>';
   });
 
   /* ── PRODUCT BREAKDOWN ── */
@@ -5694,7 +5695,9 @@ function openAffPopup(affCode, contextMonths, contextCat){
     }
   }
 
-  var chartHTML = '<div style="position:relative;height:200px;margin:4px 0 16px"><canvas id="aff-popup-chart"></canvas></div>';
+  window.__affPopupCtx = {aff: affCode, cat: cat};
+  var chartHTML = '<div style="position:relative;height:200px;margin:4px 0 16px"><canvas id="aff-popup-chart"></canvas></div>' +
+    '<div style="font-size:11px;color:var(--text3);margin:-6px 0 10px">' + (currentLang==='en'?'Click a month (row or bar) to see its product split.':'Clicca su un mese (riga o barra) per vedere lo split prodotti.') + '</div>';
   document.getElementById('popup-body').innerHTML = kpiHTML + chartHTML + rowsHTML + catHTML;
   document.getElementById('aff-popup-overlay').style.display = 'block';
   document.getElementById('aff-popup').style.display = 'block';
@@ -5708,11 +5711,53 @@ function openAffPopup(affCode, contextMonths, contextCat){
       {type:'line', label: t('thGiocato'), data: affRows.map(function(r){ return +r.giocato.toFixed(0); }), borderColor:'#7dd3fc', backgroundColor:'#7dd3fc', tension:.3, pointRadius:2, yAxisID:'y1', order:1}
     ]},
     options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      onClick:function(ev, els){ if(els && els.length){ affPopupToggleMonth(affRows[els[0].index].month, true); } },
       plugins:{legend:{labels:{color:'#94a3b8', font:{size:11}}}, tooltip:{callbacks:{label:function(c){ return c.dataset.label+': '+fe(c.parsed.y); }}}},
       scales:{x:{ticks:{color:'#94a3b8', font:{size:10}}, grid:{display:false}},
         y:{position:'left', ticks:{color:'#64748b', callback:function(v){ return '€'+fn(v); }}, grid:{color:'rgba(128,128,128,0.1)'}},
         y1:{position:'right', ticks:{color:'#64748b', callback:function(v){ return '€'+fn(v); }}, grid:{display:false}}}}
   });
+}
+
+/* product split of one month inside the affiliate popup (toggle under the month row) */
+function affPopupToggleMonth(m, scroll){
+  var box = document.getElementById('affm-' + m);
+  if(!box || !window.__affPopupCtx) return;
+  if(box.style.display === 'block'){ box.style.display = 'none'; return; }
+  var ctx = window.__affPopupCtx;
+  var rows = (db[m]||[]).filter(function(r){ return r.aff === ctx.aff && (!ctx.cat || r.cat === ctx.cat); });
+  var map = {};
+  rows.forEach(function(r){
+    if(!map[r.cat]) map[r.cat] = {rake:0, giocato:0, vinto:0, bonus:0, tickets:0, conti:0};
+    var c = map[r.cat]; c.rake += +r.rake||0; c.giocato += +r.giocato||0; c.vinto += +r.vinto||0; c.bonus += +r.bonus||0; c.tickets += +r.tickets||0; c.conti = Math.max(c.conti, +r.conti||0);
+  });
+  var cats = Object.entries(map).sort(function(a,b){ return b[1].rake - a[1].rake; });
+  var totRake = cats.reduce(function(s,x){ return s + x[1].rake; }, 0);
+  var isEn = currentLang==='en';
+  var html = '<div style="margin:2px 0 10px 12px;padding:10px 12px;border-left:2px solid var(--sky);background:rgba(125,211,252,.05);border-radius:6px">';
+  html += '<div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:8px">' + (isEn?'Product split':'Split prodotti') + ' — ' + ml(m) + '</div>';
+  if(!cats.length){
+    html += '<div style="font-size:12px;color:var(--text3)">' + (isEn?'No activity this month':'Nessuna attività nel mese') + '</div>';
+  } else {
+    html += '<div style="display:grid;grid-template-columns:130px 1fr 60px 1fr 70px 60px;gap:6px;font-size:10px;color:var(--text3);text-transform:uppercase;margin-bottom:4px"><div>' + (isEn?'Product':'Prodotto') + '</div><div>Rake</div><div>% rake</div><div>' + t('thGiocato') + '</div><div>Payout</div><div>' + t('thContiAttivi') + '</div></div>';
+    cats.forEach(function(x){
+      var c = x[1];
+      var share = totRake ? (c.rake / totRake * 100) : 0;
+      var pay = c.giocato ? (c.vinto / c.giocato * 100) : 0;
+      html += '<div style="display:grid;grid-template-columns:130px 1fr 60px 1fr 70px 60px;gap:6px;align-items:center;font-size:12px;margin-bottom:5px">' +
+        '<div style="display:flex;align-items:center;gap:6px;color:var(--text)"><span style="width:8px;height:8px;border-radius:50%;background:' + (CAT_COLORS[x[0]]||'#64748b') + ';display:inline-block"></span>' + x[0] + '</div>' +
+        '<div style="font-weight:700;color:' + (c.rake<0?'#f87171':'var(--text)') + '">' + fe(c.rake) + '</div>' +
+        '<div style="color:var(--text2)">' + share.toFixed(1).replace('.',',') + '%</div>' +
+        '<div style="color:var(--text2)">' + fe(c.giocato) + '</div>' +
+        '<div style="color:var(--text2)">' + fp(pay) + '</div>' +
+        '<div style="color:#7dd3fc">' + fn(c.conti) + '</div>' +
+      '</div>';
+    });
+  }
+  html += '</div>';
+  box.innerHTML = html;
+  box.style.display = 'block';
+  if(scroll) box.scrollIntoView({behavior:'smooth', block:'center'});
 }
 
 function closeAffPopup(){
