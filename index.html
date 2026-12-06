@@ -2491,6 +2491,10 @@ function renderOperatori(){
   /* ── MULTI MONTH TABLE: per-month columns (Giocato / GGR / Mkt% / Rank / Δ Rank) ── */
   /* Most-recent month first (left to right), specific to this Operatori table */
   const displayMs = filtMs.slice().reverse();
+  /* operator + brand columns stay pinned on the left while scrolling right */
+  const opStickyA = 'position:sticky;left:0;z-index:2;background:var(--card-bg);box-sizing:border-box;width:170px;min-width:170px;max-width:170px';
+  const opStickyB = 'position:sticky;left:170px;z-index:2;background:var(--card-bg);box-sizing:border-box;width:160px;min-width:160px;max-width:160px;box-shadow:2px 0 0 var(--border)';
+  const opStickyMbtBg = 'background:linear-gradient(rgba(232,0,28,.06),rgba(232,0,28,.06)),var(--card-bg)';
   /* alternating subtle background per month block, plus a stronger colored
      divider between blocks, so adjacent months are easy to tell apart at a glance */
   const monthBlockBg = function(idx){ return idx%2===0 ? 'rgba(125,211,252,.03)' : 'transparent'; };
@@ -2593,8 +2597,8 @@ function renderOperatori(){
   <div style="overflow-x:auto">
   <table><thead>
     <tr>
-      <th rowspan="2" style="vertical-align:bottom">${t('operatore')}</th>
-      <th rowspan="2" style="vertical-align:bottom">${t('brand')}</th>
+      <th rowspan="2" style="vertical-align:bottom;${opStickyA};z-index:3">${t('operatore')}</th>
+      <th rowspan="2" style="vertical-align:bottom;${opStickyB};z-index:3">${t('brand')}</th>
       ${variationHeaderCell}
       ${totalHeaderCell}
       ${middleToggleBtn}
@@ -2649,8 +2653,8 @@ function renderOperatori(){
       : `<td style="border-left:2px solid rgba(232,0,28,.3)">${deltaHTML}</td><td>${deltaAvgHTML}</td>`;
     const middleToggleBtnPlaceholder = middleMonths.length ? `<td style="border-left:${monthDivider}"></td>` : '';
     return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs).replace(/"/g,"'")})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
-      <td><div style="font-size:12px;color:var(--text2);max-width:160px;overflow:hidden;text-overflow:ellipsis">${o.operatore}</div></td>
-      <td><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'}">${o.brand}</div></td>
+      <td style="${opStickyA};${isMbt?opStickyMbtBg:''}"><div style="font-size:12px;color:var(--text2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.operatore}</div></td>
+      <td style="${opStickyB};${isMbt?opStickyMbtBg:''}"><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'};max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.brand}</div></td>
       ${variationCells}
       ${totalCells}
       ${middleToggleBtnPlaceholder}
