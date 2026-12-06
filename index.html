@@ -1806,6 +1806,7 @@ function renderOverview(){
   renderCaliWidget();
 }
 
+let afShowTotals=false;   /* Affiliati table: period totals hidden until the user opens them */
 function renderAffiliati(){
   const ms=months();
   if(!ms.length){
@@ -1844,6 +1845,8 @@ function renderAffiliati(){
   const toEl=document.getElementById('af-to');
   let fromV=fromEl?fromEl.value:'';
   let toV=toEl?toEl.value:'';
+  /* no period chosen: default to the last month and the one before it */
+  if(!fromV && !toV){ fromV=ms[Math.max(0,ms.length-2)]; toV=ms[ms.length-1]; }
   if(!fromV) fromV=ms[0];
   if(!toV) toV=ms[ms.length-1];
   let fi=ms.indexOf(fromV), ti=ms.indexOf(toV);
@@ -1929,8 +1932,9 @@ function renderAffiliati(){
       return (!selCat||r.cat===selCat) && (!selNet||r.network===selNet);
     }).forEach(function(r){
       if(!affSet[r.aff]) affSet[r.aff]={aff:r.aff, padre:r.padre, network:r.network, byMonth:{}};
-      if(!affSet[r.aff].byMonth[m]) affSet[r.aff].byMonth[m]={rake:0,giocato:0,conti:0};
+      if(!affSet[r.aff].byMonth[m]) affSet[r.aff].byMonth[m]={rake:0,giocato:0,conti:0,bonus:0};
       affSet[r.aff].byMonth[m].rake    += (+r.rake||0);
+      affSet[r.aff].byMonth[m].bonus   += (+r.bonus||0);
       affSet[r.aff].byMonth[m].giocato += (+r.giocato||0);
       affSet[r.aff].byMonth[m].conti   = Math.max(affSet[r.aff].byMonth[m].conti, (+r.conti||0));
       if(r.padre) affSet[r.aff].padre=r.padre;
@@ -1975,42 +1979,48 @@ function renderAffiliati(){
     affList.sort(function(a,b){return b.totRake-a.totRake;});
   }
 
-  const monthCols=filtMs.map(function(m){
-    return `<th class="th-num" style="border-left:1px solid var(--border)" colspan="3">${ml(m)}</th>`;
+  /* months from the most recent (left) to the oldest (right); totals hidden unless opened */
+  const dispMs=filtMs.slice().reverse();
+  const showTot=afShowTotals;
+  const stickyTh='position:sticky;left:0;z-index:3;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
+  const stickyTd='position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
+  const monthCols=dispMs.map(function(m){
+    return `<th class="th-num" style="border-left:1px solid var(--border);text-align:center" colspan="4">${ml(m)}</th>`;
   }).join('');
-  const monthSubCols=filtMs.map(function(){
-    return `<th class="th-num" style="border-left:1px solid var(--border);font-size:10px">${t('thGiocato')}</th><th class="th-num" style="font-size:10px">${t('thRake')}</th><th class="th-num" style="font-size:10px">${t('thContiAttivi')}</th>`;
+  const monthSubCols=dispMs.map(function(){
+    return `<th class="th-num" style="border-left:1px solid var(--border);font-size:10px">${t('thGiocato')}</th><th class="th-num" style="font-size:10px">${t('thRake')}</th><th class="th-num" style="font-size:10px">${t('thContiAttivi')}</th><th class="th-num" style="font-size:10px">${t('kpiBonus')}</th>`;
   }).join('');
+  const totToggle=`<button onclick="event.stopPropagation();afShowTotals=!afShowTotals;renderAffiliati()" style="margin-left:12px;font-size:11px;padding:3px 10px;border-radius:6px;cursor:pointer;border:1px solid var(--border);background:${showTot?'rgba(125,211,252,.15)':'transparent'};color:var(--text2);text-transform:none;letter-spacing:0">${showTot?(currentLang==='en'?'Hide totals ▾':'Nascondi totali ▾'):(currentLang==='en'?'Show totals ▸':'Mostra totali ▸')}</button>`;
 
   document.getElementById('tbl-affiliati').innerHTML=`
   <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
-    ${t('rankingAffiliati')} — ${ml(firstM)} → ${ml(lastM)} (${filtMs.length} ${currentLang==='en'?'months':'mesi'})
+    ${t('rankingAffiliati')} — ${ml(lastM)} → ${ml(firstM)} (${filtMs.length} ${currentLang==='en'?'months':'mesi'})${totToggle}
   </div>
   <div style="overflow-x:auto">
   <table><thead>
     <tr>
-      <th class="sortable" onclick="sortBy('affiliati','aff')" rowspan="2" style="vertical-align:bottom">${t('thAffiliato')} ${si('affiliati','aff')}</th>
+      <th class="sortable" onclick="sortBy('affiliati','aff')" rowspan="2" style="vertical-align:bottom;${stickyTh}">${t('thAffiliato')} ${si('affiliati','aff')}</th>
       <th rowspan="2" style="vertical-align:bottom">${t('thRagioneSociale')}</th>
-      <th class="sortable" onclick="sortBy('affiliati','rake')" rowspan="2" style="vertical-align:bottom;border-left:2px solid rgba(232,0,28,.3)">${t('totaleRake')} ${si('affiliati','rake')}</th>
+      ${showTot?`<th class="sortable" onclick="sortBy('affiliati','rake')" rowspan="2" style="vertical-align:bottom;border-left:2px solid rgba(232,0,28,.3)">${t('totaleRake')} ${si('affiliati','rake')}</th>
       <th class="sortable" onclick="sortBy('affiliati','giocato')" rowspan="2" style="vertical-align:bottom">${t('totaleGiocato')} ${si('affiliati','giocato')}</th>
-      <th rowspan="2" style="vertical-align:bottom">${t('deltaRakePeriodo')}</th>
+      <th rowspan="2" style="vertical-align:bottom">${t('deltaRakePeriodo')}</th>`:''}
       ${monthCols}
     </tr>
     <tr>${monthSubCols}</tr>
   </thead><tbody>${affList.map(function(a,i){
-    const monthCells=filtMs.map(function(m){
-      const md=a.byMonth[m]||{rake:0,giocato:0,conti:0};
-      return `<td class="td-num" style="border-left:1px solid var(--border)">${fe(md.giocato)}</td><td class="td-num">${fe(md.rake)}</td><td class="td-num" style="color:#7dd3fc">${fn(md.conti)}</td>`;
+    const monthCells=dispMs.map(function(m){
+      const md=a.byMonth[m]||{rake:0,giocato:0,conti:0,bonus:0};
+      return `<td class="td-num" style="border-left:1px solid var(--border)">${fe(md.giocato)}</td><td class="td-num" style="${md.rake<0?'color:#f87171':''}">${fe(md.rake)}</td><td class="td-num" style="color:#7dd3fc">${fn(md.conti)}</td><td class="td-num" style="color:#fbbf24">${fe(md.bonus||0)}</td>`;
     }).join('');
     const deltaHTML = a.deltaRakePct===null
       ? '<span style="color:var(--text3);font-size:12px">—</span>'
       : `<span class="var-chip ${a.deltaRakePct>=0?'var-up':'var-down'}">${a.deltaRakePct>=0?'▲':'▼'} ${Math.abs(a.deltaRakePct).toFixed(1)}%</span>`;
-    return`<tr class="clickable-row" onclick="openAffPopup('${a.aff}',${JSON.stringify(filtMs)},'${selCat}')" style="cursor:pointer">
-      <td><div class="aff-code" style="color:var(--sky);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(125,211,252,.3)">${a.aff}</div></td>
+    return`<tr class="clickable-row" onclick="openAffPopup('${a.aff}',${JSON.stringify(filtMs).replace(/"/g,"'")},'${selCat}')" style="cursor:pointer">
+      <td style="${stickyTd}"><div class="aff-code" style="color:var(--sky);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(125,211,252,.3)">${a.aff}</div></td>
       <td><div style="font-size:12px;color:var(--text2);max-width:160px;overflow:hidden;text-overflow:ellipsis">${a.padre||'—'}</div></td>
-      <td class="td-num" style="border-left:2px solid rgba(232,0,28,.3);font-weight:700">${fe(a.totRake)}</td>
+      ${showTot?`<td class="td-num" style="border-left:2px solid rgba(232,0,28,.3);font-weight:700">${fe(a.totRake)}</td>
       <td class="td-num">${fe(a.totGiocato)}</td>
-      <td>${deltaHTML}</td>
+      <td>${deltaHTML}</td>`:''}
       ${monthCells}
     </tr>`;
   }).join('')}</tbody></table>
@@ -2446,7 +2456,7 @@ function renderOperatori(){
       const r=o.byMonth[lastM];
       if(!r) return '';
       const isMbt=o.brand.toLowerCase().includes('marathonbet');
-      return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs)})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
+      return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs).replace(/"/g,"'")})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
         <td><span class="rank ${i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':''}">${i+1}</span></td>
         <td><div style="font-size:12px;color:var(--text2);max-width:200px;overflow:hidden;text-overflow:ellipsis">${o.operatore}</div></td>
         <td><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'}">${o.brand}</div></td>
@@ -2618,7 +2628,7 @@ function renderOperatori(){
       ? `<td style="border-left:2px solid rgba(232,0,28,.3)"></td>`
       : `<td style="border-left:2px solid rgba(232,0,28,.3)">${deltaHTML}</td><td>${deltaAvgHTML}</td>`;
     const middleToggleBtnPlaceholder = middleMonths.length ? `<td style="border-left:${monthDivider}"></td>` : '';
-    return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs)})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
+    return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs).replace(/"/g,"'")})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
       <td><div style="font-size:12px;color:var(--text2);max-width:160px;overflow:hidden;text-overflow:ellipsis">${o.operatore}</div></td>
       <td><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'}">${o.brand}</div></td>
       ${variationCells}
