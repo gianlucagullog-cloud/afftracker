@@ -3218,8 +3218,8 @@ function handleVipFile(e){
       const ws=wb.Sheets[wb.SheetNames[0]];
       const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
       /* report date: "dd/mm/yyyy hh:mm" in the title block */
-      let rd=null;
-      for(let r=0;r<6 && !rd;r++) (rows[r]||[]).forEach(function(v){ const m=String(v||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); if(m && !rd) rd=new Date(+m[3], +m[2]-1, +m[1]); });
+      let rd=null, rdStr='';
+      for(let r=0;r<6 && !rd;r++) (rows[r]||[]).forEach(function(v){ const m=String(v||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); if(m && !rd){ rd=new Date(+m[3], +m[2]-1, +m[1]); rdStr=m[3]+'-'+m[2]+'-'+m[1]; } });
       const hdrIdx=rows.findIndex(function(r){ return (r||[]).some(function(v){ return /account\s*id/i.test(String(v||'')); }); });
       if(!rd || hdrIdx<0){ alert('File non valido: serve il "Vip Report" con la data in alto e la colonna Account Id.'); return; }
       const c0=(rows[hdrIdx]||[]).findIndex(function(v){ return /account\s*id/i.test(String(v||'')); });
@@ -3236,7 +3236,7 @@ function handleVipFile(e){
           lastDep:g(29), dDep:g(30), dAct:g(31), dReg:g(32)});
       }
       if(!data.length){ alert('Nessun VIP trovato nel file.'); return; }
-      const snap={reportDate:rd.toISOString().slice(0,10), period:period, partialTo: prev.getDate()<last ? prev.getDate() : null, rows:data};
+      const snap={reportDate:rdStr, period:period, partialTo: prev.getDate()<last ? prev.getDate() : null, rows:data};
       const ex=vipDb[period];
       if(ex && ex.reportDate > snap.reportDate && !confirm('Per '+ml(period)+' c\'è già un report più recente ('+ex.reportDate+'). Sostituirlo?')) return;
       vipDb[period]=snap;
