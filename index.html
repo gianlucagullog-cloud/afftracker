@@ -630,9 +630,26 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div id="kpi-operatori" class="kpi-grid"></div>
 
         <div class="charts-grid">
-          <div class="chart-card">
-            <div class="chart-card-title" data-i18n="trendGgrMarathonbet">Trend GGR Totale — Marathonbet</div>
-            <div style="position:relative;height:240px"><canvas id="chart-op-mbt-trend" role="img" aria-label="Trend GGR Marathonbet"></canvas></div>
+          <div class="chart-card" style="grid-column:1/-1">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
+              <div class="chart-card-title" id="op-cmp-title" style="margin:0">Trend GGR Totale — confronto operatori</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <select class="tbl-select" id="op-cmp-metric" onchange="renderOperatori()">
+                  <option value="ggrTot">GGR Totale</option>
+                  <option value="ggrSport">GGR Sport</option>
+                  <option value="ggrCasino">GGR Casino</option>
+                  <option value="turnTot">Giocato Totale</option>
+                  <option value="turnSport">Giocato Sport</option>
+                  <option value="turnCasino">Giocato Casino</option>
+                </select>
+                <div style="position:relative">
+                  <button class="metric-toggle" id="op-cmp-btn" onclick="toggleOpCmpPicker(event)">Operatori ▾</button>
+                  <div id="op-cmp-picker" style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:280px;max-height:340px;overflow:auto;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4);padding:8px" onclick="event.stopPropagation()"></div>
+                </div>
+              </div>
+            </div>
+            <div id="op-cmp-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
+            <div style="position:relative;height:280px"><canvas id="chart-op-mbt-trend" role="img" aria-label="Trend operatori"></canvas></div>
           </div>
           <div class="chart-card">
             <div class="chart-card-title" data-i18n="top10Operatori">Top 10 operatori per GGR (ultimo mese)</div>
@@ -2255,6 +2272,72 @@ async function loadOpFromFirestore(){
   }catch(e){ console.error('[Operatori] Firestore load error:', e); }
 }
 
+/* ── Operatori: trend comparison (one or more operators, chosen metric) ── */
+let opCmpBrands = null;   /* null = default (Marathonbet) */
+const OP_CMP_COLORS=['#e8001c','#7dd3fc','#fbbf24','#4ade80','#c084fc','#f472b6','#fb923c','#2dd4bf','#a3e635','#94a3b8'];
+function opCmpValue(r, metric){
+  if(!r) return null;
+  if(metric==='turnTot') return (+r.turnSport||0)+(+r.turnCasino||0);
+  return +r[metric]||0;
+}
+function opCmpAllBrands(){
+  const set={};
+  Object.keys(opDb).forEach(function(m){ (opDb[m]||[]).forEach(function(r){ set[r.brand]=(set[r.brand]||0)+(+r.ggrTot||0); }); });
+  return Object.keys(set).sort(function(a,b){ return set[b]-set[a]; });
+}
+function opCmpDefault(){
+  const b=opCmpAllBrands().find(function(x){ return x.toLowerCase().includes('marathonbet'); });
+  return b?[b]:[];
+}
+function toggleOpCmpPicker(ev){
+  if(ev) ev.stopPropagation();
+  const p=document.getElementById('op-cmp-picker');
+  if(p.style.display==='block'){ p.style.display='none'; return; }
+  renderOpCmpPicker(); p.style.display='block';
+  setTimeout(function(){ document.addEventListener('click', function h(){ p.style.display='none'; document.removeEventListener('click',h); }); },0);
+}
+function renderOpCmpPicker(){
+  const p=document.getElementById('op-cmp-picker'); if(!p) return;
+  const sel=opCmpBrands||opCmpDefault();
+  const q=(document.getElementById('op-cmp-q')||{}).value||'';
+  const list=opCmpAllBrands().filter(function(b){ return !q || b.toLowerCase().includes(q.toLowerCase()); });
+  const qv=q.replace(/"/g,'&quot;');
+  p.innerHTML='<input class="tbl-search" id="op-cmp-q" placeholder="🔍 Cerca operatore" value="'+qv+'" oninput="renderOpCmpPicker();var e=document.getElementById(\'op-cmp-q\');e.focus();e.setSelectionRange(e.value.length,e.value.length)" style="width:100%;box-sizing:border-box;margin-bottom:6px">'+
+    '<div style="display:flex;justify-content:space-between;font-size:11px;margin:0 2px 6px"><a href="#" onclick="opCmpBrands=null;renderOperatori();renderOpCmpPicker();return false" style="color:var(--sky)">Solo Marathonbet</a><a href="#" onclick="opCmpBrands=[];renderOperatori();renderOpCmpPicker();return false" style="color:var(--text3)">Nessuno</a></div>'+
+    list.map(function(b){ const on=sel.indexOf(b)>=0; return '<label style="display:flex;gap:8px;align-items:center;padding:4px 6px;font-size:12px;cursor:pointer;border-radius:6px'+(on?';background:rgba(125,211,252,.08)':'')+'"><input type="checkbox" '+(on?'checked':'')+' onchange="opCmpToggle(\''+b.replace(/'/g,"\\'")+'\')">'+b+'</label>'; }).join('');
+}
+function opCmpToggle(b){
+  const sel=(opCmpBrands||opCmpDefault()).slice();
+  const i=sel.indexOf(b); if(i>=0) sel.splice(i,1); else sel.push(b);
+  opCmpBrands=sel; renderOperatori(); renderOpCmpPicker();
+}
+function renderOpCompare(filtMs){
+  const mEl=document.getElementById('op-cmp-metric');
+  const metric=(mEl&&mEl.value)||'ggrTot';
+  const mLabel=mEl?mEl.options[mEl.selectedIndex].text:'GGR Totale';
+  let brands=opCmpBrands||opCmpDefault();
+  const titleEl=document.getElementById('op-cmp-title');
+  if(titleEl) titleEl.textContent='Trend '+mLabel+' — '+(brands.length===1?brands[0]:brands.length+' operatori a confronto');
+  const chips=document.getElementById('op-cmp-chips');
+  if(chips) chips.innerHTML=brands.map(function(b,i){ return '<span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 8px;border-radius:12px;border:1px solid '+OP_CMP_COLORS[i%OP_CMP_COLORS.length]+';color:var(--text2)"><span style="width:8px;height:8px;border-radius:50%;background:'+OP_CMP_COLORS[i%OP_CMP_COLORS.length]+'"></span>'+b+'<a href="#" onclick="opCmpToggle(\''+b.replace(/'/g,"\\'")+'\');return false" style="color:var(--text3);text-decoration:none">✕</a></span>'; }).join('')+
+    (brands.length?'':'<span style="font-size:11px;color:var(--text3)">Nessun operatore selezionato: usa "Operatori ▾"</span>');
+  if(window.cOpTrend) window.cOpTrend.destroy();
+  const ctx=document.getElementById('chart-op-mbt-trend'); if(!ctx) return;
+  const single=brands.length===1;
+  window.cOpTrend=new Chart(ctx,{
+    type:'line',
+    data:{labels:filtMs.map(ml), datasets:brands.map(function(b,i){
+      const c=OP_CMP_COLORS[i%OP_CMP_COLORS.length];
+      return {label:b, data:filtMs.map(function(m){ return opCmpValue((opDb[m]||[]).find(function(r){ return r.brand===b; }), metric); }),
+        borderColor:c, backgroundColor:single?'rgba(232,0,28,.08)':c, fill:single, tension:.3, pointRadius:3, spanGaps:true};
+    })},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      plugins:{legend:{display:brands.length>1, labels:{color:'#94a3b8', font:{size:11}}}, tooltip:{callbacks:{label:function(c){ return c.dataset.label+': '+fe(c.parsed.y); }}}},
+      scales:{y:{ticks:{color:'#64748b',callback:function(v){ return '€'+fn(v); }},grid:{color:'rgba(128,128,128,0.1)'}},
+              x:{ticks:{color:'#94a3b8',font:{size:11}},grid:{display:false}}}}
+  });
+}
+
 function findMarathonbet(rows){
   return rows.find(function(r){
     return r.brand && r.brand.toLowerCase().includes('marathonbet');
@@ -2312,6 +2395,9 @@ function renderOperatori(){
   }
   function ggrFor(r){ return r[fieldFor.ggr]||0; }
   function mktFor(r){ return r[fieldFor.mkt]||0; }
+  const prodLabel = prod==='tot'?t('ggrTotaleOp'):prod==='sport'?t('ggrSport'):t('ggrCasino');
+  const top10TitleEl=document.querySelector('[data-i18n="top10Operatori"]');
+  if(top10TitleEl) top10TitleEl.textContent=(currentLang==='en'?'Top 10 operators by ':'Top 10 operatori per ')+prodLabel+(currentLang==='en'?' (last month)':' (ultimo mese)');
 
   /* ── KPI: Marathonbet summary for last month + delta ── */
   const lastRows=opDb[lastM]||[];
@@ -2332,32 +2418,18 @@ function renderOperatori(){
   }
 
   document.getElementById('kpi-operatori').innerHTML = mbtLast ? `
-    <div class="kpi-card"><div class="kpi-label">${t('ggrTotaleOp')} MBT</div><div class="kpi-value">${fe(ggrFor(mbtLast))}</div>
+    <div class="kpi-card"><div class="kpi-label">${prodLabel} MBT</div><div class="kpi-value">${fe(ggrFor(mbtLast))}</div>
       ${ggrDelta!=null?`<div class="kpi-delta ${ggrDelta>=0?'delta-up':'delta-down'}">${ggrDelta>=0?'▲':'▼'} ${Math.abs(ggrDelta).toFixed(1)}% ${t('vsMesePrecedente')}</div>`:''}
     </div>
-    <div class="kpi-card"><div class="kpi-label">${t('mktShareTot')} MBT</div><div class="kpi-value">${fp(mktFor(mbtLast)*100)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Mkt % ${prod==='tot'?(currentLang==='en'?'Total':'Totale'):prod==='sport'?'Sport':'Casino'} MBT</div><div class="kpi-value">${fp(mktFor(mbtLast)*100)}</div></div>
     <div class="kpi-card"><div class="kpi-label">${currentLang==='en'?'Turnover':'Giocato'} MBT</div><div class="kpi-value">${fe(turnoverFor(mbtLast))}</div></div>
     <div class="kpi-card" style="border-left:2px solid var(--red)"><div class="kpi-label">${t('posizione')} ${currentLang==='en'?'in market':'nel mercato'}</div><div class="kpi-value" style="color:var(--red)">#${mbtRank||'—'}</div>
       <div style="font-size:10px;color:var(--text3);margin-top:4px">${ml(lastM)} · ${lastRows.length} ${currentLang==='en'?'operators':'operatori'}</div>
     </div>
   ` : `<div style="color:var(--text3);font-size:13px;padding:12px 0">${currentLang==='en'?'Marathonbet not found in last month data':'Marathonbet non trovato nei dati dellultimo mese'}</div>`;
 
-  /* ── Trend chart: Marathonbet GGR across filtMs (product-aware) ── */
-  const trendData=filtMs.map(function(m){
-    const r=findMarathonbet(opDb[m]||[]);
-    return r?ggrFor(r):0;
-  });
-  if(window.cOpTrend) window.cOpTrend.destroy();
-  const trendCtx=document.getElementById('chart-op-mbt-trend');
-  if(trendCtx){
-    window.cOpTrend=new Chart(trendCtx,{
-      type:'line',
-      data:{labels:filtMs.map(ml),datasets:[{label:'GGR',data:trendData,borderColor:'#e8001c',backgroundColor:'rgba(232,0,28,.08)',fill:true,tension:.3,pointRadius:3}]},
-      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
-        scales:{y:{ticks:{color:'#64748b',callback:v=>'€'+fn(v)},grid:{color:'rgba(128,128,128,0.1)'}},
-                x:{ticks:{color:'#94a3b8',font:{size:11}},grid:{display:false}}}}
-    });
-  }
+  /* ── Trend chart: compare one or more operators on the chosen metric ── */
+  renderOpCompare(filtMs);
 
   /* ── Top 10 chart (last month, product-aware) ── */
   const top10=lastRows.slice().sort(function(a,b){return ggrFor(b)-ggrFor(a);}).slice(0,10);
