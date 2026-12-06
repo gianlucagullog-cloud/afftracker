@@ -2176,10 +2176,13 @@ function showOpPreview(){
   document.getElementById('op-preview-zone').style.display='block';
 }
 
+/* inactive operators removed from the report at Gianluca's request (6/12/2026):
+   dropped from every month and skipped on future uploads */
+const OP_EXCLUDED_BRANDS = ['OIA Services','Betway','Slot Plus','Bet Class','Unibet','Totopartners','CMOBet'];
 function confirmOpUpload(){
   if(!opPendingData) return;
   opPendingMonths.forEach(function(mk){
-    opDb[mk]=opPendingData[mk];
+    opDb[mk]=(opPendingData[mk]||[]).filter(function(r){ return OP_EXCLUDED_BRANDS.indexOf(r.brand)<0; });
   });
   saveOpDB();
   opPendingData=null;
