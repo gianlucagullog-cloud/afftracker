@@ -1594,11 +1594,8 @@ function renderOverview(){
 
   /* populate network filter */
   const netSel=document.getElementById('ov-net-filter');
+  refreshNetOptions(netSel, ms);
   const selNet=netSel?netSel.value:'';
-  if(netSel&&netSel.options.length<=1){
-    const nets=[...new Set(ms.flatMap(function(m){return (db[m]||[]).map(function(r){return r.network;});}).filter(Boolean))].sort();
-    nets.forEach(function(n){netSel.add(new Option(n,n));});
-  }
 
   const searchEl=document.getElementById('ov-search');
   const q=(searchEl?searchEl.value:'').toLowerCase().trim();
@@ -1617,6 +1614,11 @@ function renderOverview(){
   if(!rows.length){
     document.getElementById('kpi-overview').innerHTML='<div style="color:var(--text3);font-size:13px;padding:12px 0">'+t('nessunDatoFiltro')+'</div>';
     document.getElementById('tbl-overview').innerHTML='';
+    /* clear the widgets below, so nothing from a previous selection stays on screen */
+    const nb=document.getElementById('new-affiliates-box'); if(nb) nb.style.display='none';
+    if(cTop5){ cTop5.destroy(); cTop5=null; }
+    if(cMix){ cMix.destroy(); cMix=null; }
+    renderCaliWidget();
     return;
   }
 
@@ -1831,10 +1833,7 @@ function renderAffiliati(){
 
   /* populate network filter */
   const netSel=document.getElementById('af-net-filter');
-  if(netSel&&netSel.options.length<=1){
-    const nets=[...new Set(ms.flatMap(function(m){return (db[m]||[]).map(function(r){return r.network;});}).filter(Boolean))].sort();
-    nets.forEach(function(n){netSel.add(new Option(n,n));});
-  }
+  refreshNetOptions(netSel, ms);
   const selNet=netSel?netSel.value:'';
 
   const searchEl=document.getElementById('af-search');
@@ -5756,9 +5755,20 @@ document.addEventListener('keydown', function(e){
   if(e.key === 'Escape'){ closeAffPopup(); closeInactivePopup(); }
 });
 
+/* network dropdowns: rebuilt from the data every time, keeping the current choice when it still exists */
+function refreshNetOptions(sel, ms){
+  if(!sel) return;
+  const cur = sel.value;
+  const nets=[...new Set(ms.flatMap(function(m){return (db[m]||[]).map(function(r){return r.network;});}).filter(Boolean))].sort();
+  while(sel.options.length>1) sel.remove(1);
+  nets.forEach(function(n){ sel.add(new Option(n,n)); });
+  sel.value = nets.includes(cur) ? cur : '';
+}
+
 function renderCaliWidget(){
   const selMs=[...selOvMonths].sort();
   const selCatOv=document.getElementById('ov-cat-filter')?document.getElementById('ov-cat-filter').value:'';
+  const selNetOv=document.getElementById('ov-net-filter')?document.getElementById('ov-net-filter').value:'';
   const ms=months();
 
   /* need at least 2 months total to compare */
@@ -5793,15 +5803,16 @@ function renderCaliWidget(){
   }
 
   /* collect all affiliates that appear in both months */
+  const inNet=r=>!selNetOv||r.network===selNetOv;
   const affSet=new Set([
-    ...(db[compareMonth]||[]).map(r=>r.aff),
-    ...(db[currentMonth]||[]).map(r=>r.aff)
+    ...(db[compareMonth]||[]).filter(inNet).map(r=>r.aff),
+    ...(db[currentMonth]||[]).filter(inNet).map(r=>r.aff)
   ]);
 
   const results=[];
   affSet.forEach(aff=>{
-    const rowsComp=(db[compareMonth]||[]).filter(r=>r.aff===aff&&(!selCatOv||r.cat===selCatOv));
-    const rowsCurr=(db[currentMonth]||[]).filter(r=>r.aff===aff&&(!selCatOv||r.cat===selCatOv));
+    const rowsComp=(db[compareMonth]||[]).filter(r=>r.aff===aff&&(!selCatOv||r.cat===selCatOv)&&inNet(r));
+    const rowsCurr=(db[currentMonth]||[]).filter(r=>r.aff===aff&&(!selCatOv||r.cat===selCatOv)&&inNet(r));
     const giocatoComp=rowsComp.reduce((s,r)=>s+(+r.giocato||0),0);
     const giocatoCurr=rowsCurr.reduce((s,r)=>s+(+r.giocato||0),0);
     if(giocatoComp===0) return; /* skip if no activity in reference month */
