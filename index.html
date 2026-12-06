@@ -2635,7 +2635,9 @@ function openOpPopup(brand, contextMonths){
   const ms = (contextMonths && contextMonths.length) ? contextMonths.slice().sort() : opMonths();
   /* gather entry for this brand across ALL available months (not just filtered context) for full history view, but cap to last 7 for table width like the spreadsheet */
   const allMs = opMonths();
-  const histMs = allMs.slice(-12);
+  /* last 12 months, ending with the last month of the selection the popup was opened from */
+  let endIdx = allMs.indexOf(ms[ms.length-1]); if(endIdx<0) endIdx = allMs.length-1;
+  const histMs = allMs.slice(Math.max(0,endIdx-11), endIdx+1);
 
   const entries = histMs.map(function(m){
     const rows=opDb[m]||[];
@@ -5569,7 +5571,14 @@ async function deleteMonth(m){
 
 /* ── AFFILIATO DETAIL POPUP ── */
 function openAffPopup(affCode, contextMonths, contextCat){
-  var ms = Array.isArray(contextMonths) ? contextMonths.slice().sort() : (contextMonths ? [contextMonths] : months());
+  /* always show the last 12 months of history, ending with the last month of the
+     selection the popup was opened from (the selected months are highlighted) */
+  var ctx = Array.isArray(contextMonths) ? contextMonths.slice().sort() : (contextMonths ? [contextMonths] : []);
+  var allMs = months();
+  var endIdx = ctx.length ? allMs.indexOf(ctx[ctx.length-1]) : allMs.length-1;
+  if(endIdx < 0) endIdx = allMs.length-1;
+  var ms = allMs.slice(Math.max(0, endIdx-11), endIdx+1);
+  var ctxSet = new Set(ctx);
   var cat = contextCat || '';
 
   /* gather rows per month */
@@ -5612,7 +5621,7 @@ function openAffPopup(affCode, contextMonths, contextCat){
   document.getElementById('popup-aff-name').textContent = meta.padre + (meta.network && meta.network!=='—' ? ' — ' + meta.network : '');
 
   /* ── KPI CARDS ── */
-  var periodoLabel = ms.length===1 ? ml(ms[0]) : (ml(ms[0]) + ' → ' + ml(ms[ms.length-1]));
+  var periodoLabel = (ms.length===1 ? ml(ms[0]) : (ml(ms[0]) + ' → ' + ml(ms[ms.length-1]))) + ' · ' + (currentLang==='en' ? 'last '+ms.length+' months' : 'ultimi '+ms.length+' mesi');
   var kpiHTML = '<div class="popup-kpi-grid">' +
     '<div class="popup-kpi"><div class="popup-kpi-label">' + t('kpiRakeTotal') + '</div><div class="popup-kpi-value">' + fe(totRake) + '</div></div>' +
     '<div class="popup-kpi"><div class="popup-kpi-label">' + t('thGiocato') + '</div><div class="popup-kpi-value">' + fe(totGiocato) + '</div></div>' +
@@ -5644,7 +5653,7 @@ function openAffPopup(affCode, contextMonths, contextCat){
     }
     rowsHTML +=
       '<div class="popup-month-row" style="grid-template-columns:110px 1fr 60px 1fr 70px 1fr">' +
-        '<div style="font-weight:600;color:var(--text)">' + ml(r.month) + '</div>' +
+        '<div style="font-weight:600;color:' + (ctxSet.has(r.month) ? 'var(--sky)' : 'var(--text)') + '">' + ml(r.month) + (ctxSet.has(r.month) && ctxSet.size < ms.length ? ' •' : '') + '</div>' +
         '<div style="font-weight:700;color:var(--text)">' + fe(r.rake) + '</div>' +
         '<div>' + deltaBadge + '</div>' +
         '<div style="color:var(--text2)">' + fe(r.giocato) + '</div>' +
@@ -5685,10 +5694,25 @@ function openAffPopup(affCode, contextMonths, contextCat){
     }
   }
 
-  document.getElementById('popup-body').innerHTML = kpiHTML + rowsHTML + catHTML;
+  var chartHTML = '<div style="position:relative;height:200px;margin:4px 0 16px"><canvas id="aff-popup-chart"></canvas></div>';
+  document.getElementById('popup-body').innerHTML = kpiHTML + chartHTML + rowsHTML + catHTML;
   document.getElementById('aff-popup-overlay').style.display = 'block';
   document.getElementById('aff-popup').style.display = 'block';
   document.body.style.overflow = 'hidden';
+  /* monthly trend: rake (bars) and giocato (line) */
+  if(window.cAffPopup){ window.cAffPopup.destroy(); window.cAffPopup = null; }
+  window.cAffPopup = new Chart(document.getElementById('aff-popup-chart'), {
+    data:{labels: affRows.map(function(r){ return ml(r.month); }), datasets:[
+      {type:'bar', label: t('thRake'), data: affRows.map(function(r){ return +r.rake.toFixed(0); }),
+        backgroundColor: affRows.map(function(r){ return r.rake < 0 ? 'rgba(248,113,113,.7)' : (ctxSet.has(r.month) ? '#e8001c' : 'rgba(232,0,28,.45)'); }), borderRadius:4, yAxisID:'y', order:2},
+      {type:'line', label: t('thGiocato'), data: affRows.map(function(r){ return +r.giocato.toFixed(0); }), borderColor:'#7dd3fc', backgroundColor:'#7dd3fc', tension:.3, pointRadius:2, yAxisID:'y1', order:1}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      plugins:{legend:{labels:{color:'#94a3b8', font:{size:11}}}, tooltip:{callbacks:{label:function(c){ return c.dataset.label+': '+fe(c.parsed.y); }}}},
+      scales:{x:{ticks:{color:'#94a3b8', font:{size:10}}, grid:{display:false}},
+        y:{position:'left', ticks:{color:'#64748b', callback:function(v){ return '€'+fn(v); }}, grid:{color:'rgba(128,128,128,0.1)'}},
+        y1:{position:'right', ticks:{color:'#64748b', callback:function(v){ return '€'+fn(v); }}, grid:{display:false}}}}
+  });
 }
 
 function closeAffPopup(){
