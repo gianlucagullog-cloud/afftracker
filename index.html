@@ -798,10 +798,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div><label class="field-label">Report</label><select class="tbl-select" id="vip-period" onchange="renderVip()"></select></div>
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
         <div><label class="field-label">Cerca</label><input class="field-input" id="vip-search" placeholder="Account o nickname" oninput="renderVip()" style="min-width:200px"></div>
-        <div style="margin-left:auto">
-          <input type="file" id="vip-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleVipFile(event)">
-          <button class="metric-toggle" onclick="document.getElementById('vip-file-input').click()">⬆ Carica VIP report</button>
-        </div>
+        <div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center">Fonte: webanagrafica · aggiornamento automatico il 5 del mese</div>
       </div>
       <div id="vip-info" style="font-size:11px;color:var(--text3);margin-top:10px"></div>
     </div>
@@ -3332,24 +3329,69 @@ async function saveVipSnapshot(period){
     await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_index').set({userId:currentUser.uid, kind:'vip-index', periods:Object.keys(vipDb).sort(), updatedAt:new Date().toISOString()});
   }catch(e){ console.error('[VIP] Firestore save error:', e); }
 }
+/* lifetime totals + VIP labels, from webanagrafica (one doc, replaced at each update):
+   {asOf:'YYYY-MM-DD', labels:{id:label}, lt:{id:{dep,wd,cf,sTurn,sGgr,sBon,sNgr,cTurn,cGgr,cBon,cNgr}}} */
+let vipMeta = {asOf:null, labels:{}, lt:{}};
+async function saveVipMeta(){
+  try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){}
+  if(!fbDb||!currentUser||!isAdminUser) return;
+  try{ await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').set({userId:currentUser.uid, kind:'vip-meta', meta:vipMeta}); }
+  catch(e){ console.error('[VIP] Firestore meta save error:', e); }
+}
+/* used by the monthly agent: monthly = {'YYYY-MM': {partialTo, rows:{id:{nick,dep,wd,sTurn,sWin,sBon,sGgr,cTurn,cWin,cBon,cGgr}}}} */
+async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
+  vipMeta={asOf:asOf, labels:labels, lt:lifetime};
+  const ids=Object.keys(labels);
+  const prevNick={}; Object.values(vipDb).forEach(function(s){ (s.rows||[]).forEach(function(r){ if(r.nick) prevNick[r.id]=r.nick; }); });
+  Object.keys(monthly).forEach(function(p){
+    const src=monthly[p];
+    const rows=ids.map(function(id){
+      const x=src.rows[id]||{};
+      const sGgr=+x.sGgr||0, cGgr=+x.cGgr||0, sBon=+x.sBon||0, cBon=+x.cBon||0, dep=+x.dep||0, wd=+x.wd||0;
+      return {id:id, nick:x.nick||(lifetime[id]&&lifetime[id].nick)||prevNick[id]||'', label:labels[id],
+        m:{dep:dep, wd:wd, cf:dep-wd, sTurn:+x.sTurn||0, sWin:+x.sWin||0, sBon:sBon, sGgr:sGgr, sNgr:sGgr-sBon, cTurn:+x.cTurn||0, cWin:+x.cWin||0, cBon:cBon, cGgr:cGgr, cNgr:cGgr-cBon}};
+    });
+    vipDb[p]={reportDate:asOf, period:p, partialTo:src.partialTo||null, source:'webanagrafica', rows:rows};
+  });
+  Object.keys(vipDb).forEach(function(p){ if(vipDb[p].source!=='webanagrafica') delete vipDb[p]; });
+  await saveVipMeta();
+  for(const p of Object.keys(monthly)) await saveVipSnapshot(p);
+  if(fbDb&&currentUser&&isAdminUser){ try{ await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_index').set({userId:currentUser.uid, kind:'vip-index', periods:Object.keys(vipDb).sort(), updatedAt:new Date().toISOString()}); }catch(e){} }
+  renderVip();
+  return Object.keys(vipDb).sort();
+}
 async function loadVipFromFirestore(){
   try{ const raw=localStorage.getItem('mbt_vip_db'); if(raw) vipDb=JSON.parse(raw)||{}; }catch(e){}
+  try{ const raw=localStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=JSON.parse(raw)||vipMeta; }catch(e){}
   if(!fbDb||!currentUser||!isAdminUser) return;
   try{
+    const md=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').get();
+    if(md.exists && md.data().meta){ vipMeta=md.data().meta; try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} }
     const idx=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_index').get();
     if(!idx.exists) return;
     const periods=(idx.data().periods)||[];
+    const fresh={};
     for(const p of periods){
       const d=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_'+p).get();
-      if(d.exists && d.data().snapshot) vipDb[p]=d.data().snapshot;
+      if(d.exists && d.data().snapshot) fresh[p]=d.data().snapshot;
     }
+    vipDb=fresh;
     try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){}
     if(document.getElementById('tab-vip').classList.contains('active')) renderVip();
   }catch(e){ console.error('[VIP] Firestore load error:', e); }
 }
+const VIP_LT0={dep:0,wd:0,cf:0,sTurn:0,sGgr:0,sBon:0,sNgr:0,cTurn:0,cGgr:0,cBon:0,cNgr:0};
+function vipLtOf(r){ return (vipMeta.lt&&vipMeta.lt[r.id]) || r.lt || VIP_LT0; }
+function vipActivity(id, upTo){
+  /* months (up to upTo) with turnover or deposits; last active month */
+  const ps=Object.keys(vipDb).sort().filter(function(p){ return p<=upTo; });
+  let n=0, last=null;
+  ps.forEach(function(p){ const r=(vipDb[p].rows||[]).find(function(x){ return x.id===id; }); if(r && (r.m.sTurn+r.m.cTurn+r.m.dep)>0){ n++; last=p; } });
+  return {n:n, of:ps.length, last:last};
+}
 function vipSortBy(col){ if(vipSort.col===col) vipSort.dir=-vipSort.dir; else vipSort={col:col, dir:1}; renderVip(); }
 function vipVal(r, col){
-  const m=r.m, lt=r.lt;
+  const m=r.m, lt=vipLtOf(r);
   switch(col){
     case 'nick': return r.nick.toLowerCase();
     case 'label': return r.label;
@@ -3357,7 +3399,7 @@ function vipVal(r, col){
     case 'sGgr': return m.sGgr; case 'cGgr': return m.cGgr; case 'bon': return m.sBon+m.cBon;
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
-    case 'dAct': return -r.dAct; case 'dDep': return -r.dDep;
+    case 'act': return r._act?r._act.n:0; case 'last': return r._act&&r._act.last?r._act.last:'';
   }
   return 0;
 }
@@ -3369,7 +3411,7 @@ function renderVip(){
   if(!ps.length){
     document.getElementById('vip-info').textContent='';
     document.getElementById('kpi-vip').innerHTML='';
-    document.getElementById('tbl-vip').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div class="empty-text">Nessun VIP report caricato.<br>Usa "Carica VIP report" in alto.</div></div>';
+    document.getElementById('tbl-vip').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div class="empty-text">Nessun dato VIP ancora caricato da webanagrafica.</div></div>';
     return;
   }
   const period = ps.includes(curP) ? curP : ps[ps.length-1];
@@ -3384,11 +3426,12 @@ function renderVip(){
   /* month-on-month: previous snapshot for the same account */
   const prevP=ps[ps.indexOf(period)-1]; const prevMap={};
   if(prevP) vipDb[prevP].rows.forEach(function(r){ prevMap[r.id]=r; });
-  document.getElementById('vip-info').innerHTML='Report del '+snap.reportDate.split('-').reverse().join('/')+' · periodo '+ml(period)+(snap.partialTo?' fino al '+snap.partialTo+' (mese parziale)':' (mese completo)')+' · '+snap.rows.length+' VIP'+(prevP?' · confronto con '+ml(prevP):'');
+  document.getElementById('vip-info').innerHTML=(snap.source==='webanagrafica'?'Dati webanagrafica aggiornati al ':'Report del ')+snap.reportDate.split('-').reverse().join('/')+' · periodo '+ml(period)+(snap.partialTo?' fino al '+snap.partialTo+' (mese parziale)':' (mese completo)')+' · '+snap.rows.length+' VIP'+(prevP?' · confronto con '+ml(prevP):'')+' · NGR = GGR − bonus';
   const sum=function(f){ return rows.reduce(function(s,r){ return s+f(r); },0); };
   const byLabel={}; rows.forEach(function(r){ byLabel[r.label]=(byLabel[r.label]||0)+1; });
-  const ngr=sum(function(r){ return r.m.sNgr+r.m.cNgr; }), ltNgr=sum(function(r){ return r.lt.sNgr+r.lt.cNgr; });
-  const inactive30=rows.filter(function(r){ return r.dAct>30; }).length;
+  rows.forEach(function(r){ r._act=vipActivity(r.id, period); });
+  const ngr=sum(function(r){ return r.m.sNgr+r.m.cNgr; }), ltNgr=sum(function(r){ return vipLtOf(r).sNgr+vipLtOf(r).cNgr; });
+  const inactive30=rows.filter(function(r){ return (r.m.sTurn+r.m.cTurn+r.m.dep)===0; }).length;
   document.getElementById('kpi-vip').innerHTML=
     '<div class="kpi-card"><div class="kpi-label">VIP</div><div class="kpi-value">'+rows.length+'</div><div style="font-size:10px;color:var(--text3);margin-top:4px">'+Object.entries(byLabel).map(function(x){ return x[0]+' '+x[1]; }).join(' · ')+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">Depositi mese</div><div class="kpi-value">'+fe(sum(function(r){ return r.m.dep; }))+'</div></div>'+
@@ -3396,8 +3439,8 @@ function renderVip(){
     '<div class="kpi-card"><div class="kpi-label">GGR mese (Sport / Casino)</div><div class="kpi-value" style="font-size:18px">'+fe(sum(function(r){ return r.m.sGgr; }))+' / '+fe(sum(function(r){ return r.m.cGgr; }))+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">Bonus mese</div><div class="kpi-value" style="color:#fbbf24">'+fe(sum(function(r){ return r.m.sBon+r.m.cBon; }))+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">NGR mese</div><div class="kpi-value">'+fe(ngr)+'</div></div>'+
-    '<div class="kpi-card"><div class="kpi-label">NGR lifetime</div><div class="kpi-value">'+fe(ltNgr)+'</div></div>'+
-    '<div class="kpi-card" style="'+(inactive30?'border-left:2px solid #f87171':'')+'"><div class="kpi-label">Inattivi da 30+ giorni</div><div class="kpi-value" style="'+(inactive30?'color:#f87171':'')+'">'+inactive30+'</div></div>';
+    '<div class="kpi-card"><div class="kpi-label">NGR lifetime'+(vipMeta.asOf?' (al '+vipMeta.asOf.split('-').reverse().join('/')+')':'')+'</div><div class="kpi-value">'+fe(ltNgr)+'</div></div>'+
+    '<div class="kpi-card" style="'+(inactive30?'border-left:2px solid #f87171':'')+'"><div class="kpi-label">Senza giocate né depositi nel mese</div><div class="kpi-value" style="'+(inactive30?'color:#f87171':'')+'">'+inactive30+'</div></div>';
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
   const sticky='position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
@@ -3408,7 +3451,7 @@ function renderVip(){
       '<th class="sortable" onclick="vipSortBy(\'label\')">Etichetta</th>'+
       sh('dep','Depositi')+sh('wd','Prelievi')+sh('cf','Cashflow')+sh('sGgr','GGR Sport')+sh('cGgr','GGR Casino')+sh('bon','Bonus')+sh('ngr','NGR')+
       '<th class="th-num" style="border-left:2px solid var(--border)">LT Depositi</th>'+sh('ltCf','LT Cashflow')+sh('ltNgr','LT NGR')+
-      '<th class="th-num">Ultimo dep.</th>'+sh('dDep','Gg da dep.')+sh('dAct','Gg da attività')+
+      sh('act','Mesi attivi')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
     '</tr></thead><tbody>'+rows.map(function(r){
       const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr;
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
@@ -3421,12 +3464,11 @@ function renderVip(){
         '<td class="td-num">'+fe(r.m.cGgr)+'</td>'+
         '<td class="td-num" style="color:#fbbf24">'+fe(r.m.sBon+r.m.cBon)+'</td>'+
         '<td class="td-num" style="font-weight:700;'+(n<0?'color:#f87171':'')+'">'+fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr))+'</td>'+
-        '<td class="td-num" style="border-left:2px solid var(--border)">'+fe(r.lt.dep)+'</td>'+
-        '<td class="td-num">'+fe(r.lt.cf)+'</td>'+
-        '<td class="td-num" style="font-weight:700">'+fe(r.lt.sNgr+r.lt.cNgr)+'</td>'+
-        '<td class="td-num">'+fe(r.lastDep)+'</td>'+
-        '<td class="td-num">'+fn(r.dDep)+'</td>'+
-        '<td class="td-num" style="'+(r.dAct>30?'color:#f87171;font-weight:700':'')+'">'+fn(r.dAct)+'</td>'+
+        '<td class="td-num" style="border-left:2px solid var(--border)">'+fe(vipLtOf(r).dep)+'</td>'+
+        '<td class="td-num">'+fe(vipLtOf(r).cf)+'</td>'+
+        '<td class="td-num" style="font-weight:700">'+fe(vipLtOf(r).sNgr+vipLtOf(r).cNgr)+'</td>'+
+        '<td class="td-num">'+r._act.n+'/'+r._act.of+'</td>'+
+        '<td style="'+(r._act.last!==period?'color:#f87171;font-weight:700':'')+'">'+(r._act.last?ml(r._act.last):'—')+'</td>'+
       '</tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -3437,19 +3479,21 @@ function openVipPopup(id){
   const last=hist[hist.length-1].r;
   const popup=document.getElementById('pnl-popup'); popup.style.width='min(920px,96vw)';
   document.getElementById('pnl-popup-title').textContent='⭐ '+last.nick+' · #'+last.id;
-  document.getElementById('pnl-popup-sub').innerHTML=last.label+' · registrato da '+fn(last.dReg)+' giorni · ultima attività '+fn(last.dAct)+' gg fa · ultimo deposito '+fe(last.lastDep)+' ('+fn(last.dDep)+' gg fa)';
-  const lt=last.lt;
+  const act=vipActivity(id, ps[ps.length-1]);
+  document.getElementById('pnl-popup-sub').innerHTML=last.label+' · attivo in '+act.n+' mesi su '+act.of+' · ultimo mese attivo '+(act.last?ml(act.last):'—')+(vipMeta.asOf?' · lifetime al '+vipMeta.asOf.split('-').reverse().join('/'):'');
+  const lt=vipLtOf(last);
   const kpi='<div class="kpi-grid" style="margin-bottom:14px">'+
     '<div class="kpi-card"><div class="kpi-label">LT Depositi</div><div class="kpi-value">'+fe(lt.dep)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Prelievi</div><div class="kpi-value">'+fe(lt.wd)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Cashflow</div><div class="kpi-value">'+fe(lt.cf)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT NGR (Sport / Casino)</div><div class="kpi-value" style="font-size:17px">'+fe(lt.sNgr)+' / '+fe(lt.cNgr)+'</div></div>'+
-    '<div class="kpi-card"><div class="kpi-label">LT Bonus</div><div class="kpi-value" style="color:#fbbf24">'+fe(lt.sBon+lt.cBon)+'</div></div></div>';
+    '<div class="kpi-card"><div class="kpi-label">LT Bonus</div><div class="kpi-value" style="color:#fbbf24">'+fe(lt.sBon+lt.cBon)+'</div></div>'+
+    '<div class="kpi-card"><div class="kpi-label">LT Giocato (Sport / Casino)</div><div class="kpi-value" style="font-size:17px">'+fe(lt.sTurn||0)+' / '+fe(lt.cTurn||0)+'</div></div></div>';
   const rowsH=hist.slice().reverse().map(function(h){ const m=h.r.m; return '<tr><td>'+ml(h.p)+(h.s.partialTo?' <span style="font-size:10px;color:var(--text3)">(al '+h.s.partialTo+')</span>':'')+'</td><td class="td-num">'+fe(m.dep)+'</td><td class="td-num">'+fe(m.wd)+'</td><td class="td-num">'+fe(m.cf)+'</td><td class="td-num">'+fe(m.sTurn)+'</td><td class="td-num">'+fe(m.sGgr)+'</td><td class="td-num">'+fe(m.cTurn)+'</td><td class="td-num">'+fe(m.cGgr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(m.sBon+m.cBon)+'</td><td class="td-num" style="font-weight:700">'+fe(m.sNgr+m.cNgr)+'</td><td>'+h.r.label+'</td></tr>'; }).join('');
   document.getElementById('pnl-popup-body').innerHTML=kpi+
     '<div style="position:relative;height:220px;margin-bottom:14px"><canvas id="vip-popup-chart"></canvas></div>'+
     '<div style="overflow-x:auto"><table><thead><tr><th>Mese</th><th class="th-num">Depositi</th><th class="th-num">Prelievi</th><th class="th-num">Cashflow</th><th class="th-num">Giocato Sport</th><th class="th-num">GGR Sport</th><th class="th-num">Giocato Casino</th><th class="th-num">GGR Casino</th><th class="th-num">Bonus</th><th class="th-num">NGR</th><th>Etichetta</th></tr></thead><tbody>'+rowsH+'</tbody></table></div>'+
-    (hist.length<2?'<div style="font-size:11px;color:var(--text3);margin-top:10px">Lo storico mese su mese si costruisce con i report dei prossimi mesi.</div>':'');
+    '';
   document.getElementById('pnl-popup-overlay').style.display='block'; popup.style.display='block'; document.body.style.overflow='hidden';
   if(window.cVipPopup){ window.cVipPopup.destroy(); window.cVipPopup=null; }
   window.cVipPopup=new Chart(document.getElementById('vip-popup-chart'),{
