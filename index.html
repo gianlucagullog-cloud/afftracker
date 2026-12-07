@@ -948,7 +948,9 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
           <div><label class="field-label" data-i18n="username">Username</label>
             <input class="tbl-search" id="nu-username" placeholder="mario.rossi" style="width:160px"></div>
           <div><label class="field-label" data-i18n="passwordLbl">Password</label>
-            <input type="password" class="tbl-search" id="nu-password" style="width:160px"></div>
+            <input type="password" class="tbl-search" id="nu-password" style="width:160px" autocomplete="new-password"></div>
+          <div id="nu-oldpass-wrap" style="display:none"><label class="field-label">Vecchia password / Old password</label>
+            <input type="password" class="tbl-search" id="nu-oldpass" style="width:160px" autocomplete="off"></div>
         </div>
         <div style="margin-bottom:14px">
           <label class="field-label" data-i18n="retiConsentite">Reti consentite</label>
@@ -963,6 +965,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <label class="hide-inactive-toggle"><input type="checkbox" value="trend" checked> <span data-i18n="tabPerformance">📈 Performance</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="operatori"> <span data-i18n="tabOperatori">🏆 Operatori</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="pnl"> <span data-i18n="tabPnl">💰 P&L</span></label>
+            <label class="hide-inactive-toggle"><input type="checkbox" value="investimenti"> <span>🏗️ Investimenti</span></label>
           </div>
         </div>
         <button class="btn-confirm" onclick="createNewUser()" data-i18n="creaUtente">✓ Crea utente</button>
@@ -3862,61 +3865,113 @@ async function changeAdminPassword(){
   }
 }
 
-/* ── CREATE NEW USER (uses isolated secondary Firebase app so the admin session is not affected) ── */
+/* ── USER MANAGEMENT (client-only, via Firebase Auth REST) ──
+   The browser SDK cannot act on another user's account, so each user's own
+   refresh token is kept in their userPermissions doc (field authRt). With it the
+   admin can mint an idToken for that user and change password / delete the
+   login. Users created before this existed have no token: the admin links them
+   once by entering their current password. */
+const UM_TABS = [
+  ['overview','📊 Overview'],['affiliati','👥 Affiliati'],['categorie','🎰 Categorie'],['trend','📈 Performance'],
+  ['operatori','🏆 Operatori'],['pnl','💰 P&L'],['investimenti','🏗️ Investimenti']
+];
+let umUsers = {};      /* uid -> data */
+let umEditing = null;  /* uid currently open in the editor */
+const umEn = function(){ return currentLang==='en'; };
+const umEsc = function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); };
+const umNorm = function(u){ return String(u||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,''); };
+const umEmail = function(u){ return umNorm(u)+'@afftracker.local'; };
+
+async function umRest(path, body){
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/'+path+'?key='+FIREBASE_CONFIG.apiKey,
+    {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json();
+  if(!r.ok){ const m=(j&&j.error&&j.error.message)||'unknown_error'; const e=new Error(m); e.rest=m; throw e; }
+  return j;
+}
+async function umSignUp(username, password){
+  try{ return await umRest('accounts:signUp', {email:umEmail(username), password:password, returnSecureToken:true}); }
+  catch(e){
+    if(e.rest&&e.rest.includes('EMAIL_EXISTS')) throw {code:'auth/email-already-in-use'};
+    if(e.rest&&e.rest.includes('WEAK_PASSWORD')) throw {code:'auth/weak-password'};
+    throw e;
+  }
+}
+async function umSignIn(username, password){
+  return umRest('accounts:signInWithPassword', {email:umEmail(username), password:password, returnSecureToken:true});
+}
+/* idToken for a user: from stored refresh token, else from the password typed by the admin */
+async function umIdToken(uid, d, curPass){
+  if(d && d.authRt){
+    const r = await fetch('https://securetoken.googleapis.com/v1/token?key='+FIREBASE_CONFIG.apiKey,
+      {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+       body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(d.authRt)});
+    if(r.ok){ const j=await r.json(); return j.id_token; }
+  }
+  if(curPass){
+    const j = await umSignIn(d.username, curPass);
+    if(j.localId!==uid) throw new Error(umEn()?'Password belongs to a different account':'La password appartiene a un altro account');
+    await fbDb.collection('userPermissions').doc(uid).update({authRt:j.refreshToken});
+    return j.idToken;
+  }
+  return null;
+}
+function umNeedPassMsg(){
+  return umEn() ? 'This user was created before credential management existed: enter their current password once in "Current password" to unlock this.'
+                : 'Utente creato prima della gestione credenziali: inserisci una volta la sua password attuale nel campo "Password attuale" per sbloccare l\'operazione.';
+}
+
+/* ── CREATE NEW USER ── */
 async function createNewUser(){
-  const usernameRaw = document.getElementById('nu-username').value.trim();
-  const password     = document.getElementById('nu-password').value;
+  const username = umNorm(document.getElementById('nu-username').value);
+  const password = document.getElementById('nu-password').value;
+  const oldPassEl = document.getElementById('nu-oldpass');
+  const oldPass = oldPassEl ? oldPassEl.value : '';
   const msgEl = document.getElementById('nu-msg');
   msgEl.style.color='';
-  if(!usernameRaw || !password){
-    msgEl.style.color='#fca5a5'; msgEl.textContent=t('compilaTuttiCampi'); return;
-  }
-  if(password.length<6){
-    msgEl.style.color='#fca5a5'; msgEl.textContent=t('passwordTroppoCorta'); return;
-  }
-  const username = usernameRaw.toLowerCase().replace(/[^a-z0-9._-]/g,'');
-  const fakeEmail = username + '@afftracker.local';
-
+  if(!username || !password){ msgEl.style.color='#fca5a5'; msgEl.textContent=t('compilaTuttiCampi'); return; }
+  if(password.length<6){ msgEl.style.color='#fca5a5'; msgEl.textContent=t('passwordTroppoCorta'); return; }
   const allowedNetworks = Array.from(document.querySelectorAll('.nu-net-cb:checked')).map(function(cb){return cb.value;});
   const allowedTabs     = Array.from(document.querySelectorAll('#nu-tabs input:checked')).map(function(cb){return cb.value;});
-
   try{
-    /* Create the user via the Firebase Auth REST API directly (signup endpoint).
-       This avoids any local SDK session/app-instance side effects entirely —
-       the admin's current signed-in session is never touched. */
-    const signupUrl = 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FIREBASE_CONFIG.apiKey;
-    const resp = await fetch(signupUrl, {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ email: fakeEmail, password: password, returnSecureToken: false })
-    });
-    const result = await resp.json();
-    if(!resp.ok){
-      const errMsg = result && result.error && result.error.message ? result.error.message : 'unknown_error';
-      if(errMsg.includes('EMAIL_EXISTS')) throw {code:'auth/email-already-in-use'};
-      if(errMsg.includes('WEAK_PASSWORD')) throw {code:'auth/weak-password'};
-      throw new Error(errMsg);
+    let uid, rt;
+    try{
+      const res = await umSignUp(username, password);
+      uid = res.localId; rt = res.refreshToken;
+    }catch(e){
+      if(e.code!=='auth/email-already-in-use') throw e;
+      const active = Object.keys(umUsers).some(function(k){ return umUsers[k].username===username; });
+      if(active) throw e;
+      /* login left over from a deleted user: take it back over with its old password */
+      if(!oldPass){
+        document.getElementById('nu-oldpass-wrap').style.display='';
+        msgEl.style.color='#fcd34d';
+        msgEl.textContent = umEn() ? 'This username still has an old login. Enter its old password to reuse it, or choose another username.'
+                                   : 'Questo username ha ancora un vecchio login. Inserisci la sua vecchia password per riutilizzarlo, oppure scegli un altro username.';
+        return;
+      }
+      const s = await umSignIn(username, oldPass);
+      const u = await umRest('accounts:update', {idToken:s.idToken, password:password, returnSecureToken:true});
+      uid = s.localId; rt = u.refreshToken || s.refreshToken;
     }
-    const newUid = result.localId;
-
-    await fbDb.collection('userPermissions').doc(newUid).set({
-      ownerUid: currentUser.uid,
-      username: username,
-      allowedNetworks: allowedNetworks,
-      allowedTabs: allowedTabs,
-      createdAt: new Date().toISOString()
+    await fbDb.collection('userPermissions').doc(uid).set({
+      ownerUid: currentUser.uid, username: username,
+      allowedNetworks: allowedNetworks, allowedTabs: allowedTabs,
+      createdAt: new Date().toISOString(), authRt: rt
     });
-
     msgEl.style.color='#86efac';
     msgEl.textContent=t('utenteCreato')+' "'+username+'"';
     document.getElementById('nu-username').value='';
     document.getElementById('nu-password').value='';
+    if(oldPassEl) oldPassEl.value='';
+    document.getElementById('nu-oldpass-wrap').style.display='none';
     renderExistingUsersList();
   }catch(e){
     msgEl.style.color='#fca5a5';
     msgEl.textContent = e.code==='auth/email-already-in-use' ? t('usernameGiaUsato')
       : e.code==='auth/weak-password' ? t('passwordTroppoCorta')
-      : e.message;
+      : (e.rest&&/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/.test(e.rest)) ? (umEn()?'Old password is wrong.':'Vecchia password errata.')
+      : (e.message||String(e));
   }
 }
 
@@ -3925,40 +3980,135 @@ async function renderExistingUsersList(){
   if(!fbDb||!currentUser){ wrap.innerHTML=''; return; }
   try{
     const snap = await fbDb.collection('userPermissions').where('ownerUid','==', currentUser.uid).get();
-    if(snap.empty){
-      wrap.innerHTML = `<div style="padding:16px;color:var(--text3);font-size:13px">${currentLang==='en'?'No users created yet.':'Nessun utente creato.'}</div>`;
+    umUsers = {};
+    snap.forEach(function(doc){ umUsers[doc.id]=doc.data(); });
+    const ids = Object.keys(umUsers).sort(function(a,b){ return String(umUsers[a].username).localeCompare(String(umUsers[b].username)); });
+    if(!ids.length){
+      wrap.innerHTML = `<div style="padding:16px;color:var(--text3);font-size:13px">${umEn()?'No users created yet.':'Nessun utente creato.'}</div>`;
       return;
     }
-    let rowsHtml='';
-    snap.forEach(function(doc){
-      const d=doc.data();
-      rowsHtml += `<tr>
-        <td><strong>${d.username||'—'}</strong></td>
-        <td>${(d.allowedNetworks||[]).join(', ')||'—'}</td>
-        <td>${(d.allowedTabs||[]).join(', ')||'—'}</td>
-        <td><button class="btn-cancel" style="padding:5px 10px;font-size:11px" onclick="deleteUserPermission('${doc.id}')">🗑 ${currentLang==='en'?'Remove':'Rimuovi'}</button></td>
-      </tr>`;
-    });
+    const rowsHtml = ids.map(function(id){
+      const d = umUsers[id];
+      const linked = d.authRt ? '' : ` <span title="${umEn()?'Credentials not linked yet':'Credenziali non ancora collegate'}" style="color:#fcd34d;font-size:11px">●</span>`;
+      const row = `<tr>
+        <td><strong>${umEsc(d.username||'—')}</strong>${linked}</td>
+        <td>${umEsc((d.allowedNetworks||[]).join(', ')||'—')}</td>
+        <td>${umEsc((d.allowedTabs||[]).join(', ')||'—')}</td>
+        <td style="white-space:nowrap">
+          <button class="btn-confirm" style="padding:5px 10px;font-size:11px" onclick="umOpenEdit('${id}')">✏️ ${umEn()?'Edit':'Modifica'}</button>
+          <button class="btn-cancel" style="padding:5px 10px;font-size:11px" onclick="umDelete('${id}')">🗑 ${umEn()?'Delete':'Elimina'}</button>
+        </td></tr>`;
+      return row + (umEditing===id ? `<tr><td colspan="4" style="background:var(--bg2,rgba(125,211,252,.05))">${umEditorHtml(id)}</td></tr>` : '');
+    }).join('');
     wrap.innerHTML = `<table><thead><tr>
-      <th data-i18n="username">Username</th><th data-i18n="retiConsentite">Reti consentite</th><th data-i18n="tabConsentite">Tab visibili</th><th></th>
+      <th>Username</th><th>${umEn()?'Allowed networks':'Reti consentite'}</th><th>${umEn()?'Visible tabs':'Tab visibili'}</th><th></th>
     </tr></thead><tbody>${rowsHtml}</tbody></table>`;
   }catch(e){
     console.error('[Account] Errore caricamento lista utenti:', e);
-    wrap.innerHTML = `<div style="padding:16px;color:#fca5a5;font-size:13px">${currentLang==='en'?'Error loading user list.':'Errore nel caricamento della lista utenti.'}</div>`;
+    wrap.innerHTML = `<div style="padding:16px;color:#fca5a5;font-size:13px">${umEn()?'Error loading user list.':'Errore nel caricamento della lista utenti.'}</div>`;
   }
 }
 
-async function deleteUserPermission(uid){
-  if(!confirm(t('confermaRimuoviUtente'))) return;
+function umEditorHtml(id){
+  const d = umUsers[id];
+  const allNets = Array.from(document.querySelectorAll('.nu-net-cb')).map(function(cb){return cb.value;});
+  (d.allowedNetworks||[]).forEach(function(n){ if(!allNets.includes(n)) allNets.push(n); });
+  const nets = allNets.map(function(n){
+    return `<label class="hide-inactive-toggle"><input type="checkbox" class="ue-net" value="${umEsc(n)}"${(d.allowedNetworks||[]).includes(n)?' checked':''}> <span>${umEsc(n)}</span></label>`;
+  }).join('');
+  const tabs = UM_TABS.map(function(tb){
+    return `<label class="hide-inactive-toggle"><input type="checkbox" class="ue-tab" value="${tb[0]}"${(d.allowedTabs||[]).includes(tb[0])?' checked':''}> <span>${tb[1]}</span></label>`;
+  }).join('');
+  return `<div style="padding:10px 4px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
+      <div><label class="field-label">Username</label><input class="tbl-search" id="ue-username" value="${umEsc(d.username)}" style="width:150px"></div>
+      <div><label class="field-label">${umEn()?'New password':'Nuova password'}</label><input type="password" class="tbl-search" id="ue-newpass" placeholder="${umEn()?'leave empty = unchanged':'vuoto = invariata'}" style="width:170px" autocomplete="new-password"></div>
+      ${d.authRt?'':`<div><label class="field-label">${umEn()?'Current password':'Password attuale'}</label><input type="password" class="tbl-search" id="ue-curpass" placeholder="${umEn()?'only to change credentials':'solo per cambiare credenziali'}" style="width:170px" autocomplete="off"></div>`}
+    </div>
+    <div style="margin-bottom:12px"><label class="field-label">${umEn()?'Allowed networks':'Reti consentite'}</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${nets||'—'}</div></div>
+    <div style="margin-bottom:12px"><label class="field-label">${umEn()?'Visible tabs':'Tab visibili'}</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${tabs}</div></div>
+    <button class="btn-confirm" onclick="umSaveEdit('${id}')">✓ ${umEn()?'Save':'Salva'}</button>
+    <button class="btn-cancel" onclick="umCloseEdit()">${umEn()?'Cancel':'Annulla'}</button>
+    <div id="ue-msg" style="margin-top:8px;font-size:12px"></div>
+  </div>`;
+}
+function umOpenEdit(id){ umEditing = id; renderExistingUsersList(); }
+function umCloseEdit(){ umEditing = null; renderExistingUsersList(); }
+
+async function umSaveEdit(id){
+  const d = umUsers[id];
+  const msg = document.getElementById('ue-msg');
+  const say = function(txt, col){ msg.style.color=col||'#fca5a5'; msg.textContent=txt; };
+  const newUser = umNorm(document.getElementById('ue-username').value);
+  const newPass = document.getElementById('ue-newpass').value;
+  const curEl = document.getElementById('ue-curpass');
+  const curPass = curEl ? curEl.value : '';
+  const nets = Array.from(document.querySelectorAll('.ue-net:checked')).map(function(cb){return cb.value;});
+  const tabs = Array.from(document.querySelectorAll('.ue-tab:checked')).map(function(cb){return cb.value;});
+  if(!newUser){ say(t('compilaTuttiCampi')); return; }
+  if(newPass && newPass.length<6){ say(t('passwordTroppoCorta')); return; }
+  const renamed = newUser!==d.username;
   try{
-    await fbDb.collection('userPermissions').doc(uid).delete();
-    showToast(t('utenteRimosso'));
+    say(umEn()?'Saving…':'Salvataggio…','var(--text3)');
+    if(renamed){
+      /* rename = new login with the new username, same permissions, old login removed */
+      if(!newPass){ say(umEn()?'To change the username, also set a new password.':'Per cambiare username imposta anche una nuova password.'); return; }
+      if(Object.keys(umUsers).some(function(k){ return k!==id && umUsers[k].username===newUser; })){ say(t('usernameGiaUsato')); return; }
+      const oldTok = await umIdToken(id, d, curPass).catch(function(){ return null; });
+      const res = await umSignUp(newUser, newPass);
+      await fbDb.collection('userPermissions').doc(res.localId).set({
+        ownerUid: currentUser.uid, username: newUser, allowedNetworks: nets, allowedTabs: tabs,
+        createdAt: d.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), authRt: res.refreshToken
+      });
+      await fbDb.collection('userPermissions').doc(id).delete();
+      if(oldTok){ try{ await umRest('accounts:delete', {idToken:oldTok}); }catch(e){ console.warn('[Account] old login not deleted', e); } }
+      umEditing = null;
+      showToast(umEn()?'✓ User updated':'✓ Utente aggiornato');
+      renderExistingUsersList();
+      return;
+    }
+    const upd = {allowedNetworks: nets, allowedTabs: tabs, updatedAt: new Date().toISOString()};
+    if(newPass){
+      const tok = await umIdToken(id, d, curPass);
+      if(!tok){ say(umNeedPassMsg()); return; }
+      const r = await umRest('accounts:update', {idToken:tok, password:newPass, returnSecureToken:true});
+      if(r.refreshToken) upd.authRt = r.refreshToken;
+    }
+    await fbDb.collection('userPermissions').doc(id).update(upd);
+    umEditing = null;
+    showToast(umEn()?'✓ User updated':'✓ Utente aggiornato');
+    renderExistingUsersList();
+  }catch(e){
+    say(e.code==='auth/email-already-in-use' ? t('usernameGiaUsato')
+      : (e.rest&&/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/.test(e.rest)) ? (umEn()?'Current password is wrong.':'Password attuale errata.')
+      : (e.message||String(e)));
+  }
+}
+
+async function umDelete(id){
+  const d = umUsers[id];
+  if(!confirm(t('confermaRimuoviUtente')+' ('+d.username+')')) return;
+  try{
+    let curPass = '';
+    const curEl = umEditing===id ? document.getElementById('ue-curpass') : null;
+    if(curEl) curPass = curEl.value;
+    const tok = await umIdToken(id, d, curPass).catch(function(){ return null; });
+    await fbDb.collection('userPermissions').doc(id).delete();
+    let loginDeleted = false;
+    if(tok){ try{ await umRest('accounts:delete', {idToken:tok}); loginDeleted = true; }catch(e){ console.warn('[Account] login not deleted', e); } }
+    if(umEditing===id) umEditing = null;
+    showToast(loginDeleted ? t('utenteRimosso')
+      : (umEn()?'Access removed. The old login still exists: to reuse the username, enter its old password when recreating it.'
+               :'Accesso rimosso. Il vecchio login esiste ancora: per riusare lo username, inserisci la vecchia password quando lo ricrei.'),
+      loginDeleted ? 'success' : 'warning');
     renderExistingUsersList();
   }catch(e){
     console.error('[Account] Errore rimozione utente:', e);
-    showToast(currentLang==='en'?'Could not remove user permissions':'Impossibile rimuovere i permessi utente', 'error');
+    showToast(umEn()?'Could not delete user':'Impossibile eliminare l\'utente', 'error');
   }
 }
+/* kept for compatibility with older markup */
+function deleteUserPermission(uid){ return umDelete(uid); }
 
 
 /* ════════════════════════════════════════════════════
