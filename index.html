@@ -3992,8 +3992,8 @@ async function renderExistingUsersList(){
       const linked = d.authRt ? '' : ` <span title="${umEn()?'Credentials not linked yet':'Credenziali non ancora collegate'}" style="color:#fcd34d;font-size:11px">●</span>`;
       const row = `<tr>
         <td><strong>${umEsc(d.username||'—')}</strong>${linked}</td>
-        <td>${umEsc((d.allowedNetworks||[]).join(', ')||'—')}</td>
-        <td>${umEsc((d.allowedTabs||[]).join(', ')||'—')}</td>
+        <td style="white-space:normal;font-size:12px">${umEsc((d.allowedNetworks||[]).join(', ')||'—')}</td>
+        <td style="white-space:normal;font-size:12px">${umEsc((d.allowedTabs||[]).join(', ')||'—')}</td>
         <td style="white-space:nowrap">
           <button class="btn-confirm" style="padding:5px 10px;font-size:11px" onclick="umOpenEdit('${id}')">✏️ ${umEn()?'Edit':'Modifica'}</button>
           <button class="btn-cancel" style="padding:5px 10px;font-size:11px" onclick="umDelete('${id}')">🗑 ${umEn()?'Delete':'Elimina'}</button>
