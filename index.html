@@ -2848,7 +2848,14 @@ function openPnlPopup(label){
     let varHtml  = '<span style="color:var(--text3)">—</span>';
     if(actuals!==null && fcst!==null){
       const diff = actuals - fcst;
-      const diffColor = diff>0 ? '#22c55e' : (diff<0 ? '#f87171' : 'var(--text)');
+      /* Cost lines: spending less than forecast is good → negative diff in green, positive in red */
+      const COST_LBLS = ['BONUS COST','Gaming Taxes','Direct Costs','Partners Direct Costs','Marketing','FIX COST','TOTAL COSTS','License fix fee (amortization)'];
+      const isCostLbl = COST_LBLS.includes(label) || PNL_ROWS.some(function(r){
+        return r.type==='group' && ['Direct Costs','Partner Costs','Marketing','Fixed Costs'].includes(r.label) && r.children.includes(label);
+      });
+      const good = isCostLbl ? diff<0 : diff>0;
+      const bad  = isCostLbl ? diff>0 : diff<0;
+      const diffColor = good ? '#22c55e' : (bad ? '#f87171' : 'var(--text)');
       const diffFmt = isAlreadyPct ? fp(diff*100) : (isPlainNum ? fn(diff) : fe(diff));
       diffHtml = `<span style="color:${diffColor}">${diff>0?'+':''}${diffFmt}</span>`;
       if(fcst!==0){
