@@ -3395,18 +3395,21 @@ async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
 async function loadVipFromFirestore(){
   try{ const raw=localStorage.getItem('mbt_vip_db'); if(raw) vipDb=JSON.parse(raw)||{}; }catch(e){}
   try{ const raw=localStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=JSON.parse(raw)||vipMeta; }catch(e){}
-  if(!fbDb||!currentUser||!isAdminUser) return;
+  if(!fbDb||!currentUser) return;
+  /* non-admin users read the VIP data of the admin who created them (same as P&L / Operatori) */
+  const readUid = (!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : currentUser.uid;
+  if(!isAdminUser && !(userPerms && userPerms.ownerUid)) return;
   try{
     try{
-      const md=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').get();
+      const md=await fbDb.collection('operatorData').doc(readUid+'_vip_meta').get();
       if(md.exists && md.data().meta){ vipMeta=md.data().meta; try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} }
     }catch(e){ console.warn('[VIP] meta not readable, continuing with periods:', e.message); }
-    const idx=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_index').get();
+    const idx=await fbDb.collection('operatorData').doc(readUid+'_vip_index').get();
     if(!idx.exists) return;
     const periods=(idx.data().periods)||[];
     const fresh={};
     for(const p of periods){
-      const d=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_'+p).get();
+      const d=await fbDb.collection('operatorData').doc(readUid+'_vip_'+p).get();
       if(d.exists && d.data().snapshot) fresh[p]=d.data().snapshot;
     }
     vipDb=fresh;
