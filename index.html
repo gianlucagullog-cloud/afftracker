@@ -1596,7 +1596,7 @@ function switchTab(name,btn){
   if(name==='pnl')renderPnl();
   if(name==='trend')renderTrend();
   if(name==='upload')renderMonthsList();
-  if(name==='vip'){ vipChurnOpen=false; renderVip(); }
+  if(name==='vip'){ vipChurnOpen=false; vipAiOpen=false; renderVip(); }
 }
 
 function renderPills(containerId,current,callback){
@@ -3871,12 +3871,13 @@ function vipAnalyze(period){
   return out;
 }
 
-function vipAiRun(){
+function vipAiRun(){ /* ricalcola (pulsante Rianalizza) mantenendo lo stato aperto/chiuso */
   const period=document.getElementById('vip-period').value; if(!period) return;
-  vipAiState={period:period, res:vipAnalyze(period), at:new Date(), claude:null, open:true};
+  vipAiState={period:period, res:vipAnalyze(period), at:new Date(), claude:null, open:vipAiState?vipAiState.open:false};
   vipAiRender(period);
 }
-function vipAiToggle(){ if(vipAiState){ vipAiState.open=!vipAiState.open; vipAiRender(vipAiState.period); } }
+let vipAiOpen=false; /* chiusa di default a ogni apertura della pagina */
+function vipAiToggle(){ vipAiOpen=!vipAiOpen; if(vipAiState) vipAiState.open=vipAiOpen; const p=document.getElementById('vip-period').value; if(p) vipAiRender(p); }
 
 function vipAiList(title, sub, col, items, cols, empty){
   const head='<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px"><div style="font-size:13px;font-weight:700;color:'+col+'">'+title+'</div><div style="font-size:11px;color:var(--text3)">'+items.length+' VIP</div></div>'+
@@ -3892,22 +3893,24 @@ function vipAiList(title, sub, col, items, cols, empty){
 function vipAiRender(period){
   const el=document.getElementById('vip-ai'); if(!el) return;
   const hasKey=(function(){ try{ return !!localStorage.getItem('mbt_claude_key'); }catch(e){ return false; } })();
-  const btn='<button type="button" class="header-btn" onclick="vipAiRun()" style="background:linear-gradient(90deg,rgba(56,189,248,.18),rgba(167,139,250,.18));border-color:#818cf8;font-weight:600;padding:8px 16px">🧠 Analizza la situazione di oggi</button>';
-  const S=vipAiState;
-  if(!S || S.period!==period || !S.res){
-    el.innerHTML='<div class="chart-card" style="padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">'+btn+
-      '<div style="font-size:12px;color:var(--text3);flex:1;min-width:240px">Ti dice su chi intervenire oggi in '+ml(period)+': VIP in forte crescita o in forte calo, bonus troppo alti o troppo bassi (mese e lifetime), VIP di valore che non depositano.</div></div>';
-    return;
-  }
-  const R=S.res;
-  const hdr='<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none" onclick="if(event.target.closest(\'button\'))return;vipAiToggle()">'+
-    '<span style="display:inline-block;transition:transform .15s;transform:rotate('+(S.open?'90':'0')+'deg);color:var(--text3)">▶</span>'+
-    '<div style="flex:1;min-width:220px"><div style="font-size:14px;font-weight:700">🧠 Analisi VIP · '+ml(R.period)+'</div>'+
-    '<div style="font-size:11px;color:var(--text3)">Elaborata alle '+S.at.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+' su '+R.n+' VIP · '+
-      (R.early?'inizio mese (giorno '+R.day+' su '+R.nDays+'): crescita e calo calcolati su '+ml(R.lastC)+' + giorni di '+ml(R.period)+', a ritmo mensile':(R.partial?'mese parziale al giorno '+R.day+' su '+R.nDays+': valori del mese proiettati a fine mese':'mese completo'))+
-      ' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'media lifetime (nessun mese chiuso precedente)')+'</div></div>'+
-    btn.replace('🧠 Analizza la situazione di oggi','↻ Rianalizza')+'</div>';
-  if(!S.open){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border-left:3px solid #818cf8">'+hdr+'</div>'; return; }
+  /* calcolo automatico (anche a sezione chiusa) per mostrare il riepilogo nella barra */
+  if(!vipAiState || vipAiState.period!==period || !vipAiState.res) vipAiState={period:period, res:vipAnalyze(period), at:new Date(), claude:null};
+  const S=vipAiState; S.open=vipAiOpen;
+  const R=S.res; if(!R){ el.innerHTML=''; return; }
+  const chip=function(icon, n, col, t){ return '<span title="'+t+'" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+';background:'+(n?col+'14':'transparent')+'">'+icon+' '+n+'</span>'; };
+  const chips=chip('📉',R.decline.length,'#ef4444','In forte calo')+chip('🚀',R.growth.length,'#38bdf8','In forte crescita')+chip('✂️',R.highM.length+R.highLt.length,'#f59e0b','Bonus troppo alti (mese + lifetime)')+chip('🎁',R.lowM.length+R.lowLt.length,'#22c55e','Bonus troppo bassi (mese + lifetime)')+chip('🚪',R.churn.length,'#f97316','VIP di valore senza depositi');
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
+    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(S.open?'90':'0')+'deg)">▶</div>'+
+    '<div style="flex:1;min-width:240px">'+
+      '<div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· VIP '+ml(R.period)+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' VIP · '+
+        (R.early?'inizio mese (giorno '+R.day+' su '+R.nDays+'): crescita e calo su '+ml(R.lastC)+' + giorni di '+ml(R.period)+', a ritmo mensile':(R.partial?'mese parziale al giorno '+R.day+' su '+R.nDays+', valori proiettati a fine mese':'mese completo'))+
+        ' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'media lifetime')+'</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'</div></div>'+
+    (S.open?'<button type="button" class="header-btn" onclick="vipAiRun()" title="Ricalcola con i dati attuali">↻ Rianalizza</button>':'')+
+    '<button type="button" class="header-btn" onclick="vipAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(S.open?'Chiudi ▲':'Apri l\'analisi ▼')+'</button>'+
+  '</div>';
+  if(!S.open){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+'</div>'; return; }
   const counters=[['📉 In forte calo',R.decline.length,'#ef4444'],['🚀 In forte crescita',R.growth.length,'#38bdf8'],['✂️ Bonus alti (mese)',R.highM.length,'#ef4444'],['✂️ Bonus alti (LT)',R.highLt.length,'#f59e0b'],['🎁 Bonus bassi (mese)',R.lowM.length,'#22c55e'],['🎁 Bonus bassi (LT)',R.lowLt.length,'#22c55e'],['🚪 Valore senza depositi',R.churn.length,'#f97316']]
     .map(function(c){ return '<div style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);min-width:120px"><div style="font-size:10px;color:var(--text3)">'+c[0]+'</div><div style="font-size:20px;font-weight:700;color:'+c[2]+'">'+c[1]+'</div></div>'; }).join('');
   const prio='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Su cosa intervenire oggi</div>'+
@@ -3942,7 +3945,7 @@ function vipAiRender(period){
     (hasKey ? '<button type="button" class="header-btn" onclick="vipAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button><button type="button" class="header-btn" onclick="vipSetClaudeKey(true)" title="Rimuove la chiave da questo browser">Rimuovi chiave</button>'
       : '<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
     '<div style="font-size:11px;color:var(--text3);margin-top:4px">'+(hasKey?'Invia ad Anthropic il riepilogo qui sopra (nickname, etichette e importi dei VIP segnalati) e restituisce un piano d\'azione ragionato.':'Facoltativo: con una chiave API Anthropic (salvata solo in questo browser) Claude commenta l\'analisi e propone un piano d\'azione.')+'</div>'+cBody+'</div>';
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border-left:3px solid #818cf8">'+hdr+
+  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+
     '<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+counters+'</div>'+prio+grid+claude+'</div></div>';
 }
 
