@@ -803,12 +803,16 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
         <div><label class="field-label">Report</label><select class="tbl-select" id="vip-period" onchange="renderVip()"></select></div>
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
+        <div><label class="field-label">Semaforo azione</label><select class="tbl-select" id="vip-f-action" onchange="renderVip()"><option value="">Tutti</option><option value="red">🔴 Rosso · bonus &lt; 5% GGR</option><option value="orange">🟠 Arancione · 5–15%</option><option value="green">🟢 Verde · &gt; 15%</option><option value="na">⚪ GGR ≤ 0</option></select></div>
+        <div><label class="field-label">Rischio costo</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-any">🔴 Rosso (mese o lifetime)</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
+        <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option></select></div>
         <div><label class="field-label">Cerca</label><input class="field-input" id="vip-search" placeholder="Account o nickname" oninput="renderVip()" style="min-width:200px"></div>
         <div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center">Fonte: webanagrafica · aggiornamento automatico il 5 del mese</div>
       </div>
       <div id="vip-info" style="font-size:11px;color:var(--text3);margin-top:10px"></div>
     </div>
     <div id="kpi-vip" class="kpi-grid"></div>
+    <div id="vip-insights"></div>
     <div class="table-card" id="tbl-vip"></div>
   </div>
 
@@ -3425,9 +3429,62 @@ function vipVal(r, col){
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
     case 'act': return r._act?r._act.n:0; case 'last': return r._act&&r._act.last?r._act.last:'';
+    case 'bonPct': return r._aL&&r._aL.p!==null ? r._aL.p : -1;
+    case 'budget': return r._bud||0;
+    case 'riskM': return r._rM ? (r._rM.p===null ? (r._rM.c==='red'?99:-1) : r._rM.p) : -1;
+    case 'riskL': return r._rL ? (r._rL.p===null ? (r._rL.c==='red'?99:-1) : r._rL.p) : -1;
   }
   return 0;
 }
+/* ── VIP: semafori, budget bonus, attività, stato fermi ──
+   Semaforo azione (bonus del mese / GGR del mese): rosso < 5%, arancione 5–15%, verde > 15%
+     → segnala i VIP poco incentivati su cui agire.
+   Rischio costo (bonus / GGR, nel mese e lifetime): verde < 25%, arancione 25–35%, rosso > 35%
+     → segnala i VIP che costano troppo in bonus. Bonus con GGR ≤ 0 = rosso.
+   Budget bonus suggerito: 20% del GGR totale (Sport + Casino) del mese, minimo 50 €. */
+const VIP_BUDGET_PCT=0.20, VIP_BUDGET_MIN=50;
+const VIP_LIGHT_COL={red:'#ef4444', orange:'#f59e0b', green:'#22c55e', na:'#64748b'};
+function vipGgrOf(m){ return (m.sGgr||0)+(m.cGgr||0); }
+function vipBonOf(m){ return (m.sBon||0)+(m.cBon||0); }
+function vipActionLight(m){
+  const g=vipGgrOf(m), b=vipBonOf(m);
+  if(g<=0) return {c:'na', p:null};
+  const p=b/g;
+  return {c: p<0.05?'red':(p<=0.15?'orange':'green'), p:p};
+}
+function vipRiskLight(bon, ggr){
+  if(bon<=0) return {c:'green', p:ggr>0?0:null};
+  if(ggr<=0) return {c:'red', p:null};
+  const p=bon/ggr;
+  return {c: p>0.35?'red':(p>=0.25?'orange':'green'), p:p};
+}
+function vipBudgetOf(m){ return Math.max(VIP_BUDGET_MIN, VIP_BUDGET_PCT*vipGgrOf(m)); }
+function vipPctTxt(p){ return p===null||p===undefined ? '—' : (p*100).toFixed(1).replace('.',',')+'%'; }
+/* three-dot traffic light; order = the three colours left→right, active one lit */
+function vipDots(c, order){
+  return '<span style="display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px">'+order.map(function(k){
+    return '<span style="width:8px;height:8px;border-radius:50%;background:'+(k===c?VIP_LIGHT_COL[k]:'rgba(148,163,184,.25)')+'"></span>'; }).join('')+'</span>';
+}
+function vipMonthsBetween(a, b){ /* b − a in months, 'YYYY-MM' */
+  return (+b.slice(0,4)-(+a.slice(0,4)))*12 + (+b.slice(5,7)-(+a.slice(5,7)));
+}
+/* months since last activity at `period`: 0 = active in the month, null = never active */
+function vipIdleMonths(r, period){ return r._act&&r._act.last ? vipMonthsBetween(r._act.last, period) : null; }
+/* one bar per month (last 12 up to period): height = turnover relative to the player's own max */
+function vipActivityStrip(id, period){
+  const ps=Object.keys(vipDb).sort().filter(function(p){ return p<=period; }).slice(-12);
+  const vals=ps.map(function(p){ const r=(vipDb[p].rows||[]).find(function(x){ return x.id===id; }); if(!r) return null; return {t:r.m.sTurn+r.m.cTurn, d:r.m.dep, p:p}; });
+  const mx=Math.max(1, ...vals.map(function(v){ return v?v.t:0; }));
+  const act=vals.filter(function(v){ return v && (v.t+v.d)>0; }).length;
+  return '<div style="display:flex;align-items:flex-end;gap:2px;height:20px">'+vals.map(function(v,i){
+    const on=v && (v.t+v.d)>0;
+    const h=on ? Math.max(3, Math.round(18*v.t/mx)) : 2;
+    const tip=ml(ps[i])+': '+(v?('giocato '+fe(v.t)+' · depositi '+fe(v.d)):'n/d');
+    return '<span title="'+tip+'" style="width:5px;height:'+h+'px;border-radius:1px;background:'+(on?'#22c55e':'rgba(148,163,184,.3)')+'"></span>'; }).join('')+
+    '</div><div style="font-size:9px;color:var(--text3);margin-top:2px">'+act+' / '+ps.length+' mesi</div>';
+}
+function vipSetFilter(id, val){ const el=document.getElementById(id); if(!el) return; el.value = (el.value===val ? '' : val); renderVip(); }
+
 function renderVip(){
   const ps=Object.keys(vipDb).sort();
   const pSel=document.getElementById('vip-period');
@@ -3436,6 +3493,7 @@ function renderVip(){
   if(!ps.length){
     document.getElementById('vip-info').textContent='';
     document.getElementById('kpi-vip').innerHTML='';
+    document.getElementById('vip-insights').innerHTML='';
     document.getElementById('tbl-vip').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div class="empty-text">Nessun dato VIP ancora caricato da webanagrafica.</div></div>';
     return;
   }
@@ -3448,13 +3506,38 @@ function renderVip(){
   lSel.value=labels.includes(curL)?curL:'';
   const q=(document.getElementById('vip-search').value||'').toLowerCase().trim();
   let rows=snap.rows.filter(function(r){ return (!lSel.value||r.label===lSel.value) && (!q || r.id.includes(q) || r.nick.toLowerCase().includes(q)); });
+  rows.forEach(function(r){
+    const lt=vipLtOf(r);
+    r._act=vipActivity(r.id, period);
+    r._idle=vipIdleMonths(r, period);
+    r._aL=vipActionLight(r.m);
+    r._rM=vipRiskLight(vipBonOf(r.m), vipGgrOf(r.m));
+    r._rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
+    r._bud=vipBudgetOf(r.m);
+  });
+  const baseRows=rows.slice();
+  const fA=document.getElementById('vip-f-action').value, fR=document.getElementById('vip-f-risk').value, fS=document.getElementById('vip-f-state').value;
+  rows=rows.filter(function(r){
+    if(fA && r._aL.c!==fA) return false;
+    if(fR==='red-any' && r._rM.c!=='red' && r._rL.c!=='red') return false;
+    if(fR==='red-m' && r._rM.c!=='red') return false;
+    if(fR==='red-lt' && r._rL.c!=='red') return false;
+    if(fR==='orange-any' && r._rM.c==='green' && r._rL.c==='green') return false;
+    if(fR==='green' && (r._rM.c!=='green' || r._rL.c!=='green')) return false;
+    const i=r._idle;
+    if(fS==='active' && i!==0) return false;
+    if(fS==='idle' && i===0) return false;
+    if(fS==='idle1' && i!==1) return false;
+    if(fS==='idle23' && !(i===2||i===3)) return false;
+    if(fS==='idle4' && !(i===null||i>3)) return false;
+    return true;
+  });
   /* month-on-month: previous snapshot for the same account */
   const prevP=ps[ps.indexOf(period)-1]; const prevMap={};
   if(prevP) vipDb[prevP].rows.forEach(function(r){ prevMap[r.id]=r; });
   document.getElementById('vip-info').innerHTML=(snap.source==='webanagrafica'?'Dati webanagrafica aggiornati al ':'Report del ')+snap.reportDate.split('-').reverse().join('/')+' · periodo '+ml(period)+(snap.partialTo?' fino al '+snap.partialTo+' (mese parziale)':' (mese completo)')+' · '+snap.rows.length+' VIP'+(prevP?' · confronto con '+ml(prevP):'')+' · NGR = GGR − bonus';
   const sum=function(f){ return rows.reduce(function(s,r){ return s+f(r); },0); };
   const byLabel={}; rows.forEach(function(r){ byLabel[r.label]=(byLabel[r.label]||0)+1; });
-  rows.forEach(function(r){ r._act=vipActivity(r.id, period); });
   const ngr=sum(function(r){ return r.m.sNgr+r.m.cNgr; }), ltNgr=sum(function(r){ return vipLtOf(r).sNgr+vipLtOf(r).cNgr; });
   const inactive30=rows.filter(function(r){ return (r.m.sTurn+r.m.cTurn+r.m.dep)===0; }).length;
   document.getElementById('kpi-vip').innerHTML=
@@ -3466,6 +3549,63 @@ function renderVip(){
     '<div class="kpi-card"><div class="kpi-label">NGR mese</div><div class="kpi-value">'+fe(ngr)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">NGR lifetime'+(vipMeta.asOf?' (al '+vipMeta.asOf.split('-').reverse().join('/')+')':'')+'</div><div class="kpi-value">'+fe(ltNgr)+'</div></div>'+
     '<div class="kpi-card" style="'+(inactive30?'border-left:2px solid #f87171':'')+'"><div class="kpi-label">Senza giocate né depositi nel mese</div><div class="kpi-value" style="'+(inactive30?'color:#f87171':'')+'">'+inactive30+'</div></div>';
+  /* ── Insight cards (on all VIP of the selected period / label / search, before the semaforo filters) ── */
+  (function(){
+    const B=baseRows, n=B.length||1;
+    const cnt=function(f){ return B.filter(f).length; };
+    const card=function(title, sub, body){ return '<div class="chart-card" style="padding:16px 18px"><div style="font-size:13px;font-weight:700;margin-bottom:2px">'+title+'</div><div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+sub+'</div>'+body+'</div>'; };
+    const pill=function(filterId, val, active, col, label, num, hint){
+      return '<div onclick="vipSetFilter(\''+filterId+'\',\''+val+'\')" style="cursor:pointer;flex:1;min-width:90px;padding:8px 10px;border-radius:8px;border:1px solid '+(active?col:'var(--border)')+';background:'+(active?col+'22':'transparent')+'">'+
+        '<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)"><span style="width:9px;height:9px;border-radius:50%;background:'+col+'"></span>'+label+'</div>'+
+        '<div style="font-size:20px;font-weight:700;margin-top:2px">'+num+'</div><div style="font-size:10px;color:var(--text3)">'+hint+'</div></div>'; };
+    const curA=document.getElementById('vip-f-action').value, curR=document.getElementById('vip-f-risk').value, curS=document.getElementById('vip-f-state').value;
+    /* 1. semaforo azione */
+    const a=card('Semaforo azione · % bonus sul GGR del mese','Rosso = VIP poco incentivati, su cui agire. Clic per filtrare.',
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+        pill('vip-f-action','red',curA==='red',VIP_LIGHT_COL.red,'Rosso',cnt(function(r){return r._aL.c==='red';}),'sotto il 5%')+
+        pill('vip-f-action','orange',curA==='orange',VIP_LIGHT_COL.orange,'Arancione',cnt(function(r){return r._aL.c==='orange';}),'5% – 15%')+
+        pill('vip-f-action','green',curA==='green',VIP_LIGHT_COL.green,'Verde',cnt(function(r){return r._aL.c==='green';}),'sopra il 15%')+
+        pill('vip-f-action','na',curA==='na',VIP_LIGHT_COL.na,'n.d.',cnt(function(r){return r._aL.c==='na';}),'GGR ≤ 0')+
+      '</div>');
+    /* 2. rischio costo */
+    const rk=function(k,c){ return cnt(function(r){ return r[k].c===c; }); };
+    const rRow=function(lbl,k){ return '<tr><td style="font-size:12px;color:var(--text2)">'+lbl+'</td>'+
+      ['green','orange','red'].map(function(c){ return '<td class="td-num" style="font-weight:700;color:'+VIP_LIGHT_COL[c]+'">'+rk(k,c)+'</td>'; }).join('')+'</tr>'; };
+    const r=card('Rischio costo · % bonus sul GGR','Rosso = bonus oltre il 35% del GGR (o bonus con GGR ≤ 0): costo da contenere.',
+      '<table style="width:100%"><thead><tr><th></th><th class="th-num">🟢 &lt; 25%</th><th class="th-num">🟠 25–35%</th><th class="th-num">🔴 &gt; 35%</th></tr></thead><tbody>'+
+        rRow('Nel mese','_rM')+rRow('Lifetime','_rL')+'</tbody></table>'+
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'+
+        pill('vip-f-risk','red-any',curR==='red-any',VIP_LIGHT_COL.red,'Rossi (mese o LT)',cnt(function(r){return r._rM.c==='red'||r._rL.c==='red';}),'clic per vederli')+
+        pill('vip-f-risk','orange-any',curR==='orange-any',VIP_LIGHT_COL.orange,'Arancioni o rossi',cnt(function(r){return r._rM.c!=='green'||r._rL.c!=='green';}),'da tenere d\'occhio')+
+      '</div>');
+    /* 3. per etichetta */
+    const labs=[...new Set(B.map(function(r){ return r.label; }))].sort();
+    const agg=function(list){ const o={n:list.length,dep:0,ggr:0,bon:0,ngr:0,bud:0,act:0}; list.forEach(function(r){ o.dep+=r.m.dep; o.ggr+=vipGgrOf(r.m); o.bon+=vipBonOf(r.m); o.ngr+=r.m.sNgr+r.m.cNgr; o.bud+=r._bud; if(r._idle===0) o.act++; }); return o; };
+    const lRow=function(name, o, bold){ const rl=vipRiskLight(o.bon,o.ggr);
+      return '<tr style="'+(bold?'font-weight:700;background:rgba(125,211,252,.06)':'')+'"><td>'+name+'</td><td class="td-num">'+o.n+'</td><td class="td-num">'+o.act+'</td><td class="td-num">'+fe(o.dep)+'</td><td class="td-num">'+fe(o.ggr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(o.bon)+'</td><td class="td-num" style="color:'+VIP_LIGHT_COL[rl.c]+'">'+vipPctTxt(rl.p)+'</td><td class="td-num" style="'+(o.ngr<0?'color:#f87171':'')+'">'+fe(o.ngr)+'</td><td class="td-num">'+fe(o.bud)+'</td></tr>'; };
+    const l=card('Per etichetta','VIP, attivi, depositi, GGR, bonus e budget bonus suggerito (20% del GGR, min 50 €) del mese.',
+      '<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Etichetta</th><th class="th-num">VIP</th><th class="th-num">Attivi</th><th class="th-num">Depositi</th><th class="th-num">GGR</th><th class="th-num">Bonus</th><th class="th-num">% bonus</th><th class="th-num">NGR</th><th class="th-num">Budget 20%</th></tr></thead><tbody>'+
+        lRow('Totale', agg(B), true)+labs.map(function(x){ return lRow(x, agg(B.filter(function(r){ return r.label===x; }))); }).join('')+'</tbody></table></div>');
+    /* 4. fermi */
+    const buckets=[
+      {k:'active', t:'Attivi nel mese', f:function(r){return r._idle===0;}, c:'#22c55e'},
+      {k:'idle1', t:'Fermi da 1 mese', f:function(r){return r._idle===1;}, c:'#f59e0b'},
+      {k:'idle23', t:'Fermi da 2–3 mesi', f:function(r){return r._idle===2||r._idle===3;}, c:'#f97316'},
+      {k:'idle4', t:'Fermi da oltre 3 mesi / mai attivi', f:function(r){return r._idle===null||r._idle>3;}, c:'#ef4444'}];
+    const idleN=cnt(function(r){ return r._idle!==0; });
+    const mxB=Math.max(1, ...buckets.map(function(b){ return cnt(b.f); }));
+    const f=card(idleN+' su '+B.length+' VIP fermi nel mese','Senza giocate né depositi in '+ml(period)+(snap.partialTo?' (mese parziale)':'')+'. Clic per filtrare.',
+      buckets.map(function(b){ const v=cnt(b.f), on=curS===b.k;
+        return '<div onclick="vipSetFilter(\'vip-f-state\',\''+b.k+'\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:2px 4px;border-radius:6px;'+(on?'background:'+b.c+'22':'')+'">'+
+          '<div style="width:170px;font-size:12px;color:var(--text2)">'+b.t+'</div>'+
+          '<div style="flex:1;height:14px;background:rgba(148,163,184,.12);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+(v/mxB*100)+'%;background:'+b.c+'"></div></div>'+
+          '<div style="width:70px;text-align:right;font-size:12px;font-weight:700">'+v+' <span style="font-weight:400;color:var(--text3)">'+Math.round(v/n*100)+'%</span></div></div>'; }).join(''));
+    document.getElementById('vip-insights').innerHTML=
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px">'+a+r+f+'</div>'+
+      '<div style="margin-bottom:16px">'+l+'</div>'+
+      ((fA||fR||fS)?'<div style="font-size:12px;color:var(--text2);margin:0 0 10px">Filtri semaforo/stato attivi: '+rows.length+' VIP su '+B.length+' · <a href="#" onclick="document.getElementById(\'vip-f-action\').value=\'\';document.getElementById(\'vip-f-risk\').value=\'\';document.getElementById(\'vip-f-state\').value=\'\';renderVip();return false;" style="color:var(--sky)">azzera</a></div>':'');
+  })();
+
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
   const sticky='position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
@@ -3474,9 +3614,9 @@ function renderVip(){
     '<div style="overflow-x:auto"><table><thead><tr>'+
       '<th class="sortable" onclick="vipSortBy(\'nick\')" style="'+sticky+';z-index:3">VIP</th>'+
       '<th class="sortable" onclick="vipSortBy(\'label\')">Etichetta</th>'+
-      sh('dep','Depositi')+sh('wd','Prelievi')+sh('cf','Cashflow')+sh('sGgr','GGR Sport')+sh('cGgr','GGR Casino')+sh('bon','Bonus')+sh('ngr','NGR')+
+      sh('dep','Depositi')+sh('wd','Prelievi')+sh('cf','Cashflow')+sh('sGgr','GGR Sport')+sh('cGgr','GGR Casino')+sh('bon','Bonus')+sh('bonPct','Azione · % bonus/GGR')+sh('budget','Budget 20%')+sh('riskM','Rischio mese')+sh('riskL','Rischio LT')+sh('ngr','NGR')+
       '<th class="th-num" style="border-left:2px solid var(--border)">LT Depositi</th>'+sh('ltCf','LT Cashflow')+sh('ltNgr','LT NGR')+
-      sh('act','Mesi attivi')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
+      sh('act','Attività (12 mesi)')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
     '</tr></thead><tbody>'+rows.map(function(r){
       const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr;
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
@@ -3488,11 +3628,15 @@ function renderVip(){
         '<td class="td-num">'+fe(r.m.sGgr)+'</td>'+
         '<td class="td-num">'+fe(r.m.cGgr)+'</td>'+
         '<td class="td-num" style="color:#fbbf24">'+fe(r.m.sBon+r.m.cBon)+'</td>'+
+        '<td class="td-num" style="white-space:nowrap">'+vipDots(r._aL.c==='na'?'na':r._aL.c,['red','orange','green'])+vipPctTxt(r._aL.p)+'</td>'+
+        '<td class="td-num">'+fe(r._bud)+'</td>'+
+        '<td class="td-num" style="white-space:nowrap" title="'+(r._rM.p===null&&r._rM.c==='red'?'Bonus con GGR ≤ 0':'')+'">'+vipDots(r._rM.c,['green','orange','red'])+(r._rM.p===null&&r._rM.c==='red'?'GGR ≤ 0':vipPctTxt(r._rM.p))+'</td>'+
+        '<td class="td-num" style="white-space:nowrap" title="'+(r._rL.p===null&&r._rL.c==='red'?'Bonus con GGR lifetime ≤ 0':'')+'">'+vipDots(r._rL.c,['green','orange','red'])+(r._rL.p===null&&r._rL.c==='red'?'GGR ≤ 0':vipPctTxt(r._rL.p))+'</td>'+
         '<td class="td-num" style="font-weight:700;'+(n<0?'color:#f87171':'')+'">'+fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr))+'</td>'+
         '<td class="td-num" style="border-left:2px solid var(--border)">'+fe(vipLtOf(r).dep)+'</td>'+
         '<td class="td-num">'+fe(vipLtOf(r).cf)+'</td>'+
         '<td class="td-num" style="font-weight:700">'+fe(vipLtOf(r).sNgr+vipLtOf(r).cNgr)+'</td>'+
-        '<td class="td-num">'+r._act.n+'/'+r._act.of+'</td>'+
+        '<td>'+vipActivityStrip(r.id, period)+'</td>'+
         '<td style="'+(r._act.last!==period?'color:#f87171;font-weight:700':'')+'">'+(r._act.last?ml(r._act.last):'—')+'</td>'+
       '</tr>';
     }).join('')+'</tbody></table></div>';
@@ -3507,17 +3651,24 @@ function openVipPopup(id){
   const act=vipActivity(id, ps[ps.length-1]);
   document.getElementById('pnl-popup-sub').innerHTML=last.label+' · attivo in '+act.n+' mesi su '+act.of+' · ultimo mese attivo '+(act.last?ml(act.last):'—')+(vipMeta.asOf?' · lifetime al '+vipMeta.asOf.split('-').reverse().join('/'):'');
   const lt=vipLtOf(last);
-  const kpi='<div class="kpi-grid" style="margin-bottom:14px">'+
+  const aL=vipActionLight(last.m), rM=vipRiskLight(vipBonOf(last.m), vipGgrOf(last.m)), rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
+  const lightTxt={red:'rosso',orange:'arancione',green:'verde',na:'n.d.'};
+  const lights='<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;margin-bottom:12px;color:var(--text2)">'+
+    '<span>'+vipDots(aL.c,['red','orange','green'])+'Azione ('+ml(hist[hist.length-1].p)+'): <b>'+lightTxt[aL.c]+'</b> · bonus '+vipPctTxt(aL.p)+' del GGR</span>'+
+    '<span>'+vipDots(rM.c,['green','orange','red'])+'Rischio mese: <b>'+lightTxt[rM.c]+'</b></span>'+
+    '<span>'+vipDots(rL.c,['green','orange','red'])+'Rischio lifetime: <b>'+lightTxt[rL.c]+'</b> · '+(rL.p===null&&rL.c==='red'?'GGR ≤ 0':vipPctTxt(rL.p))+'</span>'+
+    '<span>Budget bonus suggerito: <b>'+fe(vipBudgetOf(last.m))+'</b></span></div>';
+  const kpi=lights+'<div class="kpi-grid" style="margin-bottom:14px">'+
     '<div class="kpi-card"><div class="kpi-label">LT Depositi</div><div class="kpi-value">'+fe(lt.dep)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Prelievi</div><div class="kpi-value">'+fe(lt.wd)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Cashflow</div><div class="kpi-value">'+fe(lt.cf)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT NGR (Sport / Casino)</div><div class="kpi-value" style="font-size:17px">'+fe(lt.sNgr)+' / '+fe(lt.cNgr)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Bonus</div><div class="kpi-value" style="color:#fbbf24">'+fe(lt.sBon+lt.cBon)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Giocato (Sport / Casino)</div><div class="kpi-value" style="font-size:17px">'+fe(lt.sTurn||0)+' / '+fe(lt.cTurn||0)+'</div></div></div>';
-  const rowsH=hist.slice().reverse().map(function(h){ const m=h.r.m; return '<tr><td>'+ml(h.p)+(h.s.partialTo?' <span style="font-size:10px;color:var(--text3)">(al '+h.s.partialTo+')</span>':'')+'</td><td class="td-num">'+fe(m.dep)+'</td><td class="td-num">'+fe(m.wd)+'</td><td class="td-num">'+fe(m.cf)+'</td><td class="td-num">'+fe(m.sTurn)+'</td><td class="td-num">'+fe(m.sGgr)+'</td><td class="td-num">'+fe(m.cTurn)+'</td><td class="td-num">'+fe(m.cGgr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(m.sBon+m.cBon)+'</td><td class="td-num" style="font-weight:700">'+fe(m.sNgr+m.cNgr)+'</td><td>'+h.r.label+'</td></tr>'; }).join('');
+  const rowsH=hist.slice().reverse().map(function(h){ const m=h.r.m; return '<tr><td>'+ml(h.p)+(h.s.partialTo?' <span style="font-size:10px;color:var(--text3)">(al '+h.s.partialTo+')</span>':'')+'</td><td class="td-num">'+fe(m.dep)+'</td><td class="td-num">'+fe(m.wd)+'</td><td class="td-num">'+fe(m.cf)+'</td><td class="td-num">'+fe(m.sTurn)+'</td><td class="td-num">'+fe(m.sGgr)+'</td><td class="td-num">'+fe(m.cTurn)+'</td><td class="td-num">'+fe(m.cGgr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(m.sBon+m.cBon)+'</td><td class="td-num">'+(function(){ const x=vipRiskLight(vipBonOf(m), vipGgrOf(m)); return '<span style="color:'+VIP_LIGHT_COL[x.c]+'">'+(x.p===null&&x.c==='red'?'GGR ≤ 0':vipPctTxt(x.p))+'</span>'; })()+'</td><td class="td-num" style="font-weight:700">'+fe(m.sNgr+m.cNgr)+'</td><td>'+h.r.label+'</td></tr>'; }).join('');
   document.getElementById('pnl-popup-body').innerHTML=kpi+
     '<div style="position:relative;height:220px;margin-bottom:14px"><canvas id="vip-popup-chart"></canvas></div>'+
-    '<div style="overflow-x:auto"><table><thead><tr><th>Mese</th><th class="th-num">Depositi</th><th class="th-num">Prelievi</th><th class="th-num">Cashflow</th><th class="th-num">Giocato Sport</th><th class="th-num">GGR Sport</th><th class="th-num">Giocato Casino</th><th class="th-num">GGR Casino</th><th class="th-num">Bonus</th><th class="th-num">NGR</th><th>Etichetta</th></tr></thead><tbody>'+rowsH+'</tbody></table></div>'+
+    '<div style="overflow-x:auto"><table><thead><tr><th>Mese</th><th class="th-num">Depositi</th><th class="th-num">Prelievi</th><th class="th-num">Cashflow</th><th class="th-num">Giocato Sport</th><th class="th-num">GGR Sport</th><th class="th-num">Giocato Casino</th><th class="th-num">GGR Casino</th><th class="th-num">Bonus</th><th class="th-num">% bonus/GGR</th><th class="th-num">NGR</th><th>Etichetta</th></tr></thead><tbody>'+rowsH+'</tbody></table></div>'+
     '';
   document.getElementById('pnl-popup-overlay').style.display='block'; popup.style.display='block'; document.body.style.overflow='hidden';
   if(window.cVipPopup){ window.cVipPopup.destroy(); window.cVipPopup=null; }
