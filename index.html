@@ -3797,15 +3797,24 @@ function vipAnalyze(period){
   const ps=Object.keys(vipDb).sort(); const snap=vipDb[period]; if(!snap) return null;
   const y=+period.slice(0,4), mo=+period.slice(5,7), nDays=new Date(y, mo, 0).getDate();
   const pd=vipPartialDay(snap); const frac=pd ? Math.max(1,pd)/nDays : 1;
-  const closed=ps.filter(function(p){ return p<period && !vipDb[p].partialTo; }).slice(-3);
-  const idx={}; closed.forEach(function(p){ const m={}; (vipDb[p].rows||[]).forEach(function(r){ m[r.id]=r; }); idx[p]=m; });
+  const idx={};
+  const closedAll=ps.filter(function(p){ return p<period && !vipDb[p].partialTo; });
+  /* a inizio mese (meno di metà mese) la proiezione è troppo rumorosa: si usa una finestra mobile
+     = ultimo mese chiuso + giorni del mese corrente, ridotta a ritmo mensile, contro la media dei 3 mesi chiusi precedenti */
+  const early=!!pd && frac<0.5 && closedAll.length>=2;
+  const lastC=early ? closedAll[closedAll.length-1] : null;
+  const closed=early ? closedAll.slice(0,-1).slice(-3) : closedAll.slice(-3);
+  if(lastC){ const m={}; (vipDb[lastC].rows||[]).forEach(function(r){ m[r.id]=r; }); idx[lastC]=m; }
+  closed.forEach(function(p){ const m={}; (vipDb[p].rows||[]).forEach(function(r){ m[r.id]=r; }); idx[p]=m; });
   const asOf=vipMeta.asOf || snap.reportDate;
-  const out={period:period, partial:!!pd, day:pd, nDays:nDays, frac:frac, base:closed, n:snap.rows.length,
+  const out={period:period, partial:!!pd, day:pd, nDays:nDays, frac:frac, base:closed, early:early, lastC:lastC, n:snap.rows.length,
     growth:[], decline:[], highM:[], highLt:[], lowM:[], lowLt:[], churn:[], actions:[]};
   snap.rows.forEach(function(r){
     const lt=vipLtOf(r), m=r.m;
     const ggr=vipGgrOf(m), bon=vipBonOf(m), ltG=vipGgrOf(lt), ltB=vipBonOf(lt);
-    const dep=r.m.dep, pDep=dep/frac, pGgr=ggr/frac;
+    const dep=r.m.dep;
+    let pDep=dep/frac, pGgr=ggr/frac;
+    if(early){ const xl=idx[lastC][r.id]; const ld=xl?xl.m.dep:0, lg=xl?vipGgrOf(xl.m):0; pDep=(ld+dep)/(1+frac); pGgr=(lg+ggr)/(1+frac); }
     let bDep=0, bGgr=0; closed.forEach(function(p){ const x=idx[p][r.id]; if(x){ bDep+=x.m.dep; bGgr+=vipGgrOf(x.m); } });
     const k=closed.length||1; bDep/=k; bGgr/=k;
     /* lifetime monthly average: months since first deposit (or registration), else active months */
@@ -3845,7 +3854,7 @@ function vipAnalyze(period){
   const fmtR=function(x){ return x.ratio===Infinity?'nuovo/riattivato':vipPctSigned(x.ratio); };
   const A=[];
   out.decline.slice(0,2).forEach(function(x){ A.push({kind:'decline', id:x.id, impact:x.impact, icon:'📉', col:'#ef4444',
-    t:'Contatta <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' vs media '+(out.base.length?'3 mesi':'lifetime')+' ('+(out.partial?'proiezione ':'')+fe(x.pDep)+' vs '+fe(x.ref)+')'+(x.days!==null&&x.days!==undefined?', ultimo deposito '+x.days+' gg fa':'')+'.'}); });
+    t:'Contatta <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' vs media '+(out.base.length?'3 mesi':'lifetime')+' ('+(out.early?'ritmo ':(out.partial?'proiezione ':''))+fe(x.pDep)+' vs '+fe(x.ref)+')'+(x.days!==null&&x.days!==undefined?', ultimo deposito '+x.days+' gg fa':'')+'.'}); });
   out.churn.slice(0,2).forEach(function(x){ A.push({kind:'churn', id:x.id, impact:x.impact, icon:'🚪', col:'#f97316',
     t:'Riattiva <b>'+vipEsc(x.nick)+'</b>: nessun deposito da '+(x.days===null?'oltre lo storico disponibile':x.days+' giorni')+', NGR lifetime '+fe(x.ltNgr)+'.'}); });
   out.highM.slice(0,2).forEach(function(x){ A.push({kind:'highM', id:x.id, impact:x.impact, icon:'✂️', col:'#ef4444',
@@ -3856,7 +3865,7 @@ function vipAnalyze(period){
     t:'Incentiva <b>'+vipEsc(x.nick)+'</b>: GGR '+fe(x.ggr)+' nel mese con bonus solo '+vipPctTxt(x.p)+' — spazio fino a '+fe(x.room)+' (budget 20%).'}); });
   out.growth.slice(0,2).forEach(function(x){ A.push({kind:'growth', id:x.id, impact:x.impact, icon:'🚀', col:'#38bdf8',
     t:(x.bonusDriven?'Verifica la crescita di <b>'+vipEsc(x.nick)+'</b>: depositi '+fmtR(x)+' ma con bonus oltre il 35% del GGR — crescita “comprata”.'
-      :'Fidelizza <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' ('+(out.partial?'proiezione ':'')+fe(x.pDep)+' vs '+fe(x.ref)+'), valuta upgrade etichetta / gestione dedicata.')}); });
+      :'Fidelizza <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' ('+(out.early?'ritmo ':(out.partial?'proiezione ':''))+fe(x.pDep)+' vs '+fe(x.ref)+'), valuta upgrade etichetta / gestione dedicata.')}); });
   A.sort(byImp); out.actions=A.slice(0,8);
   return out;
 }
@@ -3894,7 +3903,7 @@ function vipAiRender(period){
     '<span style="display:inline-block;transition:transform .15s;transform:rotate('+(S.open?'90':'0')+'deg);color:var(--text3)">▶</span>'+
     '<div style="flex:1;min-width:220px"><div style="font-size:14px;font-weight:700">🧠 Analisi VIP · '+ml(R.period)+'</div>'+
     '<div style="font-size:11px;color:var(--text3)">Elaborata alle '+S.at.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+' su '+R.n+' VIP · '+
-      (R.partial?'mese parziale al giorno '+R.day+' su '+R.nDays+': valori del mese proiettati a fine mese'+(R.frac<0.25?' (inizio mese: proiezioni poco affidabili)':''):'mese completo')+
+      (R.early?'inizio mese (giorno '+R.day+' su '+R.nDays+'): crescita e calo calcolati su '+ml(R.lastC)+' + giorni di '+ml(R.period)+', a ritmo mensile':(R.partial?'mese parziale al giorno '+R.day+' su '+R.nDays+': valori del mese proiettati a fine mese':'mese completo'))+
       ' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'media lifetime (nessun mese chiuso precedente)')+'</div></div>'+
     btn.replace('🧠 Analizza la situazione di oggi','↻ Rianalizza')+'</div>';
   if(!S.open){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border-left:3px solid #818cf8">'+hdr+'</div>'; return; }
@@ -3905,11 +3914,11 @@ function vipAiRender(period){
         '<div style="font-size:12px;font-weight:700;color:var(--text3);width:18px">'+(i+1)+'</div><div style="font-size:15px">'+a.icon+'</div><div style="font-size:12.5px;line-height:1.45;flex:1">'+a.t+'</div>'+
         '<div style="font-size:10px;color:var(--text3);white-space:nowrap">impatto ~'+fe(a.impact)+'</div></div>'; }).join('')
       : '<div style="font-size:12px;color:var(--text3)">Nessuna situazione critica: crescita, calo e bonus di tutti i VIP sono nella norma.</div>')+'</div>';
-  const pr=R.partial?'Proiez. mese':'Mese';
+  const pr=R.early?'Ritmo mensile':(R.partial?'Proiez. mese':'Mese');
   const grid='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;margin-bottom:14px">'+
-    vipAiList('📉 In forte calo','Depositi '+(R.partial?'proiettati ':'')+'del mese ≥ 50% sotto la media'+(R.base.length?' degli ultimi '+R.base.length+' mesi chiusi':' lifetime')+' (almeno '+fe(VIP_AI.minMove)+' in meno).','#ef4444',R.decline,
+    vipAiList('📉 In forte calo',(R.early?'Ritmo mensile dei depositi ('+ml(R.lastC)+' + '+ml(R.period)+')':'Depositi '+(R.partial?'proiettati ':'')+'del mese')+' ≥ 50% sotto la media'+(R.base.length?' degli ultimi '+R.base.length+' mesi chiusi':' lifetime')+' (almeno '+fe(VIP_AI.minMove)+' in meno).','#ef4444',R.decline,
       [[pr,function(x){ return fe(x.pDep); }],['Media rif.',function(x){ return fe(x.ref); }],['Var.',function(x){ return '<span style="color:#f87171;font-weight:700">'+vipPctSigned(x.ratio)+'</span>'; }],['vs media LT',function(x){ return x.vsLt===null?'—':vipPctSigned(x.vsLt); }],['Gg senza dep.',function(x){ return x.days===null||x.days===undefined?'—':x.days; }]],'Nessun VIP in forte calo.')+
-    vipAiList('🚀 In forte crescita','Depositi '+(R.partial?'proiettati ':'')+'del mese ≥ 50% sopra la media (almeno '+fe(VIP_AI.minMove)+' in più). ⚠️ = crescita con bonus oltre il 35% del GGR.','#38bdf8',R.growth,
+    vipAiList('🚀 In forte crescita',(R.early?'Ritmo mensile dei depositi ('+ml(R.lastC)+' + '+ml(R.period)+')':'Depositi '+(R.partial?'proiettati ':'')+'del mese')+' ≥ 50% sopra la media (almeno '+fe(VIP_AI.minMove)+' in più). ⚠️ = crescita con bonus oltre il 35% del GGR.','#38bdf8',R.growth,
       [[pr,function(x){ return fe(x.pDep); }],['Media rif.',function(x){ return fe(x.ref); }],['Var.',function(x){ return '<span style="color:#4ade80;font-weight:700">'+(x.ratio===Infinity?'nuovo':vipPctSigned(x.ratio))+'</span>'+(x.bonusDriven?' ⚠️':''); }],['vs media LT',function(x){ return x.vsLt===null?'—':vipPctSigned(x.vsLt); }],['GGR mese',function(x){ return fe(x.ggr); }]],'Nessun VIP in forte crescita.')+
     vipAiList('✂️ Bonus troppo alti · mese','Bonus oltre il 35% del GGR del mese (o bonus con GGR ≤ 0), almeno '+fe(VIP_AI.bonMinM)+'.','#ef4444',R.highM,
       [['Bonus',function(x){ return '<span style="color:#fbbf24">'+fe(x.bon)+'</span>'; }],['GGR',function(x){ return fe(x.ggr); }],['% bonus',function(x){ return '<span style="color:#f87171;font-weight:700">'+(x.p===null?'GGR ≤ 0':vipPctTxt(x.p))+'</span>'; }],['Eccedenza',function(x){ return fe(x.excess); }],['NGR mese',function(x){ return '<span style="'+(x.ngr<0?'color:#f87171':'')+'">'+fe(x.ngr)+'</span>'; }]],'Nessun VIP con bonus eccessivi nel mese.')+
@@ -3964,7 +3973,7 @@ async function vipAskClaude(){
   const R=S.res, r0=function(n){ return Math.round(n||0); };
   const pick=function(list, f){ return list.slice(0,12).map(function(x){ return Object.assign({vip:x.nick, etichetta:x.label}, f(x)); }); };
   const digest={
-    periodo:R.period, mese_parziale:R.partial?('al giorno '+R.day+' di '+R.nDays+', valori del mese proiettati a fine mese'):'no',
+    periodo:R.period, mese_parziale:R.early?('al giorno '+R.day+' di '+R.nDays+': crescita/calo su '+R.lastC+' + giorni del mese, a ritmo mensile'):(R.partial?('al giorno '+R.day+' di '+R.nDays+', valori del mese proiettati a fine mese'):'no'),
     confronto_con:R.base.length?R.base:'media lifetime', vip_totali:R.n,
     regole:{forte_variazione:'±50% e almeno '+VIP_AI.minMove+' € sui depositi', bonus_alto:'> 35% del GGR', bonus_basso:'< 5% del GGR', budget_bonus:'20% del GGR, min 50 €', churn:'nessun deposito da '+VIP_AI.churnDays+'+ giorni'},
     in_forte_calo:pick(R.decline,function(x){ return {depositi_mese:r0(x.pDep), media_rif:r0(x.ref), variazione:x.ratio===Infinity?null:Math.round(x.ratio*100), media_mensile_lt:r0(x.ltAvgDep), giorni_senza_deposito:x.days}; }),
