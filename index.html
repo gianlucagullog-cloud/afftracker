@@ -706,6 +706,12 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
                 <option value="fcst" data-i18n="forecastLbl">Forecast</option>
                 <option value="achieved" data-i18n="achievedPct">% Achieved</option>
               </select></div>
+            <div><label class="field-label" data-i18n="confronta">Confronta</label>
+              <select class="tbl-select" id="pnl-compare" onchange="renderPnl()">
+                <option value="" data-i18n="cmpNone">Nessuno</option>
+                <option value="prev" data-i18n="cmpPrev">Mese precedente</option>
+                <option value="yoy" data-i18n="cmpYoy">Stesso mese anno prec.</option>
+              </select></div>
           </div>
         </div>
       </div>
@@ -1039,6 +1045,10 @@ const I18N = {
     forecastLbl: 'Forecast',
     achievedPct: '% Achieved',
     trendEbitda: 'Trend EBITDA',
+    confronta: 'Confronta',
+    cmpNone: 'Nessuno',
+    cmpPrev: 'Mese precedente',
+    cmpYoy: 'Stesso mese anno prec.',
     trendGgr: 'Trend GGR/Rake',
     tabUpload: '⬆ Carica dati',
     caricaMarketShare: 'Carica Italy Market Share',
@@ -1257,6 +1267,10 @@ const I18N = {
     forecastLbl: 'Forecast',
     achievedPct: '% Achieved',
     trendEbitda: 'EBITDA Trend',
+    confronta: 'Compare',
+    cmpNone: 'None',
+    cmpPrev: 'Previous month',
+    cmpYoy: 'Same month last year',
     trendGgr: 'GGR/Rake Trend',
     tabUpload: '⬆ Upload data',
     caricaMarketShare: 'Upload Italy Market Share',
@@ -4870,6 +4884,136 @@ function pnlVal(monthKey, channel, segment, metric, indicator){
   return (v===undefined) ? null : v;
 }
 
+/* ── P&L helpers: period comparison chips, metric definitions, result colouring ── */
+const PNL_HIGHER_BETTER = ['FTD','UPC','Turnover','Margin','GGR/Rake','NGR 1st Level','NGR 2nd Level',
+  'Gross Profit after Marketing','EBITDA','P&L','EBIT','Deposits','Deposit + Withdraw',
+  'Cash Flow (Deposit - Withdraw)','Contribution NGR - Direct Costs'];
+const PNL_NEUTRAL = ['Withdraw','CIT','Transactions'];
+const PNL_RESULT_LABELS = ['GGR/Rake','NGR 1st Level','NGR 2nd Level','Gross Profit after Marketing',
+  'EBITDA','P&L','EBIT','Cash Flow (Deposit - Withdraw)','Contribution NGR - Direct Costs'];
+
+/* "YYYY-MM" shifted by n months (negative = back) */
+function pnlShiftMonth(m, n){
+  if(!/^\d{4}-\d{2}$/.test(m)) return null;
+  const y=+m.slice(0,4), mo=+m.slice(5,7)-1+n;
+  const d=new Date(Date.UTC(y, mo, 1));
+  return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0');
+}
+function pnlCompareMode(){ const el=document.getElementById('pnl-compare'); return el ? el.value : ''; }
+function pnlCompareMonth(m){
+  const mode=pnlCompareMode();
+  return mode==='prev' ? pnlShiftMonth(m,-1) : (mode==='yoy' ? pnlShiftMonth(m,-12) : null);
+}
+/* Chip with the change vs the comparison value. usePct = the value is itself a ratio
+   (Margin, % Achieved): the change is shown in percentage points. Colour follows the row's
+   sense: green when the move is good for the operator (revenue up, cost down). */
+function pnlDeltaChip(label, v, prev, usePct){
+  if(!pnlCompareMode() || v===null || v===undefined || prev===null || prev===undefined) return '';
+  let txt, diff;
+  if(usePct){
+    diff=(v-prev)*100;
+    txt=(diff>0?'+':'')+diff.toFixed(1).replace('.',',')+' pp';
+  } else {
+    if(prev===0) return '';
+    diff=(v-prev)/Math.abs(prev)*100;
+    if(!isFinite(diff)) return '';
+    txt=(diff>0?'+':'')+(Math.abs(diff)>=1000?Math.round(diff).toLocaleString('it-IT'):diff.toFixed(1).replace('.',','))+'%';
+  }
+  let good=null;
+  if(Math.abs(diff)<0.05) good=null;
+  else if(PNL_NEUTRAL.includes(label)) good=null;
+  else if(PNL_HIGHER_BETTER.includes(label)) good=diff>0;
+  else good=diff<0;   /* costs: going down is good */
+  const col = good===null ? 'var(--text3)' : (good ? '#22c55e' : '#f87171');
+  const bg  = good===null ? 'rgba(148,163,184,.12)' : (good ? 'rgba(34,197,94,.14)' : 'rgba(248,113,113,.14)');
+  const arrow = Math.abs(diff)<0.05 ? '=' : (diff>0?'▲':'▼');
+  const tip = 'vs '+(prev===null?'—':(usePct?fp(prev*100):(label==='FTD'||label==='UPC'?fn(prev):fe(prev))));
+  return `<div class="pnl-delta" title="${tip}" style="display:inline-block;margin-top:2px;font-size:10px;font-weight:600;line-height:1.5;padding:0 6px;border-radius:8px;white-space:nowrap;color:${col};background:${bg}">${arrow} ${txt}</div>`;
+}
+/* Value colour for result rows: positive green, negative red (Actuals / Forecast only) */
+function pnlSignColor(label, v, metric){
+  if(metric==='achieved' || v===null || v===undefined || !PNL_RESULT_LABELS.includes(label)) return '';
+  return v<0 ? 'color:#f87171;' : (v>0 ? 'color:#22c55e;' : '');
+}
+
+const PNL_HELP = {
+  it:{
+    'FTD':'First Time Depositors: conti che hanno fatto il primo deposito nel mese.',
+    'UPC':'Unique Playing Customers: clienti unici che hanno giocato nel mese.',
+    'Turnover':'Raccolta: totale delle puntate del periodo.',
+    'Margin':'GGR/Rake ÷ Turnover: quanto della raccolta resta all\'operatore.',
+    'GGR/Rake':'Gross Gaming Revenue: puntate meno vincite (rake per i giochi a rake).',
+    'Transactions':'Depositi, prelievi e cash flow netto dei giocatori.',
+    'BONUS COST':'Costo dei bonus erogati. Sotto il valore: incidenza sul GGR.',
+    'Gaming Taxes':'Imposte sul gioco dovute ad ADM.',
+    'NGR 1st Level':'GGR/Rake − Bonus cost − Gaming taxes.',
+    'Direct Costs':'Costi variabili diretti: Exalogic, feed, concessione, contributo RG, PSP, provider di gioco.',
+    'NGR 2nd Level':'NGR 1st Level − Direct Costs.',
+    'Partners Direct Costs':'Revenue share affiliati e commissioni agenti PVR.',
+    'Marketing':'Spese di marketing: branding, onboarding PVR, SEO, flat fee, turnover fee, CPA.',
+    'Gross Profit after Marketing':'NGR 2nd Level − Partners Direct Costs − Marketing.',
+    'FIX COST':'Costi fissi: fee piattaforma, personale, hosting, KYC, CRM, consulenze e altri.',
+    'TOTAL COSTS':'Somma di bonus, imposte, costi diretti, costi partner, marketing e costi fissi.',
+    'EBITDA':'Gross Profit after Marketing − Fix cost.',
+    'CIT':'Imposta sul reddito d\'impresa.',
+    'P&L':'Risultato del periodo: EBITDA − CIT.',
+    'License fix fee (amortization)':'Quota mensile di ammortamento della concessione.',
+    'EBIT':'EBITDA − ammortamento della licenza.'
+  },
+  en:{
+    'FTD':'First Time Depositors: accounts that made their first deposit in the month.',
+    'UPC':'Unique Playing Customers: unique customers who played in the month.',
+    'Turnover':'Total stakes in the period.',
+    'Margin':'GGR/Rake ÷ Turnover: share of stakes kept by the operator.',
+    'GGR/Rake':'Gross Gaming Revenue: stakes minus winnings (rake for rake games).',
+    'Transactions':'Player deposits, withdrawals and net cash flow.',
+    'BONUS COST':'Cost of bonuses granted. Below the value: incidence on GGR.',
+    'Gaming Taxes':'Gaming taxes due to ADM.',
+    'NGR 1st Level':'GGR/Rake − Bonus cost − Gaming taxes.',
+    'Direct Costs':'Direct variable costs: Exalogic, feeds, concession, RG contribution, PSP, game providers.',
+    'NGR 2nd Level':'NGR 1st Level − Direct Costs.',
+    'Partners Direct Costs':'Affiliate revenue share and PVR agent commissions.',
+    'Marketing':'Marketing spend: branding, PVR onboarding, SEO, flat fee, turnover fee, CPA.',
+    'Gross Profit after Marketing':'NGR 2nd Level − Partners Direct Costs − Marketing.',
+    'FIX COST':'Fixed costs: platform fees, wages, hosting, KYC, CRM, professional fees and others.',
+    'TOTAL COSTS':'Sum of bonus, taxes, direct, partner, marketing and fixed costs.',
+    'EBITDA':'Gross Profit after Marketing − Fix cost.',
+    'CIT':'Corporate income tax.',
+    'P&L':'Period result: EBITDA − CIT.',
+    'License fix fee (amortization)':'Monthly amortization of the concession.',
+    'EBIT':'EBITDA − licence amortization.'
+  }
+};
+function pnlHelpIcon(label){
+  const d = (PNL_HELP[currentLang]||PNL_HELP.it)[label];
+  if(!d) return '';
+  const key = String(label).replace(/'/g,"\\'");
+  return `<span class="pnl-help" onmouseenter="showPnlHelp(event,'${key}')" onmouseleave="hidePnlHelp()" onclick="event.stopPropagation();showPnlHelp(event,'${key}',true)" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:6px;border-radius:50%;border:1px solid var(--text3);color:var(--text3);font-size:9px;font-weight:700;cursor:help;vertical-align:middle;opacity:.7">?</span>`;
+}
+function showPnlHelp(ev, label, sticky){
+  const d = (PNL_HELP[currentLang]||PNL_HELP.it)[label];
+  if(!d) return;
+  let tip = document.getElementById('pnl-help-tip');
+  if(!tip){
+    tip = document.createElement('div');
+    tip.id = 'pnl-help-tip';
+    tip.style.cssText = 'position:fixed;z-index:9999;max-width:280px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.4;font-weight:400;background:#1e293b;color:#f1f5f9;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;display:none';
+    document.body.appendChild(tip);
+    document.addEventListener('click', function(){ tip.style.display='none'; });
+    window.addEventListener('scroll', function(){ tip.style.display='none'; }, true);
+  }
+  tip.innerHTML = '<b>'+label+'</b><br>'+d;
+  tip.style.display = 'block';
+  const r = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : {left:ev.clientX, bottom:ev.clientY, top:ev.clientY};
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = Math.min(r.left, window.innerWidth - w - 8);
+  let top = r.bottom + 6;
+  if(top + h > window.innerHeight - 8) top = r.top - h - 6;
+  tip.style.left = Math.max(8,left)+'px';
+  tip.style.top = Math.max(8,top)+'px';
+}
+function hidePnlHelp(){ const tip=document.getElementById('pnl-help-tip'); if(tip) tip.style.display='none'; }
+
 function renderPnl(){
   const ms = pnlMonths();
   if(!ms.length){
@@ -4909,12 +5053,15 @@ function renderPnl(){
   const turnoverLast= pnlVal(lastM, channel, segment, metric, 'Turnover');
   const marginLast  = pnlVal(lastM, channel, segment, metric, 'Margin');
   const fmtVal = (v) => v===null ? '—' : (metric==='achieved' ? fp(v*100) : fe(v));
+  const cmpLast = pnlCompareMonth(lastM);
+  const kpiChip = function(label, v, usePct){ return cmpLast ? pnlDeltaChip(label, v, pnlVal(cmpLast, channel, segment, metric, label), usePct) : ''; };
+  const ebitdaCol = (metric!=='achieved' && ebitdaLast!==null && ebitdaLast>=0) ? '#22c55e' : 'var(--red)';
 
   document.getElementById('kpi-pnl').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">Turnover</div><div class="kpi-value">${fmtVal(turnoverLast)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Margin</div><div class="kpi-value">${marginLast===null?'—':(metric==='achieved'?fp(marginLast*100):fp(marginLast*100))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">NGR 2nd Level</div><div class="kpi-value">${fmtVal(ngrLast)}</div></div>
-    <div class="kpi-card" style="border-left:2px solid var(--red)"><div class="kpi-label">EBITDA</div><div class="kpi-value" style="color:var(--red)">${fmtVal(ebitdaLast)}</div>
+    <div class="kpi-card"><div class="kpi-label">Turnover${pnlHelpIcon('Turnover')}</div><div class="kpi-value">${fmtVal(turnoverLast)}</div>${kpiChip('Turnover', turnoverLast, metric==='achieved')}</div>
+    <div class="kpi-card"><div class="kpi-label">Margin${pnlHelpIcon('Margin')}</div><div class="kpi-value">${marginLast===null?'—':(metric==='achieved'?fp(marginLast*100):fp(marginLast*100))}</div>${kpiChip('Margin', marginLast, true)}</div>
+    <div class="kpi-card"><div class="kpi-label">NGR 2nd Level${pnlHelpIcon('NGR 2nd Level')}</div><div class="kpi-value" style="${pnlSignColor('NGR 2nd Level', ngrLast, metric)}">${fmtVal(ngrLast)}</div>${kpiChip('NGR 2nd Level', ngrLast, metric==='achieved')}</div>
+    <div class="kpi-card" style="border-left:2px solid ${ebitdaCol}"><div class="kpi-label">EBITDA${pnlHelpIcon('EBITDA')}</div><div class="kpi-value" style="color:${ebitdaCol}">${fmtVal(ebitdaLast)}</div>${kpiChip('EBITDA', ebitdaLast, metric==='achieved')}
       <div style="font-size:10px;color:var(--text3);margin-top:4px">${ml(lastM)} · ${channel} / ${segment}</div>
     </div>
   `;
@@ -4965,11 +5112,28 @@ function renderPnl(){
     const sum = vals.reduce(function(a,b){ return a+b; }, 0);
     return sum;
   }
+  /* comparison value for the Total column: same months shifted (sum, or average for ratios) */
+  function cmpRangeValue(label, seg, usePct, valueSegmentOverride){
+    if(!pnlCompareMode()) return null;
+    const s = valueSegmentOverride || seg || segment;
+    const vals = displayMs.map(function(m){ const c=pnlCompareMonth(m); return c ? pnlVal(c, channel, s, metric, label) : null; }).filter(function(v){ return v!==null; });
+    if(!vals.length || vals.length!==displayMs.length) return null;
+    const sum = vals.reduce(function(a,b){ return a+b; }, 0);
+    return usePct ? sum/vals.length : sum;
+  }
+  function curRangeValue(label, usePct, valueSegmentOverride){
+    const vals = displayMs.map(function(m){ return pnlVal(m, channel, valueSegmentOverride||segment, metric, label); }).filter(function(v){ return v!==null; });
+    if(!vals.length) return null;
+    const sum = vals.reduce(function(a,b){ return a+b; }, 0);
+    return usePct ? sum/vals.length : sum;
+  }
   function totalCellHtml(label, forcePct, forcePlain, valueSegmentOverride){
     if(!isMultiMonth) return '';
     const usePct = forcePct || isPct;
     const total = totalValueFor(label, valueSegmentOverride);
     let formatted = '<span style="color:var(--text3)">—</span>';
+    const chip = pnlDeltaChip(label, curRangeValue(label, usePct, valueSegmentOverride), cmpRangeValue(label, null, usePct, valueSegmentOverride), usePct);
+    const signCol = usePct ? '' : pnlSignColor(label, total, metric);
     if(total!==null){
       if(usePct){
         /* percentages are averaged, not summed, since summing them has no economic meaning */
@@ -4980,8 +5144,8 @@ function renderPnl(){
         formatted = forcePlain ? fn(total) : fe(total);
       }
     }
-    const style = cellPad ? ` style="padding:${cellPad};border-left:2px solid var(--border);font-weight:700" ` : ` style="border-left:2px solid var(--border);font-weight:700"`;
-    return `<td class="td-num"${style}>${formatted}</td>`;
+    const style = cellPad ? ` style="padding:${cellPad};border-left:2px solid var(--border);font-weight:700;${signCol}" ` : ` style="border-left:2px solid var(--border);font-weight:700;${signCol}"`;
+    return `<td class="td-num"${style}>${formatted}${chip}</td>`;
   }
 
   function cellsFor(label, forcePct, forcePlain){
@@ -4990,7 +5154,10 @@ function renderPnl(){
       const usePct = forcePct || isPct;
       const style = cellPad ? ` style="padding:${cellPad}"` : '';
       const formatted = usePct ? fp(v*100) : (forcePlain ? fn(v) : fe(v));
-      return `<td class="td-num"${style}>${v===null?'<span style="color:var(--text3)">—</span>':formatted}</td>`;
+      const cm = pnlCompareMonth(m);
+      const chip = cm ? pnlDeltaChip(label, v, pnlVal(cm, channel, segment, metric, label), usePct) : '';
+      const signCol = usePct ? '' : pnlSignColor(label, v, metric);
+      return `<td class="td-num"${style}>${v===null?'<span style="color:var(--text3)">—</span>':(signCol?'<span style="'+signCol+'">'+formatted+'</span>':formatted)}${chip}</td>`;
     }).join('');
   }
   /* same as cellsFor but adds a small, muted "X% of GGR" sub-line under the main value —
@@ -5021,7 +5188,8 @@ function renderPnl(){
         formatted = avg===null ? formatted : fp(avg*100);
       }
       const style = cellPad ? `padding:${cellPad};border-left:2px solid var(--border);font-weight:700` : 'border-left:2px solid var(--border);font-weight:700';
-      return `<td class="td-num" style="${style}">${formatted}${incidenceHtml}</td>`;
+      const chip = pnlDeltaChip(label, curRangeValue(label, usePct, valueSegment), cmpRangeValue(label, null, usePct, valueSegment), usePct);
+      return `<td class="td-num" style="${style}">${formatted}${incidenceHtml}${chip}</td>`;
     })() : '';
     return totalHtml + displayMs.map(function(m){
       const v = pnlVal(m, channel, valueSegment, metric, label);
@@ -5034,7 +5202,9 @@ function renderPnl(){
         const incidencePct = (v/ggr)*100;
         incidenceHtml = `<div style="font-size:10px;color:var(--text3);font-weight:400;margin-top:1px">${incidencePct.toFixed(1)}% GGR</div>`;
       }
-      return `<td class="td-num"${style}>${mainVal}${incidenceHtml}</td>`;
+      const cm = pnlCompareMonth(m);
+      const chip = cm ? pnlDeltaChip(label, v, pnlVal(cm, channel, valueSegment, metric, label), usePct) : '';
+      return `<td class="td-num"${style}>${mainVal}${incidenceHtml}${chip}</td>`;
     }).join('');
   }
 
@@ -5055,8 +5225,13 @@ function renderPnl(){
     const fmt = function(v){ return v===null ? '<span style="color:var(--text3)">—</span>' : fe(v); };
     const tdS = cellPad ? ` style="padding:${cellPad}"` : '';
     const totS = ` style="${cellPad?'padding:'+cellPad+';':''}border-left:2px solid var(--border);font-weight:700"`;
-    const tot = isMultiMonth ? `<td class="td-num"${totS}>${fmt(valueFn(displayMs))}${pspSub(subFn(displayMs))}</td>` : '';
-    return tot + displayMs.map(function(m){ return `<td class="td-num"${tdS}>${bold?'<b>':''}${fmt(valueFn([m]))}${bold?'</b>':''}${pspSub(subFn([m]))}</td>`; }).join('');
+    const cmpMs = pnlCompareMode() ? displayMs.map(pnlCompareMonth) : null;
+    const totChip = (cmpMs && cmpMs.every(Boolean)) ? pnlDeltaChip(PSP_LABEL, valueFn(displayMs), valueFn(cmpMs), false) : '';
+    const tot = isMultiMonth ? `<td class="td-num"${totS}>${fmt(valueFn(displayMs))}${pspSub(subFn(displayMs))}${totChip}</td>` : '';
+    return tot + displayMs.map(function(m){
+      const cm = pnlCompareMonth(m);
+      const chip = cm ? pnlDeltaChip(PSP_LABEL, valueFn([m]), valueFn([cm]), false) : '';
+      return `<td class="td-num"${tdS}>${bold?'<b>':''}${fmt(valueFn([m]))}${bold?'</b>':''}${pspSub(subFn([m]))}${chip}</td>`; }).join('');
   }
   function pspIncidenceText(ms){
     const fd = pspSum(ms, function(m){ return pspGet(m, function(p){ return p.cashless.dep && p.cashless.dep.fee; }); });
@@ -5205,7 +5380,7 @@ function renderPnl(){
       const rowBg = isPositive ? 'rgba(34,197,94,.08)' : (isNegative ? 'rgba(232,0,28,.07)' : (isBold ? 'rgba(232,0,28,.04)' : ''));
       const labelColor = isPositive ? '#22c55e' : (isNegative ? '#f87171' : 'var(--text)');
       return `<tr class="clickable-row pnl-row" onclick="openPnlPopup('${item.label}')" style="cursor:pointer;${isBold||isPositive||isNegative?'font-weight:700;':''}${rowBg?'background:'+rowBg+';':''}">
-        <td style="position:sticky;left:0;background:${rowBg||'var(--card-bg)'};font-size:12px;${labelPad}color:${labelColor}">${item.label}${clickHint}</td>${cellsHtml}</tr>`;
+        <td style="position:sticky;left:0;background:${rowBg||'var(--card-bg)'};font-size:12px;${labelPad}color:${labelColor}">${item.label}${pnlHelpIcon(item.label)}${clickHint}</td>${cellsHtml}</tr>`;
     }
     /* group: summary row (always visible, toggles expand/collapse on click) + detail rows (hidden unless
        expanded, clickable individually to open the popup). The summary row's own popup is opened via a
@@ -5223,7 +5398,7 @@ function renderPnl(){
     const popupIcon = item.summaryLabel ? `<span onclick="event.stopPropagation();${item.label==='Direct Costs'?"openDcPopup('Direct Costs')":"openPnlPopup('"+item.summaryLabel+"')"}" title="${currentLang==='en'?'View 12-month detail':'Vedi dettaglio 12 mesi'}" style="margin-left:8px;color:var(--text3);cursor:pointer;font-size:11px">📊</span>` : '';
     const summaryRow = `<tr class="clickable-row pnl-group-row" onclick="togglePnlGroup('${item.label}')" style="cursor:pointer;font-weight:700;background:${groupBg}">
       <td style="position:sticky;left:0;background:${groupBg};font-size:12px;${labelPad}color:${groupColor}">
-        <span style="display:inline-block;width:14px;color:var(--sky)">${arrow}</span>${item.summaryLabel||item.label}${popupIcon}
+        <span style="display:inline-block;width:14px;color:var(--sky)">${arrow}</span>${item.summaryLabel||item.label}${pnlHelpIcon(item.summaryLabel||item.label)}${popupIcon}
       </td>${summaryCells}</tr>`;
     const costGroupLabels = ['Direct Costs','Partner Costs','Marketing','Fixed Costs'];
     const isCostGroupForChildren = costGroupLabels.includes(item.label);
@@ -5239,7 +5414,7 @@ function renderPnl(){
 
   document.getElementById('tbl-pnl').innerHTML = `
   <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
-    ${channel} / ${segment} — ${metric==='actuals'?t('actuals'):metric==='fcst'?t('forecastLbl'):t('achievedPct')}
+    ${channel} / ${segment} — ${metric==='actuals'?t('actuals'):metric==='fcst'?t('forecastLbl'):t('achievedPct')}${pnlCompareMode()?' · '+t('confronta')+': '+(pnlCompareMode()==='prev'?t('cmpPrev'):t('cmpYoy')):''}
   </div>
   <div style="overflow-x:auto">
   <table style="${isSingleMonth?'width:auto':''}"><thead><tr><th style="position:sticky;left:0;background:var(--card-bg);${isSingleMonth?'min-width:280px':''}">${currentLang==='en'?'Indicator':'Indicatore'}</th>${monthCols}</tr></thead><tbody>${bodyRows}</tbody></table>
