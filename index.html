@@ -3442,7 +3442,7 @@ function vipVal(r, col){
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
     case 'ltGgr': return vipGgrOf(lt); case 'ltBon': return vipBonOf(lt);
-    case 'lim': { const l=vipLimOf(r.id); return l&&l.act.length ? l.act[0][0]*(String(l.act[0][1]).charAt(0)==='W'?4.33:(String(l.act[0][1]).charAt(0)==='D'?30:1)) : -1; }
+    case 'lim': { const l=vipLimOf(r.id); if(!l||!l.act.length) return -1; const a=l.act[0], k=String(a.p).charAt(0); return a.v*(k==='W'?4.33:(k==='D'?30:1)); } /* ordinati per importo mensile equivalente */
     case 'reg': { const i=vipInfoOf(r.id); return i&&i.reg?i.reg:'0'; }
     case 'fd': { const i=vipInfoOf(r.id); return i&&i.fd?i.fd:'0'; }
     case 'act': return r._act?r._act.n:0; case 'last': return r._act&&r._act.last?r._act.last:'';
@@ -4022,15 +4022,16 @@ async function vipAskClaude(){
 }
 
 /* ── Limiti di deposito (autolimitazioni) da webanagrafica ──
-   vipMeta.lim = {asOf:'YYYY-MM-DD', rows:{id:[[importo, 'W'|'M'|'D', 'YYYYMMDD attivazione'], …, [importo, periodo, data, 0]=precedente non attivo]}} */
+   vipMeta.lim = {asOf:'YYYY-MM-DD', rows:{id:[{v:importo €, p:'W'|'M'|'D', d:'YYYYMMDD attivazione', old:1 se è il limite precedente non più attivo}]}}
+   (oggetti, non array annidati: Firestore non li accetta) */
 const VIP_LIM_P={W:'a settimana', M:'al mese', D:'al giorno'};
 function vipLimOf(id){
   const L=vipMeta&&vipMeta.lim&&vipMeta.lim.rows&&vipMeta.lim.rows[id]; if(!L||!L.length) return null;
-  const act=L.filter(function(x){ return x[3]!==0; }), prev=L.filter(function(x){ return x[3]===0; });
+  const act=L.filter(function(x){ return !x.old; }), prev=L.filter(function(x){ return x.old; });
   return {act:act, prev:prev[0]||null};
 }
 function vipLimDate(s){ return s ? s.slice(6,8)+'/'+s.slice(4,6)+'/'+s.slice(0,4) : ''; }
-function vipLimTxt(x){ return fe(x[0])+' '+(VIP_LIM_P[String(x[1]).charAt(0)]||x[1]); }
+function vipLimTxt(x){ return fe(x.v)+' '+(VIP_LIM_P[String(x.p).charAt(0)]||x.p); }
 /* depositi nel periodo del limite, dai movimenti giornalieri: mese = dal 1° del mese; settimana = da lunedì; giorno = ieri */
 function vipLimUsed(id, per){
   const asOf=(vipMeta.dep&&vipMeta.dep.asOf)||vipMeta.asOf; if(!asOf) return null;
@@ -4048,7 +4049,7 @@ function vipLimUsed(id, per){
 }
 function vipLimCell(id){
   const l=vipLimOf(id); if(!l||!l.act.length) return '<span style="color:var(--text3)">—</span>';
-  const a=l.act[0]; const u=vipLimUsed(id, String(a[1]).charAt(0)); const pct=u&&a[0]>0 ? u.sum/a[0] : null;
+  const a=l.act[0]; const u=vipLimUsed(id, String(a.p).charAt(0)); const pct=u&&a.v>0 ? u.sum/a.v : null;
   const col=pct===null?'var(--text2)':(pct>=0.9?'#ef4444':(pct>=0.6?'#f59e0b':'#22c55e'));
   return '<div style="white-space:nowrap">'+vipLimTxt(a)+'</div>'+(pct!==null?'<div style="font-size:10px;color:'+col+'">usato '+Math.round(pct*100)+'%</div>':'');
 }
@@ -4075,15 +4076,15 @@ function openVipPopup(id){
       const box=function(inner){ return '<div style="border:1px solid var(--border);border-left:3px solid #38bdf8;border-radius:8px;padding:10px 14px;margin-bottom:12px"><div style="font-size:11px;color:var(--text3);margin-bottom:6px">🛡️ LIMITI DI DEPOSITO (autolimitazioni)'+(vipMeta.lim&&vipMeta.lim.asOf?' · al '+vipMeta.lim.asOf.split('-').reverse().join('/'):'')+'</div>'+inner+'</div>'; };
       if(!l) return box('<div style="font-size:12px;color:var(--text3)">Non ancora caricati da webanagrafica.</div>');
       return box(l.act.map(function(a){
-        const per=String(a[1]).charAt(0); const u=vipLimUsed(id, per); const pct=u&&a[0]>0 ? Math.min(1, u.sum/a[0]) : null;
+        const per=String(a.p).charAt(0); const u=vipLimUsed(id, per); const pct=u&&a.v>0 ? Math.min(1, u.sum/a.v) : null;
         const col=pct===null?'#64748b':(pct>=0.9?'#ef4444':(pct>=0.6?'#f59e0b':'#22c55e'));
         return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:6px">'+
           '<div style="font-size:18px;font-weight:700">'+vipLimTxt(a)+'</div>'+
-          '<div style="font-size:11px;color:var(--text3)">attivo dal '+vipLimDate(a[2])+'</div>'+
-          (u?'<div style="flex:1;min-width:200px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text2)"><span>Depositato '+(per==='M'?'nel mese':(per==='W'?'da lunedì':'ieri'))+': <b>'+fe(u.sum)+'</b></span><span>residuo '+fe(Math.max(0,a[0]-u.sum))+'</span></div>'+
+          '<div style="font-size:11px;color:var(--text3)">attivo dal '+vipLimDate(a.d)+'</div>'+
+          (u?'<div style="flex:1;min-width:200px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text2)"><span>Depositato '+(per==='M'?'nel mese':(per==='W'?'da lunedì':'ieri'))+': <b>'+fe(u.sum)+'</b></span><span>residuo '+fe(Math.max(0,a.v-u.sum))+'</span></div>'+
             '<div style="height:8px;background:rgba(148,163,184,.15);border-radius:4px;overflow:hidden;margin-top:3px"><div style="height:100%;width:'+Math.round((pct||0)*100)+'%;background:'+col+'"></div></div></div>':'')+
         '</div>'; }).join('')+
-        (l.prev?'<div style="font-size:11px;color:var(--text3)">Limite precedente: '+vipLimTxt(l.prev)+' (dal '+vipLimDate(l.prev[2])+')</div>':''));
+        (l.prev?'<div style="font-size:11px;color:var(--text3)">Limite precedente: '+vipLimTxt(l.prev)+' (dal '+vipLimDate(l.prev.d)+')</div>':''));
     })();
   const kpi=lights+'<div class="kpi-grid" style="margin-bottom:14px">'+
     '<div class="kpi-card"><div class="kpi-label">LT Depositi</div><div class="kpi-value">'+fe(lt.dep)+'</div></div>'+
