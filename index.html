@@ -3417,6 +3417,7 @@ async function loadVipFromFirestore(){
     }
     vipDb=fresh;
     try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){}
+    if(vipAiState && vipDb[vipAiState.period]) vipAiState.res=vipAnalyze(vipAiState.period); /* analisi lanciata prima del caricamento completo */
     if(document.getElementById('tab-vip').classList.contains('active')) renderVip();
   }catch(e){ console.error('[VIP] Firestore load error:', e); }
 }
