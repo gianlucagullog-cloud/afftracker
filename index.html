@@ -1595,7 +1595,7 @@ function switchTab(name,btn){
   if(name==='pnl')renderPnl();
   if(name==='trend')renderTrend();
   if(name==='upload')renderMonthsList();
-  if(name==='vip')renderVip();
+  if(name==='vip'){ vipChurnOpen=false; renderVip(); }
 }
 
 function renderPills(containerId,current,callback){
