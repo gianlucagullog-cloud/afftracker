@@ -799,7 +799,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   <!-- UPLOAD -->
   <!-- ═════════ VIP ═════════ -->
   <div id="tab-vip" class="panel">
-    <div class="chart-card" style="padding:16px 20px;margin-bottom:16px">
+    <div class="chart-card" id="vip-filters" style="padding:16px 20px;margin-bottom:16px;position:sticky;top:56px;z-index:60;background:var(--sticky-bg);box-shadow:0 6px 16px rgba(0,0,0,.25)">
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
         <div><label class="field-label">Report</label><select class="tbl-select" id="vip-period" onchange="renderVip()"></select></div>
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
@@ -3520,6 +3520,9 @@ function vipDepInfo(id){
 /* true = no deposit in the last n days (n = 7/15/30) */
 function vipIsNoDep(r, n){ const d=r._dep; if(!d || d.noData) return false; return d.days===null || d.days>=n; }
 
+let vipChurnOpen=false;
+function vipToggleChurn(){ vipChurnOpen=!vipChurnOpen; renderVip(); }
+
 function vipSetFilter(id, val){ const el=document.getElementById(id); if(!el) return; el.value = (el.value===val ? '' : val); renderVip(); }
 
 function renderVip(){
@@ -3535,7 +3538,8 @@ function renderVip(){
     document.getElementById('tbl-vip').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div class="empty-text">Nessun dato VIP ancora caricato da webanagrafica.</div></div>';
     return;
   }
-  const period = ps.includes(curP) ? curP : ps[ps.length-1];
+  const _n=new Date(), curM=_n.getFullYear()+'-'+String(_n.getMonth()+1).padStart(2,'0');
+  const period = ps.includes(curP) ? curP : (ps.includes(curM) ? curM : ps[ps.length-1]);
   pSel.value=period;
   const snap=vipDb[period];
   const lSel=document.getElementById('vip-label'); const curL=lSel.value;
@@ -3678,10 +3682,14 @@ function renderVip(){
         '<td class="td-num">'+fe(l.dep)+'</td>'+
         '<td class="td-num" style="font-weight:700">'+fe(l.sNgr+l.cNgr)+'</td>'+
         '<td>'+vipActivityStrip(r.id, ps[ps.length-1])+'</td></tr>'; }).join('');
-    el.innerHTML='<div class="chart-card" style="padding:16px 18px">'+
-      '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between">'+
-        '<div><div style="font-size:13px;font-weight:700">Churn · '+C.length+' VIP senza depositi da '+ndN+' giorni o più</div>'+
-        '<div style="font-size:11px;color:var(--text3)">Depositi aggiornati al '+asOfTxt+' · ordinati per NGR lifetime · clic su un VIP per lo storico. '+(vipExcludeNoDep?'Esclusi dai semafori.':'Usa "Escludi chi non deposita" per toglierli dai semafori.')+'</div></div>'+
+    el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden">'+
+      '<div onclick="vipToggleChurn()" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 18px;user-select:none">'+
+        '<span style="display:inline-block;transition:transform .15s;transform:rotate('+(vipChurnOpen?'90':'0')+'deg);color:var(--text3)">▶</span>'+
+        '<div style="flex:1"><div style="font-size:13px;font-weight:700">Churn · <span style="color:#f87171">'+C.length+'</span> VIP senza depositi da '+ndN+' giorni o più</div>'+
+        '<div style="font-size:11px;color:var(--text3)">'+Math.round(C.length/totAll*100)+'% dei VIP · NGR lifetime a rischio '+fe(ltNgrTot)+' · '+(vipChurnOpen?'clic per chiudere':'clic per espandere')+'</div></div></div>'+
+      '<div style="display:'+(vipChurnOpen?'block':'none')+';padding:0 18px 16px;border-top:1px solid var(--border)">'+
+      '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-top:12px">'+
+        '<div style="font-size:11px;color:var(--text3)">Depositi aggiornati al '+asOfTxt+' · ordinati per NGR lifetime · clic su un VIP per lo storico. '+(vipExcludeNoDep?'Esclusi dai semafori.':'Usa "Escludi chi non deposita" per toglierli dai semafori.')+'</div>'+
         '<div>'+pills+'</div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
         '<div style="padding:8px 12px;border-radius:8px;border:1px solid var(--border)"><div style="font-size:10px;color:var(--text3)">VIP in churn</div><div style="font-size:20px;font-weight:700;color:#f87171">'+C.length+' <span style="font-size:11px;color:var(--text3);font-weight:400">'+Math.round(C.length/totAll*100)+'%</span></div></div>'+
@@ -3690,7 +3698,7 @@ function renderVip(){
       '</div>'+
       (C.length?'<div style="overflow:auto;max-height:440px"><table><thead><tr><th>VIP</th><th>Etichetta</th><th>Ultimo deposito</th><th class="th-num">Giorni senza deposito</th><th class="th-num">Depositi '+(closed.length?ml(closed[closed.length-1]):'')+'</th><th class="th-num">NGR ultimi 3 mesi</th><th class="th-num">LT Depositi</th><th class="th-num">LT NGR</th><th>Attività</th></tr></thead><tbody>'+rowsH+'</tbody></table></div>'
         :'<div style="font-size:12px;color:var(--text3)">Nessun VIP senza depositi da '+ndN+' giorni.</div>')+
-    '</div>';
+    '</div></div>';
   })();
 
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
