@@ -3383,7 +3383,9 @@ async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
       return {id:id, nick:x.nick||(lifetime[id]&&lifetime[id].nick)||prevNick[id]||'', label:labels[id],
         m:{dep:dep, wd:wd, cf:dep-wd, sTurn:+x.sTurn||0, sWin:+x.sWin||0, sBon:sBon, sGgr:sGgr, sNgr:sGgr-sBon, cTurn:+x.cTurn||0, cWin:+x.cWin||0, cBon:cBon, cGgr:cGgr, cNgr:cGgr-cBon}};
     });
+    const keepDaily=vipDb[p]&&vipDb[p].daily;
     vipDb[p]={reportDate:asOf, period:p, partialTo:src.partialTo||null, source:'webanagrafica', rows:rows};
+    if(keepDaily) vipDb[p].daily=keepDaily;
   });
   Object.keys(vipDb).forEach(function(p){ if(vipDb[p].source!=='webanagrafica') delete vipDb[p]; });
   await saveVipMeta();
@@ -3436,6 +3438,8 @@ function vipVal(r, col){
     case 'sGgr': return m.sGgr; case 'cGgr': return m.cGgr; case 'bon': return m.sBon+m.cBon;
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
+    case 'reg': { const i=vipInfoOf(r.id); return i&&i.reg?i.reg:'0'; }
+    case 'fd': { const i=vipInfoOf(r.id); return i&&i.fd?i.fd:'0'; }
     case 'act': return r._act?r._act.n:0; case 'last': return r._act&&r._act.last?r._act.last:'';
     case 'bonPct': return r._aL&&r._aL.p!==null ? r._aL.p : -1;
     case 'budget': return r._bud||0;
@@ -3491,6 +3495,36 @@ function vipActivityStrip(id, period){
     return '<span title="'+tip+'" style="width:5px;height:'+h+'px;border-radius:1px;background:'+(on?'#22c55e':'rgba(148,163,184,.3)')+'"></span>'; }).join('')+
     '</div><div style="font-size:9px;color:var(--text3);margin-top:2px">'+act+' / '+ps.length+' mesi</div>';
 }
+/* Daily activity in the reference month: snapshot.daily = {id: {'DD': [deposits, withdrawals]}} (webanagrafica movements) */
+function vipDailyStrip(id, period){
+  const s=vipDb[period]; const D=s&&s.daily;
+  if(!D) return '<span style="font-size:10px;color:var(--text3)">n/d</span>';
+  const y=+period.slice(0,4), mo=+period.slice(5,7);
+  const nDays=new Date(y, mo, 0).getDate();
+  const today=new Date(); const curP=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0');
+  const upTo = s.dailyTo && s.dailyTo.slice(0,7)===period ? +s.dailyTo.slice(8,10) : (period===curP ? today.getDate()-1 : nDays);
+  const x=D[id]||{};
+  let mx=1; for(let d=1; d<=upTo; d++){ const v=x[String(d).padStart(2,'0')]; if(v) mx=Math.max(mx, v[0]); }
+  let n=0, bars='';
+  for(let d=1; d<=nDays; d++){
+    const v=x[String(d).padStart(2,'0')]; const fut=d>upTo;
+    const dep=v?v[0]:0, wd=v?v[1]:0; const on=dep>0;
+    if(on) n++;
+    const h=on ? Math.max(3, Math.round(18*dep/mx)) : 2;
+    const tip=String(d).padStart(2,'0')+'/'+period.slice(5,7)+': '+(fut?'—':('depositi '+fe(dep)+(wd?' · prelievi '+fe(wd):'')));
+    bars+='<span title="'+tip+'" style="width:4px;height:'+h+'px;border-radius:1px;background:'+(fut?'transparent':(on?'#22c55e':(wd?'rgba(248,113,113,.6)':'rgba(148,163,184,.3)')))+'"></span>';
+  }
+  return '<div style="display:flex;align-items:flex-end;gap:1px;height:20px">'+bars+'</div><div style="font-size:9px;color:var(--text3);margin-top:2px">'+n+' / '+upTo+' giorni con deposito</div>';
+}
+/* registration and first deposit dates: vipMeta.info = {id:{reg:'YYYY-MM-DD', fd:'YYYY-MM-DD', fdFrom:'YYYY-MM-DD'}} */
+function vipInfoOf(id){ return (vipMeta&&vipMeta.info&&vipMeta.info[id]) || null; }
+function vipFdCell(id){
+  const i=vipInfoOf(id); if(!i||!i.fd) return '—';
+  const t=i.fd.split('-').reverse().join('/');
+  /* movements are kept from fdFrom: a first deposit in the first days of that history may be older */
+  return (i.fdOld ? '<span title="Lo storico movimenti parte dal '+(i.fdFrom||'').split('-').reverse().join('/')+': il primo deposito reale può essere precedente">≤ '+t+'</span>' : t);
+}
+
 /* ── Days without deposit (from vipMeta.dep, daily movements from webanagrafica) ──
    vipMeta.dep = {asOf:'YYYY-MM-DD', since:'YYYY-MM-DD', rows:{id:{last:'YYYY-MM-DD', d7, d15, d30, n30}}}
    No deposit since `since`: falls back to the days-since-last-deposit of the latest email report (dDep). */
@@ -3711,7 +3745,8 @@ function renderVip(){
       '<th class="sortable" onclick="vipSortBy(\'label\')">Etichetta</th>'+
       sh('dep','Depositi')+sh('wd','Prelievi')+sh('cf','Cashflow')+sh('sGgr','GGR Sport')+sh('cGgr','GGR Casino')+sh('bon','Bonus')+sh('bonPct','Azione · % bonus/GGR')+sh('budget','Budget 20%')+sh('riskM','Rischio mese')+sh('riskL','Rischio LT')+sh('ngr','NGR')+
       '<th class="th-num" style="border-left:2px solid var(--border)">LT Depositi</th>'+sh('ltCf','LT Cashflow')+sh('ltNgr','LT NGR')+
-      sh('act','Attività (12 mesi)')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
+      '<th>Attività '+ml(period)+'</th>'+sh('act','Attività (12 mesi)')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
+      '<th class="sortable" onclick="vipSortBy(\'reg\')">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+
     '</tr></thead><tbody>'+rows.map(function(r){
       const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr;
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
@@ -3731,8 +3766,11 @@ function renderVip(){
         '<td class="td-num" style="border-left:2px solid var(--border)">'+fe(vipLtOf(r).dep)+'</td>'+
         '<td class="td-num">'+fe(vipLtOf(r).cf)+'</td>'+
         '<td class="td-num" style="font-weight:700">'+fe(vipLtOf(r).sNgr+vipLtOf(r).cNgr)+'</td>'+
+        '<td>'+vipDailyStrip(r.id, period)+'</td>'+
         '<td>'+vipActivityStrip(r.id, period)+'</td>'+
         '<td style="'+(r._act.last!==period?'color:#f87171;font-weight:700':'')+'">'+(r._act.last?ml(r._act.last):'—')+'</td>'+
+        '<td style="white-space:nowrap">'+(vipInfoOf(r.id)&&vipInfoOf(r.id).reg?vipInfoOf(r.id).reg.split('-').reverse().join('/'):'—')+'</td>'+
+        '<td style="white-space:nowrap">'+vipFdCell(r.id)+'</td>'+
       '</tr>';
     }).join('')+'</tbody></table></div>';
 }
