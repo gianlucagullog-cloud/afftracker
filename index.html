@@ -966,6 +966,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <label class="hide-inactive-toggle"><input type="checkbox" value="operatori"> <span data-i18n="tabOperatori">🏆 Operatori</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="pnl"> <span data-i18n="tabPnl">💰 P&L</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="investimenti"> <span>🏗️ Investimenti</span></label>
+            <label class="hide-inactive-toggle"><input type="checkbox" value="vip"> <span>⭐ VIP</span></label>
           </div>
         </div>
         <button class="btn-confirm" onclick="createNewUser()" data-i18n="creaUtente">✓ Crea utente</button>
@@ -3763,7 +3764,8 @@ function applyTabPermissions(){
     trend:     "switchTab('trend'",
     operatori: "switchTab('operatori'",
     pnl:       "switchTab('pnl'",
-    investimenti: "switchTab('investimenti'"
+    investimenti: "switchTab('investimenti'",
+    vip:       "switchTab('vip'"
   };
   document.querySelectorAll('.tabs .tab').forEach(function(btn){
     const onclick = btn.getAttribute('onclick')||'';
@@ -3873,7 +3875,7 @@ async function changeAdminPassword(){
    once by entering their current password. */
 const UM_TABS = [
   ['overview','📊 Overview'],['affiliati','👥 Affiliati'],['categorie','🎰 Categorie'],['trend','📈 Performance'],
-  ['operatori','🏆 Operatori'],['pnl','💰 P&L'],['investimenti','🏗️ Investimenti']
+  ['operatori','🏆 Operatori'],['pnl','💰 P&L'],['investimenti','🏗️ Investimenti'],['vip','⭐ VIP']
 ];
 let umUsers = {};      /* uid -> data */
 let umEditing = null;  /* uid currently open in the editor */
