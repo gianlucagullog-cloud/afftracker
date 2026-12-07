@@ -3994,11 +3994,12 @@ async function vipAskClaude(){
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
       headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:VIP_AI.model, max_tokens:1200, messages:[{role:'user', content:prompt}]})});
+      body:JSON.stringify({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:prompt}]})}); /* niente ragionamento nascosto: tutti i token vanno nella risposta */
     const j=await resp.json();
     if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
     const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
-    S.claude={status:'done', text:txt||'(nessuna risposta)'};
+    if(!txt) throw new Error(j.stop_reason==='max_tokens'?'risposta interrotta per limite di lunghezza, riprova':'risposta vuota (motivo: '+(j.stop_reason||'n/d')+')');
+    S.claude={status:'done', text:txt+(j.stop_reason==='max_tokens'?'\n\n_(risposta troncata)_':'')};
   }catch(e){ S.claude={status:'error', text:'Errore dall\'API Claude: '+e.message}; }
   if(vipAiState===S) vipAiRender(S.period);
 }
