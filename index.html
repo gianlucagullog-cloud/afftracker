@@ -3373,7 +3373,8 @@ async function saveVipMeta(){
 }
 /* used by the monthly agent: monthly = {'YYYY-MM': {partialTo, rows:{id:{nick,dep,wd,sTurn,sWin,sBon,sGgr,cTurn,cWin,cBon,cGgr}}}} */
 async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
-  vipMeta={asOf:asOf, labels:labels, lt:lifetime, dep:(vipMeta&&vipMeta.dep)||undefined};
+  const _keep=vipMeta||{};
+  vipMeta={asOf:asOf, labels:labels, lt:lifetime, dep:_keep.dep||undefined, info:_keep.info||undefined, lim:_keep.lim||undefined}; /* date, depositi giornalieri e limiti restano */
   const ids=Object.keys(labels);
   const prevNick={}; Object.values(vipDb).forEach(function(s){ (s.rows||[]).forEach(function(r){ if(r.nick) prevNick[r.id]=r.nick; }); });
   Object.keys(monthly).forEach(function(p){
@@ -3440,6 +3441,8 @@ function vipVal(r, col){
     case 'sGgr': return m.sGgr; case 'cGgr': return m.cGgr; case 'bon': return m.sBon+m.cBon;
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
+    case 'ltGgr': return vipGgrOf(lt); case 'ltBon': return vipBonOf(lt);
+    case 'lim': { const l=vipLimOf(r.id); return l&&l.act.length ? l.act[0][0]*(String(l.act[0][1]).charAt(0)==='W'?4.33:(String(l.act[0][1]).charAt(0)==='D'?30:1)) : -1; }
     case 'reg': { const i=vipInfoOf(r.id); return i&&i.reg?i.reg:'0'; }
     case 'fd': { const i=vipInfoOf(r.id); return i&&i.fd?i.fd:'0'; }
     case 'act': return r._act?r._act.n:0; case 'last': return r._act&&r._act.last?r._act.last:'';
@@ -3619,7 +3622,7 @@ function renderVip(){
   /* month-on-month: previous snapshot for the same account */
   const prevP=ps[ps.indexOf(period)-1]; const prevMap={};
   if(prevP) vipDb[prevP].rows.forEach(function(r){ prevMap[r.id]=r; });
-  document.getElementById('vip-info').innerHTML=(snap.source==='webanagrafica'?'Dati webanagrafica aggiornati al ':'Report del ')+snap.reportDate.split('-').reverse().join('/')+' · periodo '+ml(period)+(snap.partialTo?' fino al '+snap.partialTo+' (mese parziale)':' (mese completo)')+' · '+snap.rows.length+' VIP'+(prevP?' · confronto con '+ml(prevP):'')+' · NGR = GGR − bonus';
+  document.getElementById('vip-info').innerHTML=(snap.source==='webanagrafica'?'Dati webanagrafica aggiornati al ':'Report del ')+snap.reportDate.split('-').reverse().join('/')+' · periodo '+ml(period)+(snap.partialTo?' fino al '+snap.partialTo+' (mese parziale)':' (mese completo)')+' · '+snap.rows.length+' VIP'+(prevP?' · confronto con '+ml(prevP):'')+' · NGR = GGR − bonus'+(snap.source!=='webanagrafica'?' · <b style="color:#f59e0b">⚠️ questo mese viene dal Vip Report email: le colonne del mese sono gli ultimi 30 giorni, non il mese</b>':'');
   const sum=function(f){ return rows.reduce(function(s,r){ return s+f(r); },0); };
   const byLabel={}; rows.forEach(function(r){ byLabel[r.label]=(byLabel[r.label]||0)+1; });
   const ngr=sum(function(r){ return r.m.sNgr+r.m.cNgr; }), ltNgr=sum(function(r){ return vipLtOf(r).sNgr+vipLtOf(r).cNgr; });
@@ -3743,38 +3746,52 @@ function renderVip(){
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
   const sticky='position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
   const delta=function(cur, prev){ if(prev===undefined||prev===null||!prev) return ''; const p=(cur-prev)/Math.abs(prev)*100; return '<div style="font-size:10px;color:'+(p>=0?'#4ade80':'#f87171')+'">'+(p>=0?'▲':'▼')+' '+Math.abs(p).toFixed(0)+'%</div>'; };
+  /* tabella: VIP | MESE selezionato | LIFETIME | ATTIVITÀ | ANAGRAFICA & LIMITI (gruppi di colonne separati e colorati) */
+  const G={m:'rgba(56,189,248,.045)', l:'rgba(167,139,250,.06)', a:'transparent', i:'transparent'};
+  const GB={m:'#38bdf8', l:'#a78bfa', a:'#64748b', i:'#64748b'};
+  const sep=function(g){ return 'border-left:2px solid '+GB[g]+';'; };
+  const shg=function(col,label,g,first){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')" style="background:'+G[g]+';'+(first?sep(g):'')+'">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
+  const thg=function(label,g,first,extra){ return '<th style="background:'+G[g]+';'+(first?sep(g):'')+(extra||'')+'">'+label+'</th>'; };
+  const td=function(html,g,first,extra){ return '<td class="td-num" style="background:'+G[g]+';'+(first?sep(g):'')+(extra||'')+'">'+html+'</td>'; };
+  const grp=function(label,sub,g,n){ return '<th colspan="'+n+'" style="text-align:left;'+sep(g)+'background:'+G[g]+';color:'+GB[g]+';font-size:11px;letter-spacing:.06em;padding-top:10px;padding-bottom:6px;border-bottom:2px solid '+GB[g]+'">'+label+(sub?' <span style="color:var(--text3);font-weight:500;letter-spacing:0">'+sub+'</span>':'')+'</th>'; };
+  const riskCell=function(x){ return vipDots(x.c,['green','orange','red'])+(x.p===null&&x.c==='red'?'GGR ≤ 0':vipPctTxt(x.p)); };
+  const mLabel='📅 MESE · '+ml(period).toUpperCase();
+  const mSub=snap.source==='webanagrafica' ? (snap.partialTo?'dal 1 al '+snap.partialTo:'mese completo') : '⚠️ dati Vip Report email (ultimi 30 giorni, non il mese)';
   document.getElementById('tbl-vip').innerHTML=
-    '<div style="overflow-x:auto"><table><thead><tr>'+
-      '<th class="sortable" onclick="vipSortBy(\'nick\')" style="'+sticky+';z-index:3">VIP</th>'+
-      '<th class="sortable" onclick="vipSortBy(\'label\')">Etichetta</th>'+
-      sh('dep','Depositi')+sh('wd','Prelievi')+sh('cf','Cashflow')+sh('sGgr','GGR Sport')+sh('cGgr','GGR Casino')+sh('bon','Bonus')+sh('bonPct','Azione · % bonus/GGR')+sh('budget','Budget 20%')+sh('riskM','Rischio mese')+sh('riskL','Rischio LT')+sh('ngr','NGR')+
-      '<th class="th-num" style="border-left:2px solid var(--border)">LT Depositi</th>'+sh('ltCf','LT Cashflow')+sh('ltNgr','LT NGR')+
-      '<th>Attività '+ml(period)+'</th>'+sh('act','Attività (12 mesi)')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
-      '<th class="sortable" onclick="vipSortBy(\'reg\')">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+
+    '<div style="overflow-x:auto"><table><thead>'+
+    '<tr><th style="'+sticky+';z-index:3"></th>'+grp(mLabel,mSub,'m',11)+grp('♾️ LIFETIME',vipMeta.asOf?'al '+vipMeta.asOf.split('-').reverse().join('/'):'','l',7)+grp('ATTIVITÀ','','a',3)+grp('ANAGRAFICA E LIMITI','','i',3)+'</tr>'+
+    '<tr>'+
+      '<th class="sortable" onclick="vipSortBy(\'nick\')" style="'+sticky+';z-index:3">VIP'+(vipSort.col==='nick'?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'+
+      '<th class="sortable" onclick="vipSortBy(\'label\')" style="background:'+G.m+';'+sep('m')+'">Etichetta</th>'+
+      shg('dep','Depositi','m')+shg('wd','Prelievi','m')+shg('cf','Cashflow','m')+shg('sGgr','GGR Sport','m')+shg('cGgr','GGR Casino','m')+shg('bon','Bonus','m')+shg('bonPct','Azione · % bonus','m')+shg('budget','Budget 20%','m')+shg('riskM','Rischio costo','m')+shg('ngr','NGR','m')+
+      shg('ltDep','Depositi','l',true)+thg('Prelievi','l',false,'text-align:right')+shg('ltCf','Cashflow','l')+shg('ltGgr','GGR','l')+shg('ltBon','Bonus','l')+shg('riskL','Rischio costo','l')+shg('ltNgr','NGR','l')+
+      thg('Giorni '+ml(period),'a',true)+shg('act','Ultimi 12 mesi','a')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
+      '<th class="sortable" onclick="vipSortBy(\'reg\')" style="'+sep('i')+'">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+shg('lim','Limite deposito','i')+
     '</tr></thead><tbody>'+rows.map(function(r){
-      const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr;
+      const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr; const lt=vipLtOf(r); const ltN=(lt.sNgr||0)+(lt.cNgr||0);
+      const inf=vipInfoOf(r.id);
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
-        '<td style="'+sticky+'"><div class="aff-code" style="color:var(--sky)">'+r.nick+'</div><div style="font-size:10px;color:var(--text3)">#'+r.id+'</div></td>'+
-        '<td><span class="net-tag">'+r.label+'</span></td>'+
-        '<td class="td-num">'+fe(r.m.dep)+delta(r.m.dep, pr&&pr.m.dep)+'</td>'+
-        '<td class="td-num">'+fe(r.m.wd)+'</td>'+
-        '<td class="td-num" style="'+(r.m.cf<0?'color:#f87171':'')+'">'+fe(r.m.cf)+'</td>'+
-        '<td class="td-num">'+fe(r.m.sGgr)+'</td>'+
-        '<td class="td-num">'+fe(r.m.cGgr)+'</td>'+
-        '<td class="td-num" style="color:#fbbf24">'+fe(r.m.sBon+r.m.cBon)+'</td>'+
-        '<td class="td-num" style="white-space:nowrap">'+vipDots(r._aL.c==='na'?'na':r._aL.c,['red','orange','green'])+vipPctTxt(r._aL.p)+'</td>'+
-        '<td class="td-num">'+fe(r._bud)+'</td>'+
-        '<td class="td-num" style="white-space:nowrap" title="'+(r._rM.p===null&&r._rM.c==='red'?'Bonus con GGR ≤ 0':'')+'">'+vipDots(r._rM.c,['green','orange','red'])+(r._rM.p===null&&r._rM.c==='red'?'GGR ≤ 0':vipPctTxt(r._rM.p))+'</td>'+
-        '<td class="td-num" style="white-space:nowrap" title="'+(r._rL.p===null&&r._rL.c==='red'?'Bonus con GGR lifetime ≤ 0':'')+'">'+vipDots(r._rL.c,['green','orange','red'])+(r._rL.p===null&&r._rL.c==='red'?'GGR ≤ 0':vipPctTxt(r._rL.p))+'</td>'+
-        '<td class="td-num" style="font-weight:700;'+(n<0?'color:#f87171':'')+'">'+fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr))+'</td>'+
-        '<td class="td-num" style="border-left:2px solid var(--border)">'+fe(vipLtOf(r).dep)+'</td>'+
-        '<td class="td-num">'+fe(vipLtOf(r).cf)+'</td>'+
-        '<td class="td-num" style="font-weight:700">'+fe(vipLtOf(r).sNgr+vipLtOf(r).cNgr)+'</td>'+
-        '<td>'+vipDailyStrip(r.id, period)+'</td>'+
+        '<td style="'+sticky+'"><div class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</div><div style="font-size:10px;color:var(--text3)">#'+r.id+'</div></td>'+
+        '<td style="background:'+G.m+';'+sep('m')+'"><span class="net-tag">'+vipEsc(r.label)+'</span></td>'+
+        td(fe(r.m.dep)+delta(r.m.dep, pr&&pr.m.dep),'m')+
+        td(fe(r.m.wd),'m')+
+        td(fe(r.m.cf),'m',false,r.m.cf<0?'color:#f87171':'')+
+        td(fe(r.m.sGgr),'m')+td(fe(r.m.cGgr),'m')+
+        td(fe(r.m.sBon+r.m.cBon),'m',false,'color:#fbbf24')+
+        td(vipDots(r._aL.c==='na'?'na':r._aL.c,['red','orange','green'])+vipPctTxt(r._aL.p),'m',false,'white-space:nowrap')+
+        td(fe(r._bud),'m')+
+        td(riskCell(r._rM),'m',false,'white-space:nowrap')+
+        td(fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr)),'m',false,'font-weight:700;'+(n<0?'color:#f87171':''))+
+        td(fe(lt.dep),'l',true)+td(fe(lt.wd||0),'l')+td(fe(lt.cf),'l',false,lt.cf<0?'color:#f87171':'')+
+        td(fe(vipGgrOf(lt)),'l')+td(fe(vipBonOf(lt)),'l',false,'color:#fbbf24')+
+        td(riskCell(r._rL),'l',false,'white-space:nowrap')+
+        td(fe(ltN),'l',false,'font-weight:700;'+(ltN<0?'color:#f87171':''))+
+        '<td style="'+sep('a')+'">'+vipDailyStrip(r.id, period)+'</td>'+
         '<td>'+vipActivityStrip(r.id, period)+'</td>'+
         '<td style="'+(r._act.last!==period?'color:#f87171;font-weight:700':'')+'">'+(r._act.last?ml(r._act.last):'—')+'</td>'+
-        '<td style="white-space:nowrap">'+(vipInfoOf(r.id)&&vipInfoOf(r.id).reg?vipInfoOf(r.id).reg.split('-').reverse().join('/'):'—')+'</td>'+
+        '<td style="white-space:nowrap;'+sep('i')+'">'+(inf&&inf.reg?inf.reg.split('-').reverse().join('/'):'—')+'</td>'+
         '<td style="white-space:nowrap">'+vipFdCell(r.id)+'</td>'+
+        '<td class="td-num">'+vipLimCell(r.id)+'</td>'+
       '</tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -4004,6 +4021,38 @@ async function vipAskClaude(){
   if(vipAiState===S) vipAiRender(S.period);
 }
 
+/* ── Limiti di deposito (autolimitazioni) da webanagrafica ──
+   vipMeta.lim = {asOf:'YYYY-MM-DD', rows:{id:[[importo, 'W'|'M'|'D', 'YYYYMMDD attivazione'], …, [importo, periodo, data, 0]=precedente non attivo]}} */
+const VIP_LIM_P={W:'a settimana', M:'al mese', D:'al giorno'};
+function vipLimOf(id){
+  const L=vipMeta&&vipMeta.lim&&vipMeta.lim.rows&&vipMeta.lim.rows[id]; if(!L||!L.length) return null;
+  const act=L.filter(function(x){ return x[3]!==0; }), prev=L.filter(function(x){ return x[3]===0; });
+  return {act:act, prev:prev[0]||null};
+}
+function vipLimDate(s){ return s ? s.slice(6,8)+'/'+s.slice(4,6)+'/'+s.slice(0,4) : ''; }
+function vipLimTxt(x){ return fe(x[0])+' '+(VIP_LIM_P[String(x[1]).charAt(0)]||x[1]); }
+/* depositi nel periodo del limite, dai movimenti giornalieri: mese = dal 1° del mese; settimana = da lunedì; giorno = ieri */
+function vipLimUsed(id, per){
+  const asOf=(vipMeta.dep&&vipMeta.dep.asOf)||vipMeta.asOf; if(!asOf) return null;
+  const end=new Date(asOf+'T00:00:00Z'); let start;
+  if(per==='M') start=new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
+  else if(per==='W'){ const wd=(end.getUTCDay()+6)%7; start=new Date(end.getTime()-wd*864e5); }
+  else start=end;
+  let sum=0, ok=false;
+  for(let d=new Date(start); d<=end; d=new Date(d.getTime()+864e5)){
+    const p=d.toISOString().slice(0,7), dd=d.toISOString().slice(8,10);
+    const s=vipDb[p]; if(!s||!s.daily) continue; ok=true;
+    const v=s.daily[id]&&s.daily[id][dd]; if(v) sum+=v[0];
+  }
+  return ok ? {sum:sum, from:start.toISOString().slice(0,10), to:asOf} : null;
+}
+function vipLimCell(id){
+  const l=vipLimOf(id); if(!l||!l.act.length) return '<span style="color:var(--text3)">—</span>';
+  const a=l.act[0]; const u=vipLimUsed(id, String(a[1]).charAt(0)); const pct=u&&a[0]>0 ? u.sum/a[0] : null;
+  const col=pct===null?'var(--text2)':(pct>=0.9?'#ef4444':(pct>=0.6?'#f59e0b':'#22c55e'));
+  return '<div style="white-space:nowrap">'+vipLimTxt(a)+'</div>'+(pct!==null?'<div style="font-size:10px;color:'+col+'">usato '+Math.round(pct*100)+'%</div>':'');
+}
+
 function openVipPopup(id){
   const ps=Object.keys(vipDb).sort();
   const hist=ps.map(function(p){ return {p:p, s:vipDb[p], r:vipDb[p].rows.find(function(x){ return x.id===id; })}; }).filter(function(h){ return h.r; });
@@ -4020,7 +4069,22 @@ function openVipPopup(id){
     '<span>'+vipDots(aL.c,['red','orange','green'])+'Azione ('+ml(hist[hist.length-1].p)+'): <b>'+lightTxt[aL.c]+'</b> · bonus '+vipPctTxt(aL.p)+' del GGR</span>'+
     '<span>'+vipDots(rM.c,['green','orange','red'])+'Rischio mese: <b>'+lightTxt[rM.c]+'</b></span>'+
     '<span>'+vipDots(rL.c,['green','orange','red'])+'Rischio lifetime: <b>'+lightTxt[rL.c]+'</b> · '+(rL.p===null&&rL.c==='red'?'GGR ≤ 0':vipPctTxt(rL.p))+'</span>'+
-    '<span>Budget bonus suggerito: <b>'+fe(vipBudgetOf(last.m))+'</b></span></div>';
+    '<span>Budget bonus suggerito: <b>'+fe(vipBudgetOf(last.m))+'</b></span></div>'+
+    (function(){
+      const l=vipLimOf(id);
+      const box=function(inner){ return '<div style="border:1px solid var(--border);border-left:3px solid #38bdf8;border-radius:8px;padding:10px 14px;margin-bottom:12px"><div style="font-size:11px;color:var(--text3);margin-bottom:6px">🛡️ LIMITI DI DEPOSITO (autolimitazioni)'+(vipMeta.lim&&vipMeta.lim.asOf?' · al '+vipMeta.lim.asOf.split('-').reverse().join('/'):'')+'</div>'+inner+'</div>'; };
+      if(!l) return box('<div style="font-size:12px;color:var(--text3)">Non ancora caricati da webanagrafica.</div>');
+      return box(l.act.map(function(a){
+        const per=String(a[1]).charAt(0); const u=vipLimUsed(id, per); const pct=u&&a[0]>0 ? Math.min(1, u.sum/a[0]) : null;
+        const col=pct===null?'#64748b':(pct>=0.9?'#ef4444':(pct>=0.6?'#f59e0b':'#22c55e'));
+        return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:6px">'+
+          '<div style="font-size:18px;font-weight:700">'+vipLimTxt(a)+'</div>'+
+          '<div style="font-size:11px;color:var(--text3)">attivo dal '+vipLimDate(a[2])+'</div>'+
+          (u?'<div style="flex:1;min-width:200px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text2)"><span>Depositato '+(per==='M'?'nel mese':(per==='W'?'da lunedì':'ieri'))+': <b>'+fe(u.sum)+'</b></span><span>residuo '+fe(Math.max(0,a[0]-u.sum))+'</span></div>'+
+            '<div style="height:8px;background:rgba(148,163,184,.15);border-radius:4px;overflow:hidden;margin-top:3px"><div style="height:100%;width:'+Math.round((pct||0)*100)+'%;background:'+col+'"></div></div></div>':'')+
+        '</div>'; }).join('')+
+        (l.prev?'<div style="font-size:11px;color:var(--text3)">Limite precedente: '+vipLimTxt(l.prev)+' (dal '+vipLimDate(l.prev[2])+')</div>':''));
+    })();
   const kpi=lights+'<div class="kpi-grid" style="margin-bottom:14px">'+
     '<div class="kpi-card"><div class="kpi-label">LT Depositi</div><div class="kpi-value">'+fe(lt.dep)+'</div></div>'+
     '<div class="kpi-card"><div class="kpi-label">LT Prelievi</div><div class="kpi-value">'+fe(lt.wd)+'</div></div>'+
