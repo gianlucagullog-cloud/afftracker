@@ -459,6 +459,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
   <!-- AFFILIATI -->
   <div id="tab-affiliati" class="panel">
+    <div id="aff-ai" style="margin-bottom:16px"></div>
     <div class="table-wrap" style="margin-bottom:20px">
       <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
         <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
@@ -1590,7 +1591,7 @@ function switchTab(name,btn){
   document.getElementById('tab-'+name).classList.add('active');
   btn.classList.add('active');
   if(name==='overview')renderOverview();
-  if(name==='affiliati')renderAffiliati();
+  if(name==='affiliati'){ affAiOpen=false; renderAffiliati(); }
   if(name==='categorie')renderCategorie();
   if(name==='operatori')renderOperatori();
   if(name==='pnl')renderPnl();
@@ -1913,6 +1914,7 @@ function renderAffiliati(){
   if(fi<0) fi=0; if(ti<0) ti=ms.length-1;
   if(fi>ti){ const tmp=fi; fi=ti; ti=tmp; }
   const filtMs=ms.slice(fi,ti+1);
+  affAiRender(ms[ti], selCat, selNet);
 
   if(!filtMs.length){
     document.getElementById('tbl-affiliati').innerHTML='<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">'+t('nessunMesePeriodo')+'</div></div>';
@@ -4011,6 +4013,7 @@ function vipSetClaudeKey(remove){
     else{ const k=(window.prompt('Chiave API Anthropic (sk-ant-…). Resta salvata solo in questo browser.')||'').trim(); if(!k) return; localStorage.setItem('mbt_claude_key', k); showToast('Chiave Claude salvata in questo browser'); }
   }catch(e){ alert('Impossibile salvare la chiave: '+e.message); }
   if(vipAiState) vipAiRender(vipAiState.period);
+  const ta=document.getElementById('tab-affiliati'); if(ta&&ta.classList.contains('active')) renderAffiliati();
 }
 async function vipAskClaude(){
   const S=vipAiState; if(!S||!S.res) return;
@@ -6885,6 +6888,140 @@ async function deleteMonth(m){
 }
 
 /* ── AFFILIATO DETAIL POPUP ── */
+/* ══ AFFILIATI · Analisi del giorno ══
+   Mese di riferimento = "A mese" dei filtri (default: ultimo mese caricato); rispetta i filtri Prodotto e Rete.
+   · forte crescita / forte calo: rake del mese vs media dei 3 mesi precedenti (±50% e almeno 500 €)
+   · diventati inattivi: nessun giocato nel mese dopo una media di almeno 1.000 € di giocato
+   · nuovi produttivi: assenti nei 3 mesi precedenti, rake ≥ 500 € nel mese
+   · bonus troppo alti: bonus > 35% del GGR (o bonus con GGR ≤ 0), nel mese e su tutto lo storico caricato
+   · rake negativo: rake del mese ≤ −500 € (giocatori vincenti / possibili abusi da verificare)
+   · per rete: variazione del rake di ogni rete */
+const AFF_AI={minMove:500, growth:0.5, decline:-0.5, inactGioc:1000, newRake:500, bonMin:200, bonMinLt:500, bonPct:0.35, negRake:-500};
+let affAiOpen=false, affAiState=null;
+function affAgg(rows){ const m={}; rows.forEach(function(r){ const a=m[r.aff]||(m[r.aff]={aff:r.aff, padre:r.padre||'', network:r.network||'', ggr:0, rake:0, bonus:0, giocato:0, vinto:0, conti:0, tickets:0});
+  a.ggr+=+r.ggr||0; a.rake+=+r.rake||0; a.bonus+=+r.bonus||0; a.giocato+=+r.giocato||0; a.vinto+=+r.vinto||0; a.tickets+=+r.tickets||0; a.conti=Math.max(a.conti,+r.conti||0); if(r.padre) a.padre=r.padre; if(r.network) a.network=r.network; }); return m; }
+function affAnalyze(month, cat, net){
+  const ms=months(); const mi=ms.indexOf(month); if(mi<0) return null;
+  const flt=function(m){ return (db[m]||[]).filter(function(r){ return (!cat||r.cat===cat) && (!net||r.network===net); }); };
+  const cur=affAgg(flt(month));
+  const base=ms.slice(Math.max(0,mi-3), mi); const B={}; base.forEach(function(m){ B[m]=affAgg(flt(m)); });
+  const all=ms.slice(0, mi+1); const LT={}; all.forEach(function(m){ const x=affAgg(flt(m)); Object.keys(x).forEach(function(k){ const a=LT[k]||(LT[k]={ggr:0,rake:0,bonus:0,giocato:0,months:0}); a.ggr+=x[k].ggr; a.rake+=x[k].rake; a.bonus+=x[k].bonus; a.giocato+=x[k].giocato; if(x[k].giocato>0) a.months++; }); });
+  const ids=new Set(Object.keys(cur)); base.forEach(function(m){ Object.keys(B[m]).forEach(function(k){ ids.add(k); }); });
+  const out={month:month, cat:cat, net:net, base:base, from:all[0], n:Object.keys(cur).filter(function(k){ return cur[k].giocato>0; }).length,
+    growth:[], decline:[], inactive:[], fresh:[], highM:[], highLt:[], neg:[], nets:[], actions:[]};
+  ids.forEach(function(id){
+    const c=cur[id]||{aff:id, rake:0, ggr:0, bonus:0, giocato:0, conti:0, network:'', padre:''};
+    let bR=0, bG=0, bC=0, seen=0; base.forEach(function(m){ const x=B[m][id]; if(x){ bR+=x.rake; bG+=x.giocato; bC+=x.conti; if(x.giocato>0) seen++; } });
+    const k=base.length||1; bR/=k; bG/=k; bC/=k;
+    const meta=c.network?c:(base.map(function(m){ return B[m][id]; }).filter(Boolean).pop()||c);
+    const o={aff:id, padre:meta.padre||'', network:meta.network||'', rake:c.rake, ggr:c.ggr, bonus:c.bonus, giocato:c.giocato, conti:c.conti, bR:bR, bG:bG, bC:bC, lt:LT[id]||{ggr:0,rake:0,bonus:0,giocato:0,months:0}};
+    const d=c.rake-bR, ratio=bR>0 ? d/bR : null;
+    if(base.length && seen===0 && c.rake>=AFF_AI.newRake){ out.fresh.push(Object.assign(o,{impact:c.rake*0.5})); }
+    else if(base.length && bR>0 && d>=AFF_AI.minMove && ratio>=AFF_AI.growth){ out.growth.push(Object.assign({},o,{ratio:ratio, delta:d, impact:d*0.5})); }
+    else if(base.length && bR>0 && -d>=AFF_AI.minMove && ratio<=AFF_AI.decline && c.giocato>0){ out.decline.push(Object.assign({},o,{ratio:ratio, delta:d, impact:-d})); }
+    if(base.length && c.giocato<=0 && bG>=AFF_AI.inactGioc) out.inactive.push(Object.assign({},o,{impact:Math.max(bR,0)+bG*0.02}));
+    const pM=c.ggr>0 ? c.bonus/c.ggr : null;
+    if(c.bonus>=AFF_AI.bonMin && (c.ggr<=0 || pM>AFF_AI.bonPct)) out.highM.push(Object.assign({},o,{p:pM, excess:c.bonus-0.25*Math.max(0,c.ggr), impact:c.bonus-0.25*Math.max(0,c.ggr)}));
+    const l=o.lt, pL=l.ggr>0 ? l.bonus/l.ggr : null;
+    if(l.bonus>=AFF_AI.bonMinLt && (l.ggr<=0 || pL>AFF_AI.bonPct)) out.highLt.push(Object.assign({},o,{p:pL, excess:l.bonus-0.25*Math.max(0,l.ggr), impact:(l.bonus-0.25*Math.max(0,l.ggr))/3}));
+    if(c.rake<=AFF_AI.negRake) out.neg.push(Object.assign({},o,{payout:c.giocato>0?c.vinto/c.giocato:null, impact:-c.rake}));
+  });
+  /* per rete */
+  const nr={}; Object.values(cur).forEach(function(a){ const n=a.network||'—'; const x=nr[n]||(nr[n]={net:n, rake:0, giocato:0, base:0, aff:0}); x.rake+=a.rake; x.giocato+=a.giocato; if(a.giocato>0) x.aff++; });
+  base.forEach(function(m){ Object.values(B[m]).forEach(function(a){ const n=a.network||'—'; const x=nr[n]||(nr[n]={net:n, rake:0, giocato:0, base:0, aff:0}); x.base+=a.rake/(base.length||1); }); });
+  out.nets=Object.values(nr).map(function(x){ x.ratio=x.base>0?(x.rake-x.base)/x.base:null; return x; }).sort(function(a,b){ return b.rake-a.rake; });
+  const byImp=function(a,b){ return b.impact-a.impact; };
+  ['growth','decline','inactive','fresh','highM','highLt','neg'].forEach(function(k){ out[k].sort(byImp); });
+  const highIds={}; out.highM.forEach(function(x){ highIds[x.aff]=1; }); out.growth.forEach(function(x){ if(highIds[x.aff]) x.bonusDriven=true; });
+  const nm=function(x){ return '<b>'+vipEsc(x.aff)+'</b>'+(x.network?' <span style="color:var(--text3)">('+vipEsc(x.network)+')</span>':''); };
+  const A=[];
+  out.decline.slice(0,2).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'📉', col:'#ef4444', t:'Contatta '+nm(x)+': rake '+vipPctSigned(x.ratio)+' vs media 3 mesi ('+fe(x.rake)+' vs '+fe(x.bR)+'), conti attivi '+fn(x.conti)+' vs '+fn(Math.round(x.bC))+'.'}); });
+  out.inactive.slice(0,2).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'💤', col:'#f97316', t:'Riattiva '+nm(x)+': nessun giocato in '+ml(out.month)+' dopo una media di '+fe(x.bG)+' di giocato e '+fe(x.bR)+' di rake al mese.'}); });
+  out.neg.slice(0,2).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'🔍', col:'#ef4444', t:'Verifica '+nm(x)+': rake '+fe(x.rake)+' nel mese'+(x.payout!==null?' con payout '+(x.payout*100).toFixed(0)+'%':'')+' — controlla giocatori vincenti, bonus e possibili abusi.'}); });
+  out.highM.slice(0,2).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'✂️', col:'#ef4444', t:'Riduci i bonus su '+nm(x)+': '+fe(x.bonus)+' nel mese = '+(x.p===null?'con GGR ≤ 0':vipPctTxt(x.p)+' del GGR')+' (eccedenza oltre il 25%: '+fe(x.excess)+').'}); });
+  out.highLt.filter(function(x){ return !highIds[x.aff]; }).slice(0,1).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'✂️', col:'#f59e0b', t:'Rivedi le condizioni di '+nm(x)+': bonus storici '+fe(x.lt.bonus)+' = '+(x.p===null?'con GGR ≤ 0':vipPctTxt(x.p)+' del GGR')+' dal '+ml(out.from)+'.'}); });
+  out.growth.slice(0,2).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'🚀', col:'#38bdf8', t:x.bonusDriven ? 'Verifica la crescita di '+nm(x)+': rake '+vipPctSigned(x.ratio)+' ma con bonus oltre il 35% del GGR.' : 'Valorizza '+nm(x)+': rake '+vipPctSigned(x.ratio)+' ('+fe(x.rake)+' vs '+fe(x.bR)+') — valuta condizioni migliorative o materiali dedicati.'}); });
+  out.fresh.slice(0,1).forEach(function(x){ A.push({id:x.aff, impact:x.impact, icon:'🆕', col:'#22c55e', t:'Segui il nuovo affiliato '+nm(x)+': '+fe(x.rake)+' di rake al primo mese, '+fn(x.conti)+' conti attivi.'}); });
+  A.sort(byImp); out.actions=A.slice(0,8);
+  return out;
+}
+function affAiToggle(){ affAiOpen=!affAiOpen; renderAffiliati(); }
+function affAiRun(){ affAiState=null; renderAffiliati(); }
+function affAiRender(month, cat, net){
+  const el=document.getElementById('aff-ai'); if(!el) return;
+  const key=month+'|'+(cat||'')+'|'+(net||'')+'|'+months().length+'|'+((db[month]||[]).length); /* ricalcola se cambiano filtri o dati */
+  if(!affAiState || affAiState.key!==key){ affAiState={key:key, res:affAnalyze(month, cat, net), at:new Date(), claude:null}; }
+  const S=affAiState, R=S.res; if(!R){ el.innerHTML=''; return; }
+  const chip=function(icon, n, col, t){ return '<span title="'+t+'" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+';background:'+(n?col+'14':'transparent')+'">'+icon+' '+n+'</span>'; };
+  const chips=chip('📉',R.decline.length,'#ef4444','In forte calo')+chip('🚀',R.growth.length,'#38bdf8','In forte crescita')+chip('💤',R.inactive.length,'#f97316','Diventati inattivi')+chip('🆕',R.fresh.length,'#22c55e','Nuovi produttivi')+chip('✂️',R.highM.length+R.highLt.length,'#f59e0b','Bonus troppo alti (mese + storico)')+chip('🔍',R.neg.length,'#ef4444','Rake negativo');
+  const filt=(cat?' · '+vipEsc(cat):'')+(net?' · '+vipEsc(net):'');
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;affAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
+    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(affAiOpen?'90':'0')+'deg)">▶</div>'+
+    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· AFFILIATI '+ml(R.month)+filt+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' affiliati attivi · confronto con '+(R.base.length?R.base.map(ml).join(', '):'— (nessun mese precedente)')+' · il mese di riferimento è il "A mese" dei filtri</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'</div></div>'+
+    (affAiOpen?'<button type="button" class="header-btn" onclick="affAiRun()">↻ Rianalizza</button>':'')+
+    '<button type="button" class="header-btn" onclick="affAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(affAiOpen?'Chiudi ▲':'Apri l\'analisi ▼')+'</button></div>';
+  const wrap=function(inner){ return '<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+inner+'</div>'; };
+  if(!affAiOpen){ el.innerHTML=wrap(''); return; }
+  const prio='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Su cosa intervenire</div>'+
+    (R.actions.length ? R.actions.map(function(a,i){ return '<div onclick="openAffPopup(\''+vipEsc(a.id)+'\',[\''+R.month+'\'],\''+(cat||'')+'\')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;border-left:3px solid '+a.col+';background:rgba(148,163,184,.06);margin-bottom:6px">'+
+        '<div style="font-size:12px;font-weight:700;color:var(--text3);width:18px">'+(i+1)+'</div><div style="font-size:15px">'+a.icon+'</div><div style="font-size:12.5px;line-height:1.45;flex:1">'+a.t+'</div><div style="font-size:10px;color:var(--text3);white-space:nowrap">impatto ~'+fe(a.impact)+'</div></div>'; }).join('')
+      : '<div style="font-size:12px;color:var(--text3)">Nessuna situazione critica.</div>')+'</div>';
+  const list=function(title, sub, col, items, cols, empty){
+    const head='<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px"><div style="font-size:13px;font-weight:700;color:'+col+'">'+title+'</div><div style="font-size:11px;color:var(--text3)">'+items.length+'</div></div><div style="font-size:11px;color:var(--text3);margin-bottom:8px">'+sub+'</div>';
+    if(!items.length) return '<div class="chart-card" style="padding:14px 16px;min-width:0">'+head+'<div style="font-size:12px;color:var(--text3)">'+empty+'</div></div>';
+    return '<div class="chart-card" style="padding:14px 16px;min-width:0;overflow:hidden">'+head+'<div style="overflow:auto;max-height:260px"><table style="width:100%"><thead><tr><th>Affiliato</th>'+cols.map(function(c){ return '<th class="th-num">'+c[0]+'</th>'; }).join('')+'</tr></thead><tbody>'+
+      items.slice(0,15).map(function(x){ return '<tr class="clickable-row" style="cursor:pointer" onclick="openAffPopup(\''+vipEsc(x.aff)+'\',[\''+R.month+'\'],\''+(cat||'')+'\')"><td><div class="aff-code" style="color:var(--sky)">'+vipEsc(x.aff)+'</div><div style="font-size:10px;color:var(--text3)">'+vipEsc(x.network||'')+'</div></td>'+cols.map(function(c){ return '<td class="td-num" style="white-space:nowrap">'+c[1](x)+'</td>'; }).join('')+'</tr>'; }).join('')+
+      '</tbody></table></div>'+(items.length>15?'<div style="font-size:10px;color:var(--text3);margin-top:6px">Primi 15 per impatto · altri '+(items.length-15)+'</div>':'')+'</div>'; };
+  const pct=function(p,c){ return '<span style="color:'+c+';font-weight:700">'+vipPctSigned(p)+'</span>'; };
+  const grid='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;margin-bottom:14px">'+
+    list('📉 In forte calo','Rake del mese ≥ 50% sotto la media dei 3 mesi precedenti (almeno '+fe(AFF_AI.minMove)+' in meno).','#ef4444',R.decline,[['Rake',function(x){ return fe(x.rake); }],['Media 3m',function(x){ return fe(x.bR); }],['Var.',function(x){ return pct(x.ratio,'#f87171'); }],['Conti',function(x){ return fn(x.conti)+' / '+fn(Math.round(x.bC)); }]],'Nessun affiliato in forte calo.')+
+    list('🚀 In forte crescita','Rake del mese ≥ 50% sopra la media (almeno '+fe(AFF_AI.minMove)+' in più). ⚠️ = con bonus oltre il 35% del GGR.','#38bdf8',R.growth,[['Rake',function(x){ return fe(x.rake); }],['Media 3m',function(x){ return fe(x.bR); }],['Var.',function(x){ return pct(x.ratio,'#4ade80')+(x.bonusDriven?' ⚠️':''); }],['Conti',function(x){ return fn(x.conti)+' / '+fn(Math.round(x.bC)); }]],'Nessun affiliato in forte crescita.')+
+    list('💤 Diventati inattivi','Nessun giocato nel mese dopo una media di almeno '+fe(AFF_AI.inactGioc)+' di giocato nei 3 mesi precedenti.','#f97316',R.inactive,[['Giocato medio',function(x){ return fe(x.bG); }],['Rake medio',function(x){ return fe(x.bR); }],['Conti medi',function(x){ return fn(Math.round(x.bC)); }]],'Nessun affiliato diventato inattivo.')+
+    list('🆕 Nuovi produttivi','Assenti nei 3 mesi precedenti, rake ≥ '+fe(AFF_AI.newRake)+' nel mese.','#22c55e',R.fresh,[['Rake',function(x){ return fe(x.rake); }],['Giocato',function(x){ return fe(x.giocato); }],['Conti',function(x){ return fn(x.conti); }]],'Nessun nuovo affiliato produttivo.')+
+    list('✂️ Bonus troppo alti · mese','Bonus oltre il 35% del GGR del mese (o con GGR ≤ 0), almeno '+fe(AFF_AI.bonMin)+'.','#ef4444',R.highM,[['Bonus',function(x){ return '<span style="color:#fbbf24">'+fe(x.bonus)+'</span>'; }],['GGR',function(x){ return fe(x.ggr); }],['% bonus',function(x){ return '<b style="color:#f87171">'+(x.p===null?'GGR ≤ 0':vipPctTxt(x.p))+'</b>'; }],['Eccedenza',function(x){ return fe(x.excess); }]],'Nessun affiliato con bonus eccessivi nel mese.')+
+    list('✂️ Bonus troppo alti · storico','Dal '+ml(R.from)+' a '+ml(R.month)+': bonus oltre il 35% del GGR.','#f59e0b',R.highLt,[['Bonus',function(x){ return '<span style="color:#fbbf24">'+fe(x.lt.bonus)+'</span>'; }],['GGR',function(x){ return fe(x.lt.ggr); }],['% bonus',function(x){ return '<b style="color:#f87171">'+(x.p===null?'GGR ≤ 0':vipPctTxt(x.p))+'</b>'; }],['Rake',function(x){ return fe(x.lt.rake); }]],'Nessun affiliato con bonus storici eccessivi.')+
+    list('🔍 Rake negativo','Rake del mese ≤ '+fe(AFF_AI.negRake)+': giocatori vincenti, bonus o possibili abusi da verificare.','#ef4444',R.neg,[['Rake',function(x){ return '<b style="color:#f87171">'+fe(x.rake)+'</b>'; }],['Giocato',function(x){ return fe(x.giocato); }],['Payout',function(x){ return x.payout===null?'—':(x.payout*100).toFixed(0)+'%'; }],['Bonus',function(x){ return fe(x.bonus); }]],'Nessun affiliato con rake negativo rilevante.')+
+    list('🌐 Per rete','Rake del mese per rete vs media dei 3 mesi precedenti.','#a78bfa',R.nets.map(function(x){ return Object.assign({aff:x.net, network:x.aff+' affiliati attivi'}, x); }),[['Rake',function(x){ return fe(x.rake); }],['Media 3m',function(x){ return fe(x.base); }],['Var.',function(x){ return x.ratio===null?'—':pct(x.ratio, x.ratio>=0?'#4ade80':'#f87171'); }],['Giocato',function(x){ return fe(x.giocato); }]],'—')+
+  '</div>';
+  const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
+  const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">Claude sta leggendo l\'analisi…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
+  const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
+    (hasKey?'<button type="button" class="header-btn" onclick="affAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (codici affiliato, reti e importi) e restituisce un piano d\'azione. Usa la stessa chiave della sezione VIP, salvata solo in questo browser.</div>'+cBody+'</div>';
+  el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+grid+claude+'</div>');
+}
+async function aiClaudeText(prompt){
+  let key=''; try{ key=localStorage.getItem('mbt_claude_key')||''; }catch(e){}
+  if(!key) throw new Error('chiave API Claude non impostata');
+  const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:prompt}]})});
+  const j=await resp.json(); if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
+  const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
+  if(!txt) throw new Error(j.stop_reason==='max_tokens'?'risposta interrotta per limite di lunghezza, riprova':'risposta vuota');
+  return txt;
+}
+async function affAskClaude(){
+  const S=affAiState; if(!S||!S.res) return; const R=S.res, r0=function(n){ return Math.round(n||0); };
+  const pick=function(list,f){ return list.slice(0,12).map(function(x){ return Object.assign({affiliato:x.aff, rete:x.network}, f(x)); }); };
+  const digest={mese:R.month, prodotto:R.cat||'tutti', rete:R.net||'tutte', confronto_con:R.base, affiliati_attivi:R.n,
+    regole:{forte_variazione:'±50% e almeno '+AFF_AI.minMove+' € di rake vs media 3 mesi', bonus_alto:'> 35% del GGR', rake_negativo:'≤ '+AFF_AI.negRake+' €'},
+    in_forte_calo:pick(R.decline,function(x){ return {rake:r0(x.rake), media_3m:r0(x.bR), variazione:Math.round(x.ratio*100), conti:x.conti, conti_medi:r0(x.bC)}; }),
+    in_forte_crescita:pick(R.growth,function(x){ return {rake:r0(x.rake), media_3m:r0(x.bR), variazione:Math.round(x.ratio*100), bonus:r0(x.bonus), spinta_da_bonus:!!x.bonusDriven}; }),
+    diventati_inattivi:pick(R.inactive,function(x){ return {giocato_medio:r0(x.bG), rake_medio:r0(x.bR)}; }),
+    nuovi_produttivi:pick(R.fresh,function(x){ return {rake:r0(x.rake), conti:x.conti}; }),
+    bonus_alti_mese:pick(R.highM,function(x){ return {bonus:r0(x.bonus), ggr:r0(x.ggr), pct:x.p===null?'GGR<=0':Math.round(x.p*100)}; }),
+    bonus_alti_storico:pick(R.highLt,function(x){ return {bonus:r0(x.lt.bonus), ggr:r0(x.lt.ggr), pct:x.p===null?'GGR<=0':Math.round(x.p*100)}; }),
+    rake_negativo:pick(R.neg,function(x){ return {rake:r0(x.rake), giocato:r0(x.giocato), payout:x.payout===null?null:Math.round(x.payout*100)}; }),
+    per_rete:R.nets.map(function(x){ return {rete:x.net, rake:r0(x.rake), media_3m:r0(x.base), affiliati_attivi:x.aff}; })};
+  const prompt='Sei l\'affiliate manager di Marathonbet Italia (bookmaker con concessione ADM; reti: punti vendita PVR, web, tipster, skin). Ecco l\'analisi automatica degli affiliati (importi in euro; rake = ricavo netto).\n\n'+JSON.stringify(digest)+
+    '\n\nScrivi in italiano, per il country manager, un piano d\'azione: massimo 250 parole. Una riga di sintesi (andamento complessivo e per rete); poi "Priorità" con 4–6 punti elenco, ognuno con l\'affiliato, l\'azione concreta (contatto, revisione condizioni o bonus, verifica antifrode/abusi, supporto ai nuovi) e il motivo in numeri; infine "Da tenere d\'occhio". Non inventare dati che non sono nel riepilogo.';
+  S.claude={status:'loading'}; renderAffiliati();
+  try{ S.claude={status:'done', text:await aiClaudeText(prompt)}; }catch(e){ S.claude={status:'error', text:'Errore dall\'API Claude: '+e.message}; }
+  if(affAiState===S) renderAffiliati();
+}
+
 function openAffPopup(affCode, contextMonths, contextCat){
   /* always show the last 12 months of history, ending with the last month of the
      selection the popup was opened from (the selected months are highlighted) */
