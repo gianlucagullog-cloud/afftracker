@@ -3745,7 +3745,12 @@ function renderVip(){
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
   const sticky='position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border)';
-  const delta=function(cur, prev){ if(prev===undefined||prev===null||!prev) return ''; const p=(cur-prev)/Math.abs(prev)*100; return '<div style="font-size:10px;color:'+(p>=0?'#4ade80':'#f87171')+'">'+(p>=0?'▲':'▼')+' '+Math.abs(p).toFixed(0)+'%</div>'; };
+  /* variazione sul mese precedente: a mese parziale si confronta con gli stessi giorni del mese prima
+     (depositi dai movimenti giornalieri) o con il mese prima riproporzionato (NGR) */
+  const pDay=vipPartialDay(snap); const pFrac=pDay ? pDay/new Date(+period.slice(0,4), +period.slice(5,7), 0).getDate() : 1;
+  const prevDaily=prevP&&vipDb[prevP].daily;
+  const prevDepSame=function(id, full){ if(!pDay) return full; if(!prevDaily) return full*pFrac; const x=prevDaily[id]||{}; let s=0; Object.keys(x).forEach(function(k){ if(+k<=pDay) s+=x[k][0]||0; }); return s; };
+  const delta=function(cur, prev){ if(prev===undefined||prev===null||!prev) return ''; const p=(cur-prev)/Math.abs(prev)*100; return '<div title="'+(pDay?'Confronto con gli stessi '+pDay+' giorni di '+ml(prevP):'Confronto con '+ml(prevP))+'" style="font-size:10px;color:'+(p>=0?'#4ade80':'#f87171')+'">'+(p>=0?'▲':'▼')+' '+Math.abs(p).toFixed(0)+'%</div>'; };
   /* tabella: VIP | MESE selezionato | LIFETIME | ATTIVITÀ | ANAGRAFICA & LIMITI (gruppi di colonne separati e colorati) */
   const G={m:'rgba(56,189,248,.045)', l:'rgba(167,139,250,.06)', a:'transparent', i:'transparent'};
   const GB={m:'#38bdf8', l:'#a78bfa', a:'#64748b', i:'#64748b'};
@@ -3773,7 +3778,7 @@ function renderVip(){
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
         '<td style="'+sticky+'"><div class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</div><div style="font-size:10px;color:var(--text3)">#'+r.id+'</div></td>'+
         '<td style="background:'+G.m+';'+sep('m')+'"><span class="net-tag">'+vipEsc(r.label)+'</span></td>'+
-        td(fe(r.m.dep)+delta(r.m.dep, pr&&pr.m.dep),'m')+
+        td(fe(r.m.dep)+delta(r.m.dep, pr&&prevDepSame(r.id, pr.m.dep)),'m')+
         td(fe(r.m.wd),'m')+
         td(fe(r.m.cf),'m',false,r.m.cf<0?'color:#f87171':'')+
         td(fe(r.m.sGgr),'m')+td(fe(r.m.cGgr),'m')+
@@ -3781,7 +3786,7 @@ function renderVip(){
         td(vipDots(r._aL.c==='na'?'na':r._aL.c,['red','orange','green'])+vipPctTxt(r._aL.p),'m',false,'white-space:nowrap')+
         td(fe(r._bud),'m')+
         td(riskCell(r._rM),'m',false,'white-space:nowrap')+
-        td(fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr)),'m',false,'font-weight:700;'+(n<0?'color:#f87171':''))+
+        td(fe(n)+delta(n, pr&&(pr.m.sNgr+pr.m.cNgr)*pFrac),'m',false,'font-weight:700;'+(n<0?'color:#f87171':''))+
         td(fe(lt.dep),'l',true)+td(fe(lt.wd||0),'l')+td(fe(lt.cf),'l',false,lt.cf<0?'color:#f87171':'')+
         td(fe(vipGgrOf(lt)),'l')+td(fe(vipBonOf(lt)),'l',false,'color:#fbbf24')+
         td(riskCell(r._rL),'l',false,'white-space:nowrap')+
