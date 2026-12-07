@@ -805,7 +805,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
         <div><label class="field-label">Semaforo azione</label><select class="tbl-select" id="vip-f-action" onchange="renderVip()"><option value="">Tutti</option><option value="red">🔴 Rosso · bonus &lt; 5% GGR</option><option value="orange">🟠 Arancione · 5–15%</option><option value="green">🟢 Verde · &gt; 15%</option><option value="na">⚪ GGR ≤ 0</option></select></div>
         <div><label class="field-label">Rischio costo</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-any">🔴 Rosso (mese o lifetime)</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
-        <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option></select></div>
+        <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option><option value="selfex">⛔ Autoesclusi</option><option value="mkt">📧 Con consenso marketing</option><option value="nomkt">🚫 Senza consensi marketing</option></select></div>
         <div><label class="field-label">Senza deposito da</label><select class="tbl-select" id="vip-nodep-days" onchange="renderVip()"><option value="7">7 giorni</option><option value="15">15 giorni</option><option value="30" selected>30 giorni</option></select></div>
         <div><label class="field-label">&nbsp;</label><button type="button" class="header-btn" id="vip-nodep-btn" onclick="vipToggleNoDep()" style="white-space:nowrap">Escludi chi non deposita: OFF</button></div>
         <div><label class="field-label">Cerca</label><input class="field-input" id="vip-search" placeholder="Account o nickname" oninput="renderVip()" style="min-width:200px"></div>
@@ -3374,7 +3374,7 @@ async function saveVipMeta(){
 /* used by the monthly agent: monthly = {'YYYY-MM': {partialTo, rows:{id:{nick,dep,wd,sTurn,sWin,sBon,sGgr,cTurn,cWin,cBon,cGgr}}}} */
 async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
   const _keep=vipMeta||{};
-  vipMeta={asOf:asOf, labels:labels, lt:lifetime, dep:_keep.dep||undefined, info:_keep.info||undefined, lim:_keep.lim||undefined}; /* date, depositi giornalieri e limiti restano */
+  vipMeta={asOf:asOf, labels:labels, lt:lifetime, dep:_keep.dep||undefined, info:_keep.info||undefined, lim:_keep.lim||undefined, cons:_keep.cons||undefined}; /* date, depositi giornalieri e limiti restano */
   const ids=Object.keys(labels);
   const prevNick={}; Object.values(vipDb).forEach(function(s){ (s.rows||[]).forEach(function(r){ if(r.nick) prevNick[r.id]=r.nick; }); });
   Object.keys(monthly).forEach(function(p){
@@ -3442,6 +3442,8 @@ function vipVal(r, col){
     case 'ngr': return m.sNgr+m.cNgr;
     case 'ltDep': return lt.dep; case 'ltCf': return lt.cf; case 'ltNgr': return lt.sNgr+lt.cNgr;
     case 'ltGgr': return vipGgrOf(lt); case 'ltBon': return vipBonOf(lt);
+    case 'cons': { const c=vipConsOf(r.id); return c ? (c.e?2:0)+(c.s?1:0) : -1; }
+    case 'selfex': { const s=vipSelfEx(r.id); return !s ? -1 : (s.none ? 0 : (s.all ? 99 : s.prods.length)); }
     case 'lim': { const l=vipLimOf(r.id); if(!l||!l.act.length) return -1; const a=l.act[0], k=String(a.p).charAt(0); return a.v*(k==='W'?4.33:(k==='D'?30:1)); } /* ordinati per importo mensile equivalente */
     case 'reg': { const i=vipInfoOf(r.id); return i&&i.reg?i.reg:'0'; }
     case 'fd': { const i=vipInfoOf(r.id); return i&&i.fd?i.fd:'0'; }
@@ -3617,6 +3619,9 @@ function renderVip(){
     if(fS==='idle1' && i!==1) return false;
     if(fS==='idle23' && !(i===2||i===3)) return false;
     if(fS==='idle4' && !(i===null||i>3)) return false;
+    if(fS==='selfex' && !vipIsSelfEx(r.id)) return false;
+    if(fS==='mkt' && vipHasMkt(r.id)!==true) return false;
+    if(fS==='nomkt' && vipHasMkt(r.id)!==false) return false;
     return true;
   });
   /* month-on-month: previous snapshot for the same account */
@@ -3764,14 +3769,14 @@ function renderVip(){
   const mSub=snap.source==='webanagrafica' ? (snap.partialTo?'dal 1 al '+snap.partialTo:'mese completo') : '⚠️ dati Vip Report email (ultimi 30 giorni, non il mese)';
   document.getElementById('tbl-vip').innerHTML=
     '<div style="overflow-x:auto"><table><thead>'+
-    '<tr><th style="'+sticky+';z-index:3"></th>'+grp(mLabel,mSub,'m',11)+grp('♾️ LIFETIME',vipMeta.asOf?'al '+vipMeta.asOf.split('-').reverse().join('/'):'','l',7)+grp('ATTIVITÀ','','a',3)+grp('ANAGRAFICA E LIMITI','','i',3)+'</tr>'+
+    '<tr><th style="'+sticky+';z-index:3"></th>'+grp(mLabel,mSub,'m',11)+grp('♾️ LIFETIME',vipMeta.asOf?'al '+vipMeta.asOf.split('-').reverse().join('/'):'','l',7)+grp('ATTIVITÀ','','a',3)+grp('ANAGRAFICA, LIMITI E CONSENSI',vipMeta.cons&&vipMeta.cons.asOf?'al '+vipMeta.cons.asOf.split('-').reverse().join('/'):'','i',5)+'</tr>'+
     '<tr>'+
       '<th class="sortable" onclick="vipSortBy(\'nick\')" style="'+sticky+';z-index:3">VIP'+(vipSort.col==='nick'?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'+
       '<th class="sortable" onclick="vipSortBy(\'label\')" style="background:'+G.m+';'+sep('m')+'">Etichetta</th>'+
       shg('dep','Depositi','m')+shg('wd','Prelievi','m')+shg('cf','Cashflow','m')+shg('sGgr','GGR Sport','m')+shg('cGgr','GGR Casino','m')+shg('bon','Bonus','m')+shg('bonPct','Azione · % bonus','m')+shg('budget','Budget 20%','m')+shg('riskM','Rischio costo','m')+shg('ngr','NGR','m')+
       shg('ltDep','Depositi','l',true)+thg('Prelievi','l',false,'text-align:right')+shg('ltCf','Cashflow','l')+shg('ltGgr','GGR','l')+shg('ltBon','Bonus','l')+shg('riskL','Rischio costo','l')+shg('ltNgr','NGR','l')+
       thg('Giorni '+ml(period),'a',true)+shg('act','Ultimi 12 mesi','a')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
-      '<th class="sortable" onclick="vipSortBy(\'reg\')" style="'+sep('i')+'">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+shg('lim','Limite deposito','i')+
+      '<th class="sortable" onclick="vipSortBy(\'reg\')" style="'+sep('i')+'">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+shg('lim','Limite deposito','i')+'<th class="sortable" onclick="vipSortBy(\'cons\')">Consensi marketing</th><th class="sortable" onclick="vipSortBy(\'selfex\')">Autoesclusione</th>'+
     '</tr></thead><tbody>'+rows.map(function(r){
       const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr; const lt=vipLtOf(r); const ltN=(lt.sNgr||0)+(lt.cNgr||0);
       const inf=vipInfoOf(r.id);
@@ -3797,6 +3802,8 @@ function renderVip(){
         '<td style="white-space:nowrap;'+sep('i')+'">'+(inf&&inf.reg?inf.reg.split('-').reverse().join('/'):'—')+'</td>'+
         '<td style="white-space:nowrap">'+vipFdCell(r.id)+'</td>'+
         '<td class="td-num">'+vipLimCell(r.id)+'</td>'+
+        '<td>'+vipConsCell(r.id)+'</td>'+
+        '<td>'+vipSelfExCell(r.id)+'</td>'+
       '</tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -3831,7 +3838,7 @@ function vipAnalyze(period){
   closed.forEach(function(p){ const m={}; (vipDb[p].rows||[]).forEach(function(r){ m[r.id]=r; }); idx[p]=m; });
   const asOf=vipMeta.asOf || snap.reportDate;
   const out={period:period, partial:!!pd, day:pd, nDays:nDays, frac:frac, base:closed, early:early, lastC:lastC, n:snap.rows.length,
-    growth:[], decline:[], highM:[], highLt:[], lowM:[], lowLt:[], churn:[], actions:[]};
+    growth:[], decline:[], highM:[], highLt:[], lowM:[], lowLt:[], churn:[], selfEx:[], actions:[]};
   snap.rows.forEach(function(r){
     const lt=vipLtOf(r), m=r.m;
     const ggr=vipGgrOf(m), bon=vipBonOf(m), ltG=vipGgrOf(lt), ltB=vipBonOf(lt);
@@ -3848,6 +3855,13 @@ function vipAnalyze(period){
     const dd=vipDepInfo(r.id);
     const base={id:r.id, nick:r.nick, label:r.label, dep:dep, pDep:pDep, bDep:bDep, ltAvgDep:ltAvgDep, ggr:ggr, pGgr:pGgr, bGgr:bGgr, bon:bon,
       ltDep:lt.dep, ltG:ltG, ltB:ltB, ltNgr:(lt.sNgr||0)+(lt.cNgr||0), ngr:(m.sNgr||0)+(m.cNgr||0), days:dd.days, last:dd.last, rM:vipRiskLight(bon,ggr)};
+    /* autoesclusi: mai suggerire contatti o bonus; se hanno attività o bonus nel mese vanno verificati */
+    base.mkt=vipHasMkt(r.id);
+    if(vipIsSelfEx(r.id)){
+      const sx=vipSelfEx(r.id); const turn=(m.sTurn||0)+(m.cTurn||0);
+      if(dep>0 || turn>0 || bon>0) out.selfEx.push(Object.assign({}, base, {all:sx.all, prods:sx.prods, turn:turn, impact:1e9+dep+turn/100+bon}));
+      return;
+    }
     /* crescita / calo (depositi proiettati vs media 3 mesi chiusi; senza storico: vs media lifetime) */
     const ref=closed.length ? bDep : ltAvgDep;
     const dlt=pDep-ref, ratio=ref>0 ? dlt/ref : (pDep>0?Infinity:0);
@@ -3869,27 +3883,31 @@ function vipAnalyze(period){
     if(noDep && base.ltNgr>=VIP_AI.churnLtNgr) out.churn.push(Object.assign({}, base, {impact:base.ltNgr/6}));
   });
   const byImp=function(a,b){ return b.impact-a.impact; };
-  ['growth','decline','highM','highLt','lowM','lowLt','churn'].forEach(function(k){ out[k].sort(byImp); });
+  ['growth','decline','highM','highLt','lowM','lowLt','churn','selfEx'].forEach(function(k){ out[k].sort(byImp); });
+  out.selfExN=Object.keys((vipMeta.cons&&vipMeta.cons.rows)||{}).filter(function(id){ return vipIsSelfEx(id); }).length;
   /* incroci: crescita spinta dai bonus */
   const highIds={}; out.highM.forEach(function(x){ highIds[x.id]=1; });
   out.growth.forEach(function(x){ if(highIds[x.id]) x.bonusDriven=true; });
   /* priorità di oggi: le voci con impatto € maggiore, max 2 per categoria, max 8 in tutto */
   const fmtR=function(x){ return x.ratio===Infinity?'nuovo/riattivato':vipPctSigned(x.ratio); };
   const A=[];
+  const noMkt=function(x){ return x.mkt===false ? ' <span style="color:var(--text3)">(nessun consenso marketing: solo contatto di servizio, niente promo via email/SMS)</span>' : ''; };
+  out.selfEx.slice(0,3).forEach(function(x){ A.push({kind:'selfEx', id:x.id, impact:x.impact, icon:'⛔', col:'#dc2626',
+    t:'Verifica subito <b>'+vipEsc(x.nick)+'</b>: risulta autoescluso '+(x.all?'su tutti i prodotti':'('+x.prods.join(', ')+')')+' ma nel mese ha '+[x.dep>0?'depositi '+fe(x.dep):'', x.turn>0?'giocato '+fe(x.turn):'', x.bon>0?'bonus '+fe(x.bon):''].filter(Boolean).join(', ')+'.'}); });
   out.decline.slice(0,2).forEach(function(x){ A.push({kind:'decline', id:x.id, impact:x.impact, icon:'📉', col:'#ef4444',
-    t:'Contatta <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' vs media '+(out.base.length?'3 mesi':'lifetime')+' ('+(out.early?'ritmo ':(out.partial?'proiezione ':''))+fe(x.pDep)+' vs '+fe(x.ref)+')'+(x.days!==null&&x.days!==undefined?', ultimo deposito '+x.days+' gg fa':'')+'.'}); });
+    t:'Contatta <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' vs media '+(out.base.length?'3 mesi':'lifetime')+' ('+(out.early?'ritmo ':(out.partial?'proiezione ':''))+fe(x.pDep)+' vs '+fe(x.ref)+')'+(x.days!==null&&x.days!==undefined?', ultimo deposito '+x.days+' gg fa':'')+'.'+noMkt(x)}); });
   out.churn.slice(0,2).forEach(function(x){ A.push({kind:'churn', id:x.id, impact:x.impact, icon:'🚪', col:'#f97316',
-    t:'Riattiva <b>'+vipEsc(x.nick)+'</b>: nessun deposito da '+(x.days===null?'oltre lo storico disponibile':x.days+' giorni')+', NGR lifetime '+fe(x.ltNgr)+'.'}); });
+    t:'Riattiva <b>'+vipEsc(x.nick)+'</b>: nessun deposito da '+(x.days===null?'oltre lo storico disponibile':x.days+' giorni')+', NGR lifetime '+fe(x.ltNgr)+'.'+noMkt(x)}); });
   out.highM.slice(0,2).forEach(function(x){ A.push({kind:'highM', id:x.id, impact:x.impact, icon:'✂️', col:'#ef4444',
     t:'Riduci i bonus a <b>'+vipEsc(x.nick)+'</b>: '+fe(x.bon)+' nel mese = '+(x.p===null?'con GGR ≤ 0':vipPctTxt(x.p)+' del GGR')+' (eccedenza oltre il 25%: '+fe(x.excess)+').'}); });
   out.highLt.filter(function(x){ return !highIds[x.id]; }).slice(0,1).forEach(function(x){ A.push({kind:'highLt', id:x.id, impact:x.impact, icon:'✂️', col:'#f59e0b',
     t:'Rivedi il trattamento di <b>'+vipEsc(x.nick)+'</b>: bonus lifetime '+fe(x.ltB)+' = '+(x.p===null?'con GGR lifetime ≤ 0':vipPctTxt(x.p)+' del GGR lifetime')+'.'}); });
   out.lowM.slice(0,2).forEach(function(x){ A.push({kind:'lowM', id:x.id, impact:x.impact, icon:'🎁', col:'#22c55e',
-    t:'Incentiva <b>'+vipEsc(x.nick)+'</b>: GGR '+fe(x.ggr)+' nel mese con bonus solo '+vipPctTxt(x.p)+' — spazio fino a '+fe(x.room)+' (budget 20%).'}); });
+    t:'Incentiva <b>'+vipEsc(x.nick)+'</b>: GGR '+fe(x.ggr)+' nel mese con bonus solo '+vipPctTxt(x.p)+' — spazio fino a '+fe(x.room)+' (budget 20%).'+noMkt(x)}); });
   out.growth.slice(0,2).forEach(function(x){ A.push({kind:'growth', id:x.id, impact:x.impact, icon:'🚀', col:'#38bdf8',
     t:(x.bonusDriven?'Verifica la crescita di <b>'+vipEsc(x.nick)+'</b>: depositi '+fmtR(x)+' ma con bonus oltre il 35% del GGR — crescita “comprata”.'
       :'Fidelizza <b>'+vipEsc(x.nick)+'</b> ('+vipEsc(x.label)+'): depositi '+fmtR(x)+' ('+(out.early?'ritmo ':(out.partial?'proiezione ':''))+fe(x.pDep)+' vs '+fe(x.ref)+'), valuta upgrade etichetta / gestione dedicata.')}); });
-  A.sort(byImp); out.actions=A.slice(0,8);
+  A.sort(byImp); out.actions=A.slice(0,9);
   return out;
 }
 
@@ -3920,7 +3938,7 @@ function vipAiRender(period){
   const S=vipAiState; S.open=vipAiOpen;
   const R=S.res; if(!R){ el.innerHTML=''; return; }
   const chip=function(icon, n, col, t){ return '<span title="'+t+'" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+';background:'+(n?col+'14':'transparent')+'">'+icon+' '+n+'</span>'; };
-  const chips=chip('📉',R.decline.length,'#ef4444','In forte calo')+chip('🚀',R.growth.length,'#38bdf8','In forte crescita')+chip('✂️',R.highM.length+R.highLt.length,'#f59e0b','Bonus troppo alti (mese + lifetime)')+chip('🎁',R.lowM.length+R.lowLt.length,'#22c55e','Bonus troppo bassi (mese + lifetime)')+chip('🚪',R.churn.length,'#f97316','VIP di valore senza depositi');
+  const chips=chip('📉',R.decline.length,'#ef4444','In forte calo')+chip('🚀',R.growth.length,'#38bdf8','In forte crescita')+chip('✂️',R.highM.length+R.highLt.length,'#f59e0b','Bonus troppo alti (mese + lifetime)')+chip('🎁',R.lowM.length+R.lowLt.length,'#22c55e','Bonus troppo bassi (mese + lifetime)')+chip('🚪',R.churn.length,'#f97316','VIP di valore senza depositi')+chip('⛔',R.selfEx.length,'#dc2626','Autoesclusi con attività o bonus nel mese ('+(R.selfExN||0)+' autoesclusi in totale, esclusi da tutte le altre liste)');
   const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
     '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(S.open?'90':'0')+'deg)">▶</div>'+
     '<div style="flex:1;min-width:240px">'+
@@ -3933,7 +3951,7 @@ function vipAiRender(period){
     '<button type="button" class="header-btn" onclick="vipAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(S.open?'Chiudi ▲':'Apri l\'analisi ▼')+'</button>'+
   '</div>';
   if(!S.open){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+'</div>'; return; }
-  const counters=[['📉 In forte calo',R.decline.length,'#ef4444'],['🚀 In forte crescita',R.growth.length,'#38bdf8'],['✂️ Bonus alti (mese)',R.highM.length,'#ef4444'],['✂️ Bonus alti (LT)',R.highLt.length,'#f59e0b'],['🎁 Bonus bassi (mese)',R.lowM.length,'#22c55e'],['🎁 Bonus bassi (LT)',R.lowLt.length,'#22c55e'],['🚪 Valore senza depositi',R.churn.length,'#f97316']]
+  const counters=[['📉 In forte calo',R.decline.length,'#ef4444'],['🚀 In forte crescita',R.growth.length,'#38bdf8'],['✂️ Bonus alti (mese)',R.highM.length,'#ef4444'],['✂️ Bonus alti (LT)',R.highLt.length,'#f59e0b'],['🎁 Bonus bassi (mese)',R.lowM.length,'#22c55e'],['🎁 Bonus bassi (LT)',R.lowLt.length,'#22c55e'],['🚪 Valore senza depositi',R.churn.length,'#f97316'],['⛔ Autoesclusi attivi',R.selfEx.length,'#dc2626']]
     .map(function(c){ return '<div style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);min-width:120px"><div style="font-size:10px;color:var(--text3)">'+c[0]+'</div><div style="font-size:20px;font-weight:700;color:'+c[2]+'">'+c[1]+'</div></div>'; }).join('');
   const prio='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Su cosa intervenire oggi</div>'+
     (R.actions.length ? R.actions.map(function(a,i){ return '<div onclick="openVipPopup(\''+a.id+'\')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;border-left:3px solid '+a.col+';background:rgba(148,163,184,.06);margin-bottom:6px">'+
@@ -3955,7 +3973,9 @@ function vipAiRender(period){
     vipAiList('🎁 Bonus troppo bassi · lifetime','GGR lifetime ≥ '+fe(VIP_AI.lowGgrLt)+' con bonus lifetime sotto il 5%.','#22c55e',R.lowLt,
       [['GGR LT',function(x){ return fe(x.ltG); }],['Bonus LT',function(x){ return '<span style="color:#fbbf24">'+fe(x.ltB)+'</span>'; }],['% bonus',function(x){ return vipPctTxt(x.p); }],['Dep. mese',function(x){ return fe(x.dep); }]],'Nessun VIP sotto-incentivato sul lifetime.')+
     vipAiList('🚪 VIP di valore senza depositi','Nessun deposito da '+VIP_AI.churnDays+'+ giorni e NGR lifetime ≥ '+fe(VIP_AI.churnLtNgr)+'.','#f97316',R.churn,
-      [['Gg senza dep.',function(x){ return x.days===null?'—':x.days; }],['Ultimo dep.',function(x){ return x.last?x.last.split('-').reverse().join('/'):'—'; }],['NGR LT',function(x){ return '<b>'+fe(x.ltNgr)+'</b>'; }],['Dep. LT',function(x){ return fe(x.ltDep); }]],'Nessun VIP di valore fermo.')+
+      [['Gg senza dep.',function(x){ return x.days===null?'—':x.days; }],['Ultimo dep.',function(x){ return x.last?x.last.split('-').reverse().join('/'):'—'; }],['NGR LT',function(x){ return '<b>'+fe(x.ltNgr)+'</b>'; }],['Dep. LT',function(x){ return fe(x.ltDep); }],['Consensi',function(x){ return vipConsCell(x.id); }]],'Nessun VIP di valore fermo.')+
+    vipAiList('⛔ Autoesclusi con attività nel mese','Risultano autoesclusi ('+(R.selfExN||0)+' VIP in totale) ma hanno depositi, giocate o bonus nel mese: da verificare. Gli autoesclusi sono tolti da tutte le altre liste.','#dc2626',R.selfEx,
+      [['Autoesclusione',function(x){ return vipSelfExCell(x.id); }],['Depositi',function(x){ return fe(x.dep); }],['Giocato',function(x){ return fe(x.turn); }],['Bonus',function(x){ return fe(x.bon); }]],'Nessun autoescluso con attività nel mese.')+
   '</div>';
   /* Claude */
   const C=S.claude;
@@ -4008,10 +4028,12 @@ async function vipAskClaude(){
     bonus_alti_lifetime:pick(R.highLt,function(x){ return {bonus_lt:r0(x.ltB), ggr_lt:r0(x.ltG), pct:x.p===null?'GGR<=0':Math.round(x.p*100), ngr_lt:r0(x.ltNgr)}; }),
     bonus_bassi_mese:pick(R.lowM,function(x){ return {ggr:r0(x.ggr), bonus:r0(x.bon), spazio_budget:r0(x.room)}; }),
     bonus_bassi_lifetime:pick(R.lowLt,function(x){ return {ggr_lt:r0(x.ltG), bonus_lt:r0(x.ltB), depositi_mese:r0(x.dep)}; }),
-    valore_senza_depositi:pick(R.churn,function(x){ return {giorni:x.days, ngr_lt:r0(x.ltNgr), depositi_lt:r0(x.ltDep)}; })
+    valore_senza_depositi:pick(R.churn,function(x){ return {giorni:x.days, ngr_lt:r0(x.ltNgr), depositi_lt:r0(x.ltDep), consenso_marketing:x.mkt}; }),
+    autoesclusi_totali:R.selfExN||0,
+    autoesclusi_con_attivita_nel_mese:pick(R.selfEx,function(x){ return {tutti_i_prodotti:x.all, prodotti:x.prods, depositi:r0(x.dep), giocato:r0(x.turn), bonus:r0(x.bon)}; })
   };
   const prompt='Sei l\'analista CRM VIP di Marathonbet Italia (bookmaker con concessione ADM). Ecco l\'analisi automatica di oggi dei giocatori VIP (importi in euro, NGR = GGR − bonus).\n\n'+JSON.stringify(digest)+
-    '\n\nScrivi in italiano, per il country manager, un piano d\'azione per oggi: massimo 250 parole. Struttura: una riga di sintesi sulla situazione; poi "Priorità di oggi" con 4–6 punti elenco, ognuno con il VIP, l\'azione concreta (contatto, bonus da dare con importo indicativo entro il budget del 20%, bonus da ridurre o sospendere, upgrade/downgrade etichetta, verifica) e il motivo in numeri; infine una riga "Da tenere d\'occhio". Segnala le crescite spinte dai bonus e i VIP che compaiono in più liste. Resta nei limiti del gioco responsabile: non proporre di incentivare chi mostra segnali di gioco problematico e non inventare dati che non sono nel riepilogo.';
+    '\n\nScrivi in italiano, per il country manager, un piano d\'azione per oggi: massimo 250 parole. Struttura: una riga di sintesi sulla situazione; poi "Priorità di oggi" con 4–6 punti elenco, ognuno con il VIP, l\'azione concreta (contatto, bonus da dare con importo indicativo entro il budget del 20%, bonus da ridurre o sospendere, upgrade/downgrade etichetta, verifica) e il motivo in numeri; infine una riga "Da tenere d\'occhio". Segnala le crescite spinte dai bonus e i VIP che compaiono in più liste. Gli autoesclusi sono già tolti dalle liste: non proporre mai contatti commerciali o bonus a loro, e se ce ne sono con attività nel mese mettili come prima verifica di compliance. Per chi ha consenso_marketing false proponi solo contatti di servizio, non promozioni via email/SMS. Resta nei limiti del gioco responsabile: non proporre di incentivare chi mostra segnali di gioco problematico e non inventare dati che non sono nel riepilogo.';
   S.claude={status:'loading'}; vipAiRender(S.period);
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
@@ -4059,6 +4081,25 @@ function vipLimCell(id){
   return '<div style="white-space:nowrap">'+vipLimTxt(a)+'</div>'+(pct!==null?'<div style="font-size:10px;color:'+col+'">usato '+Math.round(pct*100)+'%</div>':'');
 }
 
+/* ── Consensi marketing e autoesclusione (webanagrafica, scheda conto) ──
+   vipMeta.cons = {asOf, rows:{id:{e:email/newsletter 0|1, s:sms 0|1, ch:chat marketing, pr:profilazione, tr:autoesclusione trasversale (tutti i prodotti) 0|≠0, se:['PSQF',…] autoesclusione per prodotto}}} */
+const VIP_SE_LBL={PSQF:'Scommesse sportive a quota fissa',PSEX:'Scommesse exchange',PSIP:'Scommesse ippiche',PSR:'Ippica a riferimento',PSCP:'Concorsi pronostici',PGDA:'Casinò e giochi di abilità',PBAD:'Bingo',PSV:'Scommesse virtuali'};
+function vipConsOf(id){ return (vipMeta&&vipMeta.cons&&vipMeta.cons.rows&&vipMeta.cons.rows[id]) || null; }
+function vipSelfEx(id){ const c=vipConsOf(id); if(!c) return null; if(c.tr) return {all:true, prods:[]}; if(c.se&&c.se.length) return {all:false, prods:c.se}; return {none:true}; }
+function vipIsSelfEx(id){ const s=vipSelfEx(id); return !!(s && !s.none); }
+function vipHasMkt(id){ const c=vipConsOf(id); return c ? !!(c.e||c.s) : null; }
+function vipConsCell(id){
+  const c=vipConsOf(id); if(!c) return '<span style="color:var(--text3)">—</span>';
+  const b=function(on,ic,t){ return '<span title="'+t+(on?': sì':': no')+'" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;margin-right:3px;border:1px solid '+(on?'#22c55e':'rgba(148,163,184,.35)')+';color:'+(on?'#4ade80':'var(--text3)')+(on?'':';text-decoration:line-through')+'">'+ic+'</span>'; };
+  return '<span style="white-space:nowrap">'+b(c.e,'EMAIL','Consenso marketing email (newsletter)')+b(c.s,'SMS','Consenso marketing SMS')+'</span>';
+}
+function vipSelfExCell(id){
+  const s=vipSelfEx(id); if(!s) return '<span style="color:var(--text3)">—</span>';
+  if(s.none) return '<span style="color:var(--text3)">No</span>';
+  if(s.all) return '<span style="white-space:nowrap;font-weight:700;color:#f87171">⛔ Tutti i prodotti</span>';
+  return '<span title="'+s.prods.map(function(k){ return VIP_SE_LBL[k]||k; }).join(', ')+'" style="white-space:nowrap;font-weight:700;color:#fbbf24">⚠️ '+s.prods.join(', ')+'</span>';
+}
+
 function openVipPopup(id){
   const ps=Object.keys(vipDb).sort();
   const hist=ps.map(function(p){ return {p:p, s:vipDb[p], r:vipDb[p].rows.find(function(x){ return x.id===id; })}; }).filter(function(h){ return h.r; });
@@ -4090,6 +4131,17 @@ function openVipPopup(id){
             '<div style="height:8px;background:rgba(148,163,184,.15);border-radius:4px;overflow:hidden;margin-top:3px"><div style="height:100%;width:'+Math.round((pct||0)*100)+'%;background:'+col+'"></div></div></div>':'')+
         '</div>'; }).join('')+
         (l.prev?'<div style="font-size:11px;color:var(--text3)">Limite precedente: '+vipLimTxt(l.prev)+' (dal '+vipLimDate(l.prev.d)+')</div>':''));
+    })()+
+    (function(){
+      const c=vipConsOf(id), s=vipSelfEx(id);
+      const head='<div style="font-size:11px;color:var(--text3);margin-bottom:8px">📋 CONSENSI MARKETING E AUTOESCLUSIONE'+(vipMeta.cons&&vipMeta.cons.asOf?' · al '+vipMeta.cons.asOf.split('-').reverse().join('/'):'')+'</div>';
+      if(!c) return '<div style="border:1px solid var(--border);border-left:3px solid #a78bfa;border-radius:8px;padding:10px 14px;margin-bottom:12px">'+head+'<div style="font-size:12px;color:var(--text3)">Non ancora caricati da webanagrafica.</div></div>';
+      const yn=function(on,label){ return '<div style="display:flex;align-items:center;gap:6px;font-size:13px"><span style="font-size:14px">'+(on?'✅':'❌')+'</span>'+label+'</div>'; };
+      const se = s.all ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(239,68,68,.12);border:1px solid #ef4444;color:#fca5a5;font-weight:700">⛔ Autoescluso su TUTTI i prodotti (autoesclusione trasversale): nessun contatto commerciale né bonus.</div>'
+        : (s.prods&&s.prods.length ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid #f59e0b;color:#fcd34d"><b>⚠️ Autoescluso su alcuni prodotti:</b> '+s.prods.map(function(k){ return k+' · '+(VIP_SE_LBL[k]||''); }).join('; ')+'</div>'
+        : '<div style="font-size:13px;color:#4ade80">✅ Nessuna autoesclusione (né trasversale né per prodotto)</div>');
+      return '<div style="border:1px solid var(--border);border-left:3px solid #a78bfa;border-radius:8px;padding:10px 14px;margin-bottom:12px">'+head+
+        '<div style="display:flex;gap:22px;flex-wrap:wrap;margin-bottom:10px">'+yn(c.e,'Marketing email (newsletter)')+yn(c.s,'Marketing SMS')+yn(c.ch,'Marketing chat')+yn(c.pr,'Profilazione')+'</div>'+se+'</div>';
     })();
   const kpi=lights+'<div class="kpi-grid" style="margin-bottom:14px">'+
     '<div class="kpi-card"><div class="kpi-label">LT Depositi</div><div class="kpi-value">'+fe(lt.dep)+'</div></div>'+
