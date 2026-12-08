@@ -67,7 +67,10 @@ const AFF_SKINS = [
 /* reti della skin PVR (come affNetworkOf in index.html) */
 const AFF_NETWORKS = { TANGO_PVR_NETWORK: 'TANGO_PVR_NETWORK', TANGO_WEB_NETWORK: 'TANGO_WEB_NETWORK', SUPERNETBREATH: 'SuperNetbreath' };
 /* codici di aggregazione delle due statistiche */
-const AGG_CONTO_PIATTAFORMA = 21, AGG_PADRE_CATEGORIA = 24, AGG_MOV_CONTO_DATA = 3;
+const AGG_CONTO_PIATTAFORMA = 21, AGG_PADRE_CATEGORIA = 24, AGG_MOV_CONTO_DATA = 3, AGG_MOV_CONTO = 1;
+const EX_VIP_LABEL_ID = 11; /* EX VIP: clienti VIP con conto chiuso o autoesclusi */
+/* watchlist: conti senza etichetta VIP con depositi rilevanti */
+const WATCH = { dep1: 300, avg: 100 };
 /* lo storico di webanagrafica (movimenti e giocate) parte da qui: prima non ci sono dati */
 const MOV_HISTORY_FROM = '2025-03-24';
 /* il lifetime delle giocate si calcola mese per mese da qui: una ricerca su tutto il periodo
@@ -400,7 +403,7 @@ async function syncAffiliates(s, uid, log) {
    (i suoi dati storici restano nei mesi già salvati) */
 async function syncLabels(s, metaRef, labels, log) {
   const ts = String(Date.now());
-  await s.api('api/puntivendita/getEtichetteMultiTimer', { timestamp: ts, v_etichette: Object.keys(VIP_LABEL_IDS).join(','), criterio: 1, id_conto_partner: 0, da_data: '', a_data: '', id_stato_conto: -1, tipo: 'a' });
+  await s.api('api/puntivendita/getEtichetteMultiTimer', { timestamp: ts, v_etichette: Object.keys(VIP_LABEL_IDS).concat([EX_VIP_LABEL_ID]).join(','), criterio: 1, id_conto_partner: 0, da_data: '', a_data: '', id_stato_conto: -1, tipo: 'a' });
   const t0 = Date.now(); let rows = null;
   while (Date.now() - t0 < 120000) {
     const r = await s.api('api/puntivendita/loadEtichetteMulti', { timestamp: ts });
@@ -409,13 +412,14 @@ async function syncLabels(s, metaRef, labels, log) {
     await new Promise((ok) => setTimeout(ok, 2000));
   }
   if (!rows) throw new Error('elenco etichette non ricevuto');
-  const next = {};
+  const next = {}; const exVip = [];
   rows.forEach((x) => {
     const id = String(x.id_conto || ''); if (!id) return;
     const et = String(x.v_etichette || '').split(',').map((v) => v.trim());
     const cur = labels[id]; const curId = Object.keys(VIP_LABEL_IDS).find((k) => VIP_LABEL_IDS[k] === cur);
     const pick = curId && et.includes(curId) ? curId : VIP_LABEL_ORDER.find((k) => et.includes(k));
     if (pick) next[id] = VIP_LABEL_IDS[pick];
+    else if (et.includes(String(EX_VIP_LABEL_ID))) exVip.push(id);
   });
   const n = Object.keys(next).length, old = Object.keys(labels).length;
   /* protezione: se la risposta sembra incompleta non si tocca l'elenco */
@@ -425,7 +429,48 @@ async function syncLabels(s, metaRef, labels, log) {
   const changed = Object.keys(next).filter((id) => labels[id] && labels[id] !== next[id]);
   if (added.length || removed.length || changed.length) await metaRef.update({ 'meta.labels': next });
   log.push('etichette: ' + n + ' VIP (+' + added.length + ' nuovi, −' + removed.length + ' tolti, ' + changed.length + ' cambiati)');
-  return { labels: next, added, removed, changed };
+  return { labels: next, added, removed, changed, exVip };
+}
+
+/* ── WATCHLIST: conti NON etichettati VIP (né EX VIP) che ieri hanno depositato almeno 300 €
+   oppure hanno una media giornaliera di depositi nel mese (dal 1 a ieri) di almeno 100 € ── */
+async function syncWatchlist(s, uid, labels, exVip, log) {
+  const { yesterday } = romeDates();
+  const month = yesterday.slice(0, 7), from = month + '-01', days = +yesterday.slice(8, 10);
+  const skip = new Set(Object.keys(labels).concat(exVip || []));
+  const agg = (rows) => { const o = {}; rows.forEach((x) => {
+    const id = String(x.id_conto || ''); if (!id || skip.has(id)) return;
+    const a = o[id] || (o[id] = { dep: 0, wd: 0, n: 0, nick: '', skin: '', padre: '', reg: '', stato: '' });
+    const t = String(x.tipo);
+    if (t === '27') { a.dep += eur(x.importo); a.n += +x.numero || 0; } else if (t === '28') a.wd += Math.abs(eur(x.importo));
+    if (x.nick) a.nick = String(x.nick); if (x.skin) a.skin = String(x.skin); if (x.punto_padre) a.padre = String(x.punto_padre);
+    if (x.data_creazione) a.reg = isoOf(String(x.data_creazione).slice(0, 8)); if (x.stato_conto) a.stato = String(x.stato_conto);
+  }); return o; };
+  const mtd = agg(await runStat(s, 'movimenti', { da_data: ymd(from), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO }, 300000));
+  const yd = agg(await runStat(s, 'movimenti', { da_data: ymd(yesterday), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO }, 180000));
+  const ids = Object.keys(mtd).filter((id) => (yd[id] && yd[id].dep >= WATCH.dep1) || mtd[id].dep / days >= WATCH.avg);
+  /* giocate del mese e consensi/autoesclusioni solo per i conti in watchlist */
+  let games = { rows: {} }; let cons = { rows: {} };
+  if (ids.length) {
+    try { games = await vipGames(s, ids, from, yesterday); } catch (e) { log.push('watchlist giocate: ' + e.message); }
+    if (ids.length <= 400) { try { cons = await fetchConsents(s, ids); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
+  }
+  /* da quando è in watchlist: si conserva dal documento precedente */
+  const ref = fs.collection('operatorData').doc(uid + '_vip_watch');
+  const prev = await ref.get(); const since = {};
+  ((prev.exists && prev.data().rows) || []).forEach((r) => { if (r.since) since[r.id] = r.since; });
+  const rows = ids.map((id) => {
+    const m = mtd[id], d = yd[id] || { dep: 0, wd: 0 }, g = games.rows[id] || {};
+    const why = []; if (d.dep >= WATCH.dep1) why.push('ieri'); if (m.dep / days >= WATCH.avg) why.push('media');
+    const r = { id, nick: m.nick, skin: m.skin, padre: m.padre, reg: m.reg, stato: m.stato, why,
+      dep1: r2(d.dep), wd1: r2(d.wd), depM: r2(m.dep), wdM: r2(m.wd), nDepM: m.n, avg: r2(m.dep / days),
+      sGgr: g.sGgr || 0, cGgr: g.cGgr || 0, sBon: g.sBon || 0, cBon: g.cBon || 0, since: since[id] || yesterday };
+    if (cons.rows[id]) r.cons = cons.rows[id];
+    return r;
+  }).sort((a, b) => b.depM - a.depM);
+  await ref.set({ userId: uid, kind: 'vip-watch', asOf: yesterday, month, days, rules: WATCH, scanned: Object.keys(mtd).length, rows });
+  log.push('watchlist: ' + rows.length + ' conti (su ' + Object.keys(mtd).length + ' non VIP con movimenti nel mese)');
+  return { asOf: yesterday, n: rows.length };
 }
 
 async function runSync(trigger) {
@@ -438,7 +483,7 @@ async function runSync(trigger) {
     const metaRef = fs.collection('operatorData').doc(uid + '_vip_meta');
     const snap = await metaRef.get();
     const meta = (snap.exists && snap.data().meta) || {};
-    let labels = meta.labels || {};
+    let labels = meta.labels || {}; let exVip = [];
     ids = Object.keys(labels);
     if (!ids.length) throw new Error('Nessun VIP in vipMeta.labels');
     s = await login(log);
@@ -446,7 +491,7 @@ async function runSync(trigger) {
     /* 0. elenco VIP dalle etichette di webanagrafica (prima di tutto, così i nuovi VIP hanno subito i dati) */
     try {
       const lab = await syncLabels(s, metaRef, labels, log);
-      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels;
+      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels; exVip = lab.exVip || [];
       parts.etichette = { ok: true, added: lab.added, removed: lab.removed, changed: lab.changed };
     } catch (e) { parts.etichette = { ok: false, error: String(e.message || e) }; errors.push('etichette: ' + parts.etichette.error); }
 
@@ -465,6 +510,10 @@ async function runSync(trigger) {
     /* 2. VIP: mese, lifetime, movimenti giornalieri */
     try { parts.vip = { ok: true, ...(await syncVipFigures(s, uid, ids, labels, meta, log)) }; }
     catch (e) { logger.error('vip figures', e); parts.vip = { ok: false, error: String(e.message || e) }; errors.push('VIP: ' + parts.vip.error); }
+
+    /* 4. Watchlist (conti non VIP con depositi rilevanti) */
+    try { parts.watch = { ok: true, ...(await syncWatchlist(s, uid, labels, exVip, log)) }; }
+    catch (e) { logger.error('watchlist', e); parts.watch = { ok: false, error: String(e.message || e) }; errors.push('watchlist: ' + parts.watch.error); }
 
     /* 3. Affiliati */
     try { parts.aff = { ok: true, ...(await syncAffiliates(s, uid, log)) }; }
