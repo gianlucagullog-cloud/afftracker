@@ -3,7 +3,7 @@
     {
       "source": "functions",
       "codebase": "webanagrafica",
-      "runtime": "nodejs20",
+      "runtime": "nodejs22",
       "ignore": ["node_modules", ".git", "*.local"]
     }
   ]

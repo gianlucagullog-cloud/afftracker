@@ -3,7 +3,7 @@
   "private": true,
   "description": "Accesso automatico in sola lettura a webanagrafica (utente tecnico + TOTP) per aggiornare il Performance Tracker",
   "main": "index.js",
-  "engines": { "node": "20" },
+  "engines": { "node": "22" },
   "dependencies": {
     "firebase-admin": "^12.6.0",
     "firebase-functions": "^6.1.0",

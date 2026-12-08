@@ -19,7 +19,7 @@ Il **seme** è il codice testuale di configurazione (lettere A–Z e numeri 2–
 ## Installazione (una volta sola)
 
 1. **Piano Blaze.** Console Firebase → progetto *affiliates-tracker-8cd32* → Upgrade a Blaze. Serve per Cloud Functions, Secret Manager e le chiamate verso l'esterno. Consiglio un avviso di budget a 5 €: l'uso previsto rientra quasi tutto nella quota gratuita.
-2. **Strumenti sul computer.** Node.js 20, poi:
+2. **Strumenti sul computer.** Node.js 22 o successivo, poi:
    ```
    npm install -g firebase-tools
    firebase login
