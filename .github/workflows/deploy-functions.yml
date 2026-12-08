@@ -1,5 +1,5 @@
 # Pubblica su Firebase la funzione "webanagrafica" ogni volta che cambia il suo codice.
-# Serve il segreto FIREBASE_SERVICE_ACCOUNT (chiave JSON dell'account tecnico di pubblicazione)
+# Serve il segreto FIREBASE_SERVICE_ACCOUNT (oppure ADUA, nome con cui è stato salvato la prima volta): chiave JSON dell account github-deploy
 # in Settings → Secrets and variables → Actions del repository.
 name: Pubblica funzione Firebase
 
@@ -34,7 +34,7 @@ jobs:
       - name: Accesso a Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.ADUA }}
 
       - name: Pubblicazione
         run: npx --yes firebase-tools@latest deploy --only functions:webanagrafica --project affiliates-tracker-8cd32 --non-interactive --force
