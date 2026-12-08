@@ -61,11 +61,11 @@ class WaSession {
     const res = await fetch(BASE + path, { headers: { Cookie: this.cookieHeader(), 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' }, redirect: 'manual' });
     this.keepCookies(res); await res.text(); return res.status;
   }
-  async api(path, body) {
+  async api(path, body, referer) {
     if (!READ_ONLY_API.has(path)) throw new Error('Endpoint non ammesso (sola lettura): ' + path);
     const res = await fetch(BASE + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: this.cookieHeader(), Origin: 'https://www2.marathonbet.it', Referer: BASE + 'index.jsp', 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: this.cookieHeader(), Origin: 'https://www2.marathonbet.it', Referer: BASE + (referer || 'index.jsp'), 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' },
       body: JSON.stringify(body || {}),
     });
     this.keepCookies(res);
@@ -91,14 +91,23 @@ async function login(log) {
   if (+r[4] === 1 || +r[3] === 1) {
     const secret = WA_TOTP_SECRET.value().replace(/\s+/g, '').toUpperCase();
     /* se il codice sta per scadere si aspetta il successivo */
+    if (!/^[A-Z2-7]{16,}=*$/.test(secret)) throw new Error('WA_TOTP_SECRET non valido: deve essere il codice di configurazione (lettere A–Z e numeri 2–7, almeno 16 caratteri), non le 6 cifre');
+    /* come il browser: dopo la password si passa dalla pagina della 2FA */
+    await s.get('accesso2step.jsp');
     if (authenticator.timeRemaining() < 5) await new Promise((ok) => setTimeout(ok, (authenticator.timeRemaining() + 1) * 1000));
     const code = authenticator.generate(secret);
-    const r2 = await s.api('api/operatori/checkLogin2PA', { auth: parseInt(code, 10) || 0 });
-    log.push('2FA inviato');
-    if (Array.isArray(r2) && r2.length && r2[0] === false) throw new Error('Codice 2FA rifiutato (' + (r2[2] || r2[1] || '') + ')');
+    const r2 = await s.api('api/operatori/checkLogin2PA', { auth: parseInt(code, 10) || 0 }, 'accesso2step.jsp');
+    /* forma della risposta (solo tipi e valori brevi, per la diagnosi) */
+    const shape = Array.isArray(r2) ? '[' + r2.slice(0, 4).map((v) => (typeof v === 'string' ? JSON.stringify(v.slice(0, 60)) : JSON.stringify(v))).join(',') + ']' : JSON.stringify(r2).slice(0, 120);
+    log.push('2FA → ' + shape);
+    const okFlag = Array.isArray(r2) ? r2[0] : (r2 && (r2.esito !== undefined ? r2.esito : r2));
+    if (okFlag === false || okFlag === 0 || okFlag === '0' || (typeof okFlag === 'number' && okFlag < 0)) throw new Error('Codice 2FA rifiutato ' + shape + ' — controlla WA_TOTP_SECRET e che l\'utente tecnico abbia attivato il Google Authenticator con quel codice');
+    await s.get('index.jsp'); /* come goHome() nel browser */
   }
   /* verifica che la sessione sia davvero attiva */
-  const menu = await s.api('api/operatori/getMenu', {});
+  let menu;
+  try { menu = await s.api('api/operatori/getMenu', {}); }
+  catch (e) { throw new Error('Sessione non autenticata dopo la 2FA (' + e.message + '). Passi: ' + log.join(' → ')); }
   if (!menu || (Array.isArray(menu) && !menu.length)) throw new Error('Sessione non attiva dopo il login');
   log.push('sessione attiva');
   return s;
