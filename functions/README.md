@@ -3,6 +3,7 @@
 Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica con l'**utente tecnico**, generano da sole il codice del Google Authenticator e aggiornano il Tracker **ogni giorno alle 5:00** (ora italiana), con i dati fino a ieri:
 
 **VIP** (scheda ⭐ VIP)
+- elenco dei VIP: i conti con etichetta VIP Casino, VIP Sport, VIP Cross, POTENTIAL VIP CASINO o POTENTIAL VIP SPORT in "gestione etichette" (nuovi aggiunti, etichette cambiate aggiornate, chi la perde esce dall elenco)
 - limiti di deposito (autolimitazioni)
 - consensi marketing (email, SMS, chat, profilazione)
 - autoesclusione (trasversale o per prodotto)

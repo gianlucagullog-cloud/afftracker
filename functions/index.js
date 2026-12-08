@@ -49,7 +49,14 @@ const READ_ONLY_API = new Set([
   'api/conti/loadStatisticaAll',          /*   … e ne legge il risultato */
   'api/conti/getStatisticaMovimentiAll',  /* statistica movimenti: avvia la ricerca */
   'api/conti/loadStatisticaMovimentiAll', /*   … e ne legge il risultato */
+  'api/puntivendita/getEtichetteMultiTimer', /* gestione etichette: avvia la ricerca dei conti per etichetta */
+  'api/puntivendita/loadEtichetteMulti',     /*   … e ne legge il risultato */
 ]);
+
+/* etichette VIP in webanagrafica (gestione etichette): id → etichetta del Tracker.
+   Se un conto ne ha più d'una si tiene quella che aveva già, altrimenti in quest'ordine. */
+const VIP_LABEL_IDS = { 7: 'VIP Cross', 5: 'VIP Casino', 6: 'VIP Sport', 8: 'POTENTIAL VIP CASINO', 9: 'POTENTIAL VIP SPORT' };
+const VIP_LABEL_ORDER = ['7', '5', '6', '8', '9'];
 
 /* promoter (skin) degli affiliati: id_conto in webanagrafica → chiave usata dal Tracker */
 const AFF_SKINS = [
@@ -388,6 +395,39 @@ async function syncAffiliates(s, uid, log) {
 
 /* Esecuzione completa con una sola sessione (l'utente tecnico non può avere due sessioni aperte).
    Ogni parte ha il suo esito: se una fallisce, le altre vengono comunque salvate. */
+/* ── elenco VIP: conti con etichetta VIP in webanagrafica ──
+   aggiunge i nuovi, aggiorna le etichette cambiate, toglie chi non ha più un'etichetta VIP
+   (i suoi dati storici restano nei mesi già salvati) */
+async function syncLabels(s, metaRef, labels, log) {
+  const ts = String(Date.now());
+  await s.api('api/puntivendita/getEtichetteMultiTimer', { timestamp: ts, v_etichette: Object.keys(VIP_LABEL_IDS).join(','), criterio: 1, id_conto_partner: 0, da_data: '', a_data: '', id_stato_conto: -1, tipo: 'a' });
+  const t0 = Date.now(); let rows = null;
+  while (Date.now() - t0 < 120000) {
+    const r = await s.api('api/puntivendita/loadEtichetteMulti', { timestamp: ts });
+    let j = r; if (typeof r === 'string' && r.length > 2) { try { j = JSON.parse(r); } catch (e) { j = null; } }
+    if (Array.isArray(j) && j.length) { rows = Array.isArray(j[0]) ? j[0] : j; break; }
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  if (!rows) throw new Error('elenco etichette non ricevuto');
+  const next = {};
+  rows.forEach((x) => {
+    const id = String(x.id_conto || ''); if (!id) return;
+    const et = String(x.v_etichette || '').split(',').map((v) => v.trim());
+    const cur = labels[id]; const curId = Object.keys(VIP_LABEL_IDS).find((k) => VIP_LABEL_IDS[k] === cur);
+    const pick = curId && et.includes(curId) ? curId : VIP_LABEL_ORDER.find((k) => et.includes(k));
+    if (pick) next[id] = VIP_LABEL_IDS[pick];
+  });
+  const n = Object.keys(next).length, old = Object.keys(labels).length;
+  /* protezione: se la risposta sembra incompleta non si tocca l'elenco */
+  if (n < old * 0.8) throw new Error('solo ' + n + ' VIP con etichetta contro ' + old + ' attuali: elenco non aggiornato');
+  const added = Object.keys(next).filter((id) => !labels[id]);
+  const removed = Object.keys(labels).filter((id) => !next[id]);
+  const changed = Object.keys(next).filter((id) => labels[id] && labels[id] !== next[id]);
+  if (added.length || removed.length || changed.length) await metaRef.update({ 'meta.labels': next });
+  log.push('etichette: ' + n + ' VIP (+' + added.length + ' nuovi, −' + removed.length + ' tolti, ' + changed.length + ' cambiati)');
+  return { labels: next, added, removed, changed };
+}
+
 async function runSync(trigger) {
   const uid = ADMIN_UID.value();
   const statusRef = fs.collection('operatorData').doc(uid + '_wa_status');
@@ -398,10 +438,17 @@ async function runSync(trigger) {
     const metaRef = fs.collection('operatorData').doc(uid + '_vip_meta');
     const snap = await metaRef.get();
     const meta = (snap.exists && snap.data().meta) || {};
-    const labels = meta.labels || {};
+    let labels = meta.labels || {};
     ids = Object.keys(labels);
     if (!ids.length) throw new Error('Nessun VIP in vipMeta.labels');
     s = await login(log);
+
+    /* 0. elenco VIP dalle etichette di webanagrafica (prima di tutto, così i nuovi VIP hanno subito i dati) */
+    try {
+      const lab = await syncLabels(s, metaRef, labels, log);
+      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels;
+      parts.etichette = { ok: true, added: lab.added, removed: lab.removed, changed: lab.changed };
+    } catch (e) { parts.etichette = { ok: false, error: String(e.message || e) }; errors.push('etichette: ' + parts.etichette.error); }
 
     /* 1. limiti, consensi, autoesclusioni */
     try {

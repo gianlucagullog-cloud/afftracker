@@ -4290,8 +4290,9 @@ function waRender(){
   /* esito per parte: anagrafica (limiti/consensi), cifre VIP, affiliati */
   const P=(S&&S.parts)||{};
   const part=function(k,lab){ const x=P[k]; if(!x) return ''; return ' · '+lab+' '+(x.ok?'✅':'<span style="color:#f87171" title="'+vipEsc(x.error||'')+'">❌</span>'); };
-  const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP'+part('vip','cifre')+part('aff','affiliati')+')' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||'')+(S.parts?' ('+part('anagrafica','anagrafica').slice(3)+part('vip','cifre VIP')+part('aff','affiliati')+')':''));
-  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 5:00 · VIP del mese fino a ieri, lifetime, depositi giornalieri, limiti, consensi, autoesclusioni · affiliati PVR, marathonbet-skin, tipster): '+st+
+  const E=P.etichette; const etTxt=E&&E.ok&&((E.added||[]).length||(E.removed||[]).length||(E.changed||[]).length) ? ' · etichette: <b>'+[(E.added||[]).length?'+'+E.added.length+' nuovi VIP':'',(E.removed||[]).length?'−'+E.removed.length+' tolti':'',(E.changed||[]).length?E.changed.length+' cambiati':''].filter(Boolean).join(', ')+'</b>' : '';
+  const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP'+etTxt+part('vip','cifre')+part('aff','affiliati')+')' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||'')+(S.parts?' ('+part('anagrafica','anagrafica').slice(3)+part('vip','cifre VIP')+part('aff','affiliati')+')':''));
+  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 5:00 · elenco VIP dalle etichette · VIP del mese fino a ieri, lifetime, depositi giornalieri, limiti, consensi, autoesclusioni · affiliati PVR, marathonbet-skin, tipster): '+st+
     ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px;margin-left:6px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waTestLogin\')">'+(waBusy==='waTestLogin'?'Prova in corso…':'Prova login')+'</button>'+
     ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waSyncNow\')">'+(waBusy==='waSyncNow'?'Aggiornamento… (qualche minuto)':'↻ Aggiorna ora')+'</button>';
 }
