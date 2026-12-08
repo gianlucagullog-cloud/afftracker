@@ -4336,10 +4336,11 @@ function vipChurnRender(){
 }
 
 
-/* ── 🎂 COMPLEANNI: VIP e conti in Watchlist con compleanno oggi e nei prossimi 7 giorni.
+/* ── 🎂 COMPLEANNI: VIP e conti in Watchlist con compleanno oggi e nei prossimi 7 o 30 giorni.
    La funzione delle 5:00 salva solo giorno e mese (cons.bd = 'MM-DD'). Esclusi gli autoesclusi;
    senza consenso marketing solo auguri personali, nessun bonus. ── */
-let vipBdayOpen=false;
+let vipBdayOpen=false, vipBdayDays=7;
+function vipBdaySet(n){ vipBdayDays=n; vipBdayOpen=true; vipBdayRender(); }
 function vipBdayToggle(){ vipBdayOpen=!vipBdayOpen; vipBdayRender(); }
 function vipBdayList(){
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -4353,11 +4354,11 @@ function vipBdayList(){
   const isSE=function(c){ return !!(c&&(c.tr||(c.se&&c.se.length))); };
   const out=[]; let withBd=0, n=0;
   Object.keys(lab).forEach(function(id){ n++; const c=consM[id]; if(!c||!c.bd) return; withBd++; if(isSE(c)) return;
-    const d=inDays(c.bd); if(d>7) return;
+    const d=inDays(c.bd); if(d>30) return;
     const lt=(M.lt&&M.lt[id])||{}; const di=typeof vipDepInfo==='function'?vipDepInfo(id):null;
     out.push({id:id, nick:lt.nick||'', label:lab[id], vip:true, d:d, bd:c.bd, ngr:(lt.sNgr||0)+(lt.cNgr||0), dep:lt.dep||0, days:di&&di.days!=null?di.days:null, e:!!c.e, s:!!c.s}); });
   ((vipWatch&&vipWatch.rows)||[]).forEach(function(r){ if(lab[r.id]) return; const c=r.cons; if(!c||!c.bd) return; if(isSE(c)) return;
-    const d=inDays(c.bd); if(d>7) return;
+    const d=inDays(c.bd); if(d>30) return;
     out.push({id:r.id, nick:r.nick||'', label:'Watchlist', vip:false, d:d, bd:c.bd, depM:r.depM||0, avg:r.avg||0, e:!!c.e, s:!!c.s}); });
   out.sort(function(a,b){ return a.d-b.d || (b.vip-a.vip) || ((b.ngr||b.depM||0)-(a.ngr||a.depM||0)); });
   return {rows:out, withBd:withBd, n:n, t0:t0};
@@ -4378,17 +4379,20 @@ function vipBdayRender(){
     '<span style="font-size:11px;color:#f9a8d4;display:inline-block;transition:transform .15s;transform:rotate('+(vipBdayOpen?'90':'0')+'deg)">▶</span>'+
     '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🎂 COMPLEANNI</span>'+
     '<span style="font-size:12px;flex:1;min-width:200px">'+todayTxt+'</span>'+
-    '<span style="font-size:11px;color:var(--text3)">prossimi 7 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0; }).length+'</b></span>'+
+    '<span style="font-size:11px;color:var(--text3)">prossimi 7 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0&&r.d<=7; }).length+'</b> · 30 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0; }).length+'</b></span>'+
     '<button type="button" class="header-btn" onclick="vipBdayToggle()" style="padding:4px 12px;font-size:11px;border-color:#f472b6">'+(vipBdayOpen?'Chiudi ▲':'Apri ▼')+'</button></div>';
   let body='';
   if(vipBdayOpen){
+    const RR=R.filter(function(r){ return r.d<=vipBdayDays; });
+    const seg=function(n,t){ const on=vipBdayDays===n; return '<button type="button" class="header-btn" onclick="vipBdaySet('+n+')" style="padding:4px 12px;font-size:11px;'+(on?'border-color:#f472b6;background:rgba(244,114,182,.18);font-weight:700':'')+'">'+t+'</button>'; };
     body='<div style="padding:10px 16px 14px;border-top:1px solid var(--border)">'+
-      (R.length?'<div style="overflow:auto;max-height:420px"><table style="width:100%;font-size:12.5px"><thead><tr><th>Quando</th><th>Conto</th><th>Etichetta</th><th class="th-num">Valore</th><th class="th-num">Gg senza dep.</th><th>Consensi e cosa fare</th></tr></thead><tbody>'+
-        R.map(function(r){ return '<tr'+(r.vip?' class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+r.id+'\')"':'')+'>'+
+      '<div style="display:flex;gap:6px;margin-bottom:10px">'+seg(7,'Prossimi 7 giorni')+seg(30,'Prossimi 30 giorni')+'</div>'+
+      (RR.length?'<div style="overflow:auto;max-height:420px"><table style="width:100%;font-size:12.5px"><thead><tr><th>Quando</th><th>Conto</th><th>Etichetta</th><th class="th-num">Valore</th><th class="th-num">Gg senza dep.</th><th>Consensi e cosa fare</th></tr></thead><tbody>'+
+        RR.map(function(r){ return '<tr'+(r.vip?' class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+r.id+'\')"':'')+'>'+
           '<td style="white-space:nowrap">'+when(r)+'</td><td>'+nickH(r)+'</td><td style="font-size:11px;color:var(--text3)">'+vipEsc(r.label||'')+'</td>'+
           '<td class="td-num" style="white-space:nowrap">'+(r.vip?'NGR LT <b>'+fe(r.ngr)+'</b>':'Dep. mese <b>'+fe(r.depM)+'</b>')+'</td>'+
           '<td class="td-num">'+(r.days==null?'—':r.days)+'</td><td style="font-size:11.5px">'+mk(r)+'</td></tr>'; }).join('')+
-        '</tbody></table></div>':'<div style="font-size:12px;color:var(--text3)">Nessun compleanno nei prossimi 7 giorni.</div>')+
+        '</tbody></table></div>':'<div style="font-size:12px;color:var(--text3)">Nessun compleanno nei prossimi '+vipBdayDays+' giorni.</div>')+
       '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">VIP e conti in Watchlist · '+B.withBd+' VIP su '+B.n+' con data di nascita in webanagrafica · esclusi gli autoesclusi · si conserva solo giorno e mese. Clic su un VIP per la scheda.</div></div>';
   }
   el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(244,114,182,.45);border-left:4px solid #f472b6">'+hdr+body+'</div>';
