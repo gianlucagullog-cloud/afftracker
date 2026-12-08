@@ -131,6 +131,9 @@ header{background:var(--navy);border-bottom:1px solid var(--border);padding:0 24
 .table-wrap{background:var(--navy2);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:24px}
 .table-toolbar{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);gap:12px;flex-wrap:wrap}
 .table-toolbar-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dr-date{color-scheme:dark;cursor:text;min-width:128px}
+body.light .dr-date{color-scheme:light}
+.dr-note{font-size:11px;color:var(--text3);margin-top:6px;flex-basis:100%}
 .tbl-select{background:var(--navy3);border:1px solid var(--border);color:var(--white);font-size:12px;font-weight:500;padding:6px 10px;border-radius:7px;cursor:pointer;font-family:'Inter',sans-serif}
 .tbl-search{background:var(--navy3);border:1px solid var(--border);color:var(--white);font-size:12px;padding:6px 12px;border-radius:7px;font-family:'Inter',sans-serif;width:200px}
 .tbl-search::placeholder{color:var(--slate3)}
@@ -7890,6 +7893,133 @@ async function checkSession(){
 /* Start */
 applyLangToDOM();
 checkSession();
+
+/* ═════════ Filtro date Dal–Al (gg/mm/aaaa) su ogni scheda ═════════
+   I dati di Overview, Affiliati, Categorie, Performance, Operatori e P&L sono mensili:
+   le date scelgono i mesi interi che toccano (lo dice la nota sotto). Restano i selettori a mese intero.
+   VIP: depositi e prelievi giorno per giorno nel periodo (dai movimenti giornalieri webanagrafica).
+   Investimenti: senza filtro date. */
+const DR_TABS={
+  overview:{from:'ov-range-from',to:'ov-range-to',apply:function(){ onOvRangeChange(); }},
+  affiliati:{from:'af-from',to:'af-to',apply:function(){ renderAffiliati(); }},
+  categorie:{from:'cat-range-from',to:'cat-range-to',apply:function(){ onCatRangeChange(); }},
+  trend:{from:'g-from',to:'g-to',apply:function(){ renderGrafico(); }},
+  operatori:{from:'op-from',to:'op-to',apply:function(){ renderOperatori(); }},
+  pnl:{from:'pnl-from',to:'pnl-to',apply:function(){ renderPnl(); }}
+};
+function drFmt(d){ return d?d.split('-').reverse().join('/'):''; }
+function drLastDay(m){ const a=m.split('-').map(Number); return m+'-'+String(new Date(a[0],a[1],0).getDate()).padStart(2,'0'); }
+function drVal(tab){ const f=document.getElementById('dr-'+tab+'-from'), t=document.getElementById('dr-'+tab+'-to'); return {from:f?f.value:'', to:t?t.value:''}; }
+function drSetNote(tab,html){ const n=document.getElementById('dr-'+tab+'-note'); if(n){ n.innerHTML=html||''; n.style.display=html?'':'none'; } }
+function drHtml(tab, withLabel){
+  const inp=function(k,ph){ return '<input type="date" class="tbl-select dr-date" id="dr-'+tab+'-'+k+'" title="'+ph+' (gg/mm/aaaa)" onchange="drChange(\''+tab+'\')">'; };
+  const clr='<button type="button" class="metric-toggle" style="font-size:11px;padding:4px 8px" title="Azzera le date" onclick="drClear(\''+tab+'\',true)">✕</button>';
+  const row='<div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--text3)">Dal</span>'+inp('from','Dal')+'<span style="font-size:12px;color:var(--text3)">al</span>'+inp('to','Al')+clr+'</div>';
+  return withLabel?'<label class="field-label">Periodo dal – al (gg/mm/aaaa)</label>'+row:row;
+}
+function drNoteEl(tab){ const d=document.createElement('div'); d.className='dr-note'; d.id='dr-'+tab+'-note'; d.style.display='none'; return d; }
+function drInit(){
+  Object.keys(DR_TABS).forEach(function(tab){
+    const c=DR_TABS[tab]; const fs=document.getElementById(c.from), ts=document.getElementById(c.to);
+    if(!fs||document.getElementById('dr-'+tab+'-from')) return;
+    const box=document.createElement('div');
+    const labelled=fs.parentElement && fs.parentElement.querySelector('label.field-label');
+    if(labelled){ box.innerHTML=drHtml(tab,true); fs.parentElement.parentElement.insertBefore(box, fs.parentElement); fs.parentElement.parentElement.appendChild(drNoteEl(tab)); }
+    else { box.innerHTML=drHtml(tab,false); box.style.marginRight='8px'; fs.parentElement.insertBefore(box, fs); fs.parentElement.parentElement.appendChild(drNoteEl(tab)); }
+    /* scelta a mese intero dai selettori "Da mese / A mese": le date si allineano al 1° e all'ultimo giorno */
+    [fs,ts].forEach(function(sel){ sel.addEventListener('change', function(){
+      const f=fs.value, t=ts.value;
+      document.getElementById('dr-'+tab+'-from').value=f?f+'-01':'';
+      document.getElementById('dr-'+tab+'-to').value=t?drLastDay(t):'';
+      drSetNote(tab,'');
+    }); });
+  });
+  /* pulsanti/pillole che cambiano i mesi senza i selettori: le date non valgono più */
+  [['ovSelectAll','overview'],['ovSelectNone','overview'],['toggleOvMonth','overview'],['catSelectAll','categorie'],['catSelectNone','categorie'],['setCatMonth','categorie']].forEach(function(x){
+    const o=window[x[0]]; if(typeof o!=='function') return;
+    window[x[0]]=function(){ drClear(x[1]); return o.apply(this, arguments); };
+  });
+  /* VIP */
+  const vp=document.getElementById('vip-period');
+  if(vp && !document.getElementById('dr-vip-from')){
+    const box=document.createElement('div'); box.innerHTML=drHtml('vip',true);
+    vp.parentElement.parentElement.insertBefore(box, vp.parentElement.nextSibling);
+    vp.parentElement.querySelector('label').textContent='Mese intero';
+    const r=document.createElement('div'); r.id='vip-range'; r.style.marginBottom='16px';
+    const k=document.getElementById('kpi-vip'); k.parentElement.insertBefore(r, k.nextSibling);
+    vp.addEventListener('change', function(){ drClear('vip'); });
+    const _rv=window.renderVip; window.renderVip=function(){ const o=_rv.apply(this, arguments); vipRangeRender(); return o; };
+  }
+}
+function drClear(tab, rerender){
+  ['from','to'].forEach(function(k){ const e=document.getElementById('dr-'+tab+'-'+k); if(e) e.value=''; });
+  drSetNote(tab,'');
+  if(rerender && tab==='vip') renderVip();
+}
+function drChange(tab){
+  let v=drVal(tab);
+  if(v.from&&v.to&&v.from>v.to){ document.getElementById('dr-'+tab+'-from').value=v.to; document.getElementById('dr-'+tab+'-to').value=v.from; v=drVal(tab); }
+  if(tab==='vip'){ vipRangeSync(); renderVip(); return; }
+  const c=DR_TABS[tab]; const fs=document.getElementById(c.from), ts=document.getElementById(c.to);
+  if(!v.from&&!v.to){ drSetNote(tab,''); return; }
+  const opts=[...fs.options].map(function(o){ return o.value; }).filter(Boolean);
+  if(!opts.length){ drSetNote(tab,'Nessun mese caricato.'); return; }
+  const fm=v.from?v.from.slice(0,7):opts[0], tm=v.to?v.to.slice(0,7):opts[opts.length-1];
+  const inR=opts.filter(function(m){ return m>=fm && m<=tm; });
+  if(!inR.length){ drSetNote(tab,'⚠️ Nessun mese caricato tra il '+(drFmt(v.from)||'inizio')+' e il '+(drFmt(v.to)||'oggi')+'.'); return; }
+  fs.value=inR[0]; ts.value=inR[inR.length-1];
+  const whole=(!v.from||v.from===fm+'-01') && (!v.to||v.to===drLastDay(tm));
+  drSetNote(tab,(whole?'':'ℹ️ Questi dati sono mensili: ')+'Periodo '+(drFmt(v.from)||'dall\'inizio')+' → '+(drFmt(v.to)||'oggi')+(whole?' · mesi ':' · considerati i mesi interi ')+(inR.length===1?ml(inR[0]):ml(inR[0])+' – '+ml(inR[inR.length-1]))+'.');
+  c.apply();
+}
+
+/* ── VIP: depositi e prelievi giorno per giorno nel periodo ── */
+function vipRangeSync(){
+  const v=drVal('vip'); const ps=Object.keys(vipDb).sort(); const sel=document.getElementById('vip-period');
+  if(!v.to&&!v.from) return;
+  const end=(v.to||v.from).slice(0,7); const cand=ps.filter(function(p){ return p<=end; });
+  if(sel && cand.length) sel.value=cand[cand.length-1];
+}
+function vipRangeRender(){
+  const el=document.getElementById('vip-range'); if(!el) return;
+  const v=drVal('vip');
+  if(!v.from&&!v.to){ el.innerHTML=''; drSetNote('vip',''); return; }
+  const ps=Object.keys(vipDb).sort(); if(!ps.length){ el.innerHTML=''; return; }
+  const from=v.from||(ps[0]+'-01'), to=v.to||new Date().toISOString().slice(0,10);
+  const period=document.getElementById('vip-period').value; const snap=vipDb[period]; if(!snap){ el.innerHTML=''; return; }
+  const lab=document.getElementById('vip-label').value, q=(document.getElementById('vip-search').value||'').toLowerCase().trim();
+  const info={}; ps.forEach(function(p){ (vipDb[p].rows||[]).forEach(function(r){ info[r.id]=r; }); });
+  const ids=snap.rows.filter(function(r){ return (!lab||r.label===lab) && (!q||r.id.includes(q)||r.nick.toLowerCase().includes(q)); }).map(function(r){ return r.id; });
+  const idSet=new Set(ids);
+  /* mesi del periodo e copertura dei movimenti giornalieri */
+  const months=[]; let m=from.slice(0,7); while(m<=to.slice(0,7)){ months.push(m); const a=m.split('-').map(Number); m=a[1]===12?(a[0]+1)+'-01':a[0]+'-'+String(a[1]+1).padStart(2,'0'); }
+  const missing=months.filter(function(p){ return !(vipDb[p]&&vipDb[p].daily); });
+  let coverTo='';
+  const agg={};
+  months.forEach(function(p){ const s=vipDb[p]; if(!s||!s.daily) return;
+    if(s.dailyTo) coverTo=s.dailyTo>coverTo?s.dailyTo:coverTo;
+    Object.keys(s.daily).forEach(function(id){ if(!idSet.has(id)) return; const D=s.daily[id];
+      Object.keys(D).forEach(function(dd){ const d=p+'-'+dd; if(d<from||d>to) return;
+        const o=agg[id]||(agg[id]={dep:0,wd:0,days:0}); o.dep+=D[dd][0]||0; o.wd+=D[dd][1]||0; if(D[dd][0]) o.days++; }); }); });
+  const list=Object.keys(agg).map(function(id){ const o=agg[id]; o.id=id; o.cf=o.dep-o.wd; return o; });
+  const tot=list.reduce(function(a,o){ a.dep+=o.dep; a.wd+=o.wd; if(o.dep>0) a.n++; return a; },{dep:0,wd:0,n:0});
+  list.sort(function(a,b){ return b.dep-a.dep; });
+  const top=list.slice(0,20);
+  const kc=function(l,v,st){ return '<div class="kpi-card"><div class="kpi-label">'+l+'</div><div class="kpi-value" style="'+(st||'')+'">'+v+'</div></div>'; };
+  const realTo=coverTo && coverTo<to ? coverTo : to;
+  el.innerHTML='<div class="chart-card" style="padding:16px 20px">'+
+    '<div style="font-size:13px;font-weight:700;margin-bottom:2px">📅 Depositi e prelievi dal '+drFmt(from)+' al '+drFmt(realTo)+'</div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">Giorno per giorno dai movimenti webanagrafica · '+ids.length+' VIP'+(lab?' «'+vipEsc(lab)+'»':'')+(q?' (ricerca)':'')+'. GGR, bonus e semafori sotto restano quelli del mese intero ('+ml(period)+'): sono solo mensili.'+
+      (missing.length?' <b style="color:#f59e0b">⚠️ Nessun movimento giornaliero per '+missing.map(ml).join(', ')+'.</b>':'')+'</div>'+
+    '<div class="kpi-grid" style="margin-bottom:12px">'+kc('Depositi nel periodo',fe(tot.dep))+kc('Prelievi nel periodo',fe(tot.wd))+kc('Cashflow nel periodo',fe(tot.dep-tot.wd),(tot.dep-tot.wd)<0?'color:#f87171':'')+kc('VIP che hanno depositato',tot.n+' / '+ids.length)+'</div>'+
+    (top.length?'<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>VIP</th><th>Etichetta</th><th class="th-num">Depositi</th><th class="th-num">Prelievi</th><th class="th-num">Cashflow</th><th class="th-num">Giorni con deposito</th></tr></thead><tbody>'+
+      top.map(function(o){ const r=info[o.id]||{nick:o.id,label:''}; return '<tr class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+o.id+'\')"><td><span class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</span> <span style="font-size:10px;color:var(--text3)">#'+o.id+'</span></td><td><span class="net-tag">'+vipEsc(r.label||'')+'</span></td><td class="td-num">'+fe(o.dep)+'</td><td class="td-num">'+fe(o.wd)+'</td><td class="td-num" style="'+(o.cf<0?'color:#f87171':'')+'">'+fe(o.cf)+'</td><td class="td-num">'+o.days+'</td></tr>'; }).join('')+
+      '</tbody></table>'+(list.length>20?'<div style="font-size:11px;color:var(--text3);margin-top:6px">Primi 20 per depositi su '+list.length+' VIP con movimenti.</div>':'')+'</div>':'<div style="font-size:12px;color:var(--text3)">Nessun movimento nel periodo.</div>')+
+    '</div>';
+  drSetNote('vip','');
+}
+
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', drInit); else drInit();
 </script>
 </body>
 </html>
