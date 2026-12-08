@@ -3538,7 +3538,7 @@ function handleVipFile(e){
 }
 async function saveVipSnapshot(period){
   if(typeof vipSub!=='undefined' && vipSub==='watch') return;
-  try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){}
+  try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ localStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
   if(!fbDb||!currentUser||!isAdminUser) return;
   try{
     await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_'+period).set({userId:currentUser.uid, kind:'vip', period:period, snapshot:vipDb[period]});
@@ -3601,7 +3601,7 @@ async function loadVipFromFirestore(){
       if(d.exists && d.data().snapshot) fresh[p]=d.data().snapshot;
     }
     vipDb=fresh;
-    try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){}
+    try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ localStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
     if(vipAiState && vipDb[vipAiState.period]) vipAiState.res=vipAnalyze(vipAiState.period); /* analisi lanciata prima del caricamento completo */
     vipSetMain={db:vipDb, meta:vipMeta};
     waLoadStatus();
