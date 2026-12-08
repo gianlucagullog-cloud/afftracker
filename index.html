@@ -15,6 +15,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -814,6 +815,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center">Fonte: webanagrafica · aggiornamento automatico il 5 del mese</div>
       </div>
       <div id="vip-info" style="font-size:11px;color:var(--text3);margin-top:10px"></div>
+      <div id="vip-wa" style="font-size:11px;color:var(--text3);margin-top:6px"></div>
     </div>
     <div id="vip-ai" style="margin-bottom:16px"></div>
     <div id="kpi-vip" class="kpi-grid"></div>
@@ -3583,6 +3585,7 @@ async function loadVipFromFirestore(){
     vipDb=fresh;
     try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){}
     if(vipAiState && vipDb[vipAiState.period]) vipAiState.res=vipAnalyze(vipAiState.period); /* analisi lanciata prima del caricamento completo */
+    waLoadStatus();
     if(document.getElementById('tab-vip').classList.contains('active')) renderVip();
   }catch(e){ console.error('[VIP] Firestore load error:', e); }
 }
@@ -4263,6 +4266,37 @@ function vipSelfExCell(id){
   if(s.none) return '<span style="color:var(--text3)">No</span>';
   if(s.all) return '<span style="white-space:nowrap;font-weight:700;color:#f87171">⛔ Tutti i prodotti</span>';
   return '<span title="'+s.prods.map(function(k){ return VIP_SE_LBL[k]||k; }).join(', ')+'" style="white-space:nowrap;font-weight:700;color:#fbbf24">⚠️ '+s.prods.join(', ')+'</span>';
+}
+
+/* ── Sincronizzazione automatica con webanagrafica (Cloud Functions, utente tecnico in sola lettura) ── */
+let waStatus=null, waBusy='';
+async function waLoadStatus(){
+  if(!fbDb||!currentUser||!isAdminUser) return;
+  try{ const d=await fbDb.collection('operatorData').doc(currentUser.uid+'_wa_status').get(); waStatus=d.exists?d.data():null; }catch(e){ waStatus=null; }
+  waRender();
+}
+function waRender(){
+  const el=document.getElementById('vip-wa'); if(!el) return;
+  if(!isAdminUser){ el.innerHTML=''; return; }
+  const S=waStatus;
+  const when=S&&S.at ? new Date(S.at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : null;
+  const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP)' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||''));
+  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 6:40 · limiti, consensi, autoesclusioni): '+st+
+    ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px;margin-left:6px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waTestLogin\')">'+(waBusy==='waTestLogin'?'Prova in corso…':'Prova login')+'</button>'+
+    ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waSyncNow\')">'+(waBusy==='waSyncNow'?'Aggiornamento…':'↻ Aggiorna ora')+'</button>';
+}
+async function waCall(name){
+  if(waBusy) return; waBusy=name; waRender();
+  try{
+    const fn=firebase.app().functions('europe-west8').httpsCallable(name,{timeout:540000});
+    const r=(await fn()).data||{};
+    if(name==='waTestLogin') showToast(r.ok?'Login a webanagrafica riuscito ('+(r.log||[]).join(' → ')+')':'Login non riuscito: '+r.error, r.ok?undefined:'error');
+    else{
+      showToast(r.ok?'Webanagrafica sincronizzata: '+r.vip+' VIP':'Sync non riuscita: '+r.error, r.ok?undefined:'error');
+      if(r.ok){ const md=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').get(); if(md.exists&&md.data().meta){ vipMeta=md.data().meta; try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} } vipAiState=null; renderVip(); }
+    }
+  }catch(e){ showToast('Funzione non raggiungibile: '+(e.message||e)+' (è stata pubblicata su Firebase?)','error'); }
+  waBusy=''; await waLoadStatus();
 }
 
 function openVipPopup(id){
