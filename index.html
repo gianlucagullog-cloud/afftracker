@@ -3838,6 +3838,7 @@ function vipToggleChurn(){ vipChurnOpen=!vipChurnOpen; renderVip(); }
 
 function vipSetFilter(id, val){ const el=document.getElementById(id); if(!el) return; el.value = (el.value===val ? '' : val); renderVip(); }
 
+let vipLabOpen=false; /* recap per etichetta: chiuso di default */
 function renderVip(){
   const ps=Object.keys(vipDb).sort();
   const pSel=document.getElementById('vip-period');
@@ -3949,9 +3950,16 @@ function renderVip(){
     const agg=function(list){ const o={n:list.length,dep:0,ggr:0,bon:0,ngr:0,bud:0,act:0}; list.forEach(function(r){ o.dep+=r.m.dep; o.ggr+=vipGgrOf(r.m); o.bon+=vipBonOf(r.m); o.ngr+=r.m.sNgr+r.m.cNgr; o.bud+=r._bud; if(r._idle===0) o.act++; }); return o; };
     const lRow=function(name, o, bold){ const rl=vipRiskLight(o.bon,o.ggr);
       return '<tr style="'+(bold?'font-weight:700;background:rgba(125,211,252,.06)':'')+'"><td>'+name+'</td><td class="td-num">'+o.n+'</td><td class="td-num">'+o.act+'</td><td class="td-num">'+fe(o.dep)+'</td><td class="td-num">'+fe(o.ggr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(o.bon)+'</td><td class="td-num" style="color:'+VIP_LIGHT_COL[rl.c]+'">'+vipPctTxt(rl.p)+'</td><td class="td-num" style="'+(o.ngr<0?'color:#f87171':'')+'">'+fe(o.ngr)+'</td><td class="td-num">'+fe(o.bud)+'</td></tr>'; };
-    const l=card('Per etichetta','VIP, attivi, depositi, GGR, bonus e budget bonus suggerito (20% del GGR, min 50 €) del mese.',
-      '<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Etichetta</th><th class="th-num">VIP</th><th class="th-num">Attivi</th><th class="th-num">Depositi</th><th class="th-num">GGR</th><th class="th-num">Bonus</th><th class="th-num">% bonus</th><th class="th-num">NGR</th><th class="th-num">Budget 20%</th></tr></thead><tbody>'+
-        lRow('Totale', agg(B), true)+labs.map(function(x){ return lRow(x, agg(B.filter(function(r){ return r.label===x; }))); }).join('')+'</tbody></table></div>');
+    const tot=agg(B);
+    const l='<div class="chart-card" style="padding:0;overflow:hidden">'+
+      '<div onclick="vipLabOpen=!vipLabOpen;renderVip()" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;cursor:pointer;user-select:none">'+
+        '<span style="font-size:11px;color:var(--text3);display:inline-block;transition:transform .15s;transform:rotate('+(vipLabOpen?'90':'0')+'deg)">▶</span>'+
+        '<div style="font-size:13px;font-weight:700">Per etichetta</div>'+
+        '<div style="font-size:11px;color:var(--text3);flex:1">'+labs.length+' etichette · '+tot.n+' VIP · '+tot.act+' attivi · depositi '+fe(tot.dep)+' · NGR '+fe(tot.ngr)+'</div>'+
+        '<button type="button" class="header-btn" style="padding:4px 12px;font-size:11px">'+(vipLabOpen?'Chiudi ▲':'Apri ▼')+'</button></div>'+
+      (vipLabOpen?'<div style="padding:0 18px 16px"><div style="font-size:11px;color:var(--text3);margin-bottom:10px">VIP, attivi, depositi, GGR, bonus e budget bonus suggerito (20% del GGR, min 50 €) del mese.</div>':'')+
+      (!vipLabOpen?'</div>':'<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Etichetta</th><th class="th-num">VIP</th><th class="th-num">Attivi</th><th class="th-num">Depositi</th><th class="th-num">GGR</th><th class="th-num">Bonus</th><th class="th-num">% bonus</th><th class="th-num">NGR</th><th class="th-num">Budget 20%</th></tr></thead><tbody>'+
+        lRow('Totale', tot, true)+labs.map(function(x){ return lRow(x, agg(B.filter(function(r){ return r.label===x; }))); }).join('')+'</tbody></table></div></div></div>');
     /* 4. fermi */
     const buckets=[
       {k:'active', t:'Attivi nel mese', f:function(r){return r._idle===0;}, c:'#22c55e', i:'🟢'},
