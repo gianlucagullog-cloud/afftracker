@@ -3730,6 +3730,47 @@ function vipMonthsBetween(a, b){ /* b − a in months, 'YYYY-MM' */
 /* months since last activity at `period`: 0 = active in the month, null = never active */
 /* riattivato: attivo nel mese dopo almeno un mese intero senza giocate né depositi; restituisce i mesi di inattività (0 = no) */
 let vipReacList={period:'', rows:[]};
+let vipIns=null;
+/* clic su un dato dei riquadri: il filtro resta attivo sulla tabella e si apre il popup con i conti */
+function vipInsClick(fid, key){
+  const el=document.getElementById(fid); if(el){ el.value=key; renderVip(); }
+  if(key==='reac'){ vipReacPopup(); return; }
+  vipListPopup(fid+':'+key);
+}
+function vipListPopup(k){
+  if(!vipIns||!vipIns.defs[k]) return; const D=vipIns.defs[k];
+  const rows=vipIns.B.filter(D.f);
+  const lt=function(r){ return vipLtOf(r); };
+  const ltNgr=function(r){ const l=lt(r); return (l.sNgr||0)+(l.cNgr||0); };
+  const mN=function(r){ return r.m.sNgr+r.m.cNgr; };
+  const col=function(c,p){ return '<span style="font-weight:700;color:'+VIP_LIGHT_COL[c]+'">'+vipPctTxt(p)+'</span>'; };
+  const neg=function(v){ return v<0?'color:#f87171':''; };
+  let cols, sum;
+  if(D.grp==='a'){ rows.sort(function(a,b){ return vipGgrOf(b.m)-vipGgrOf(a.m); });
+    cols=[['% bonus mese',function(r){ return col(r._aL.c,r._aL.p); }],['GGR mese',function(r){ return fe(vipGgrOf(r.m)); }],['Bonus mese',function(r){ return '<span style="color:#fbbf24">'+fe(vipBonOf(r.m))+'</span>'; }],['Budget 20%',function(r){ return fe(r._bud); }],['Depositi mese',function(r){ return fe(r.m.dep); }],['NGR mese',function(r){ return '<span style="'+neg(mN(r))+'">'+fe(mN(r))+'</span>'; }],['NGR LT',function(r){ return '<span style="'+neg(ltNgr(r))+'">'+fe(ltNgr(r))+'</span>'; }]];
+    sum=[['GGR mese',rows.reduce(function(s,r){ return s+vipGgrOf(r.m); },0)],['Bonus mese',rows.reduce(function(s,r){ return s+vipBonOf(r.m); },0)],['Budget suggerito',rows.reduce(function(s,r){ return s+r._bud; },0)]];
+  } else if(D.grp==='r'){ rows.sort(function(a,b){ return vipBonOf(b.m)-vipBonOf(a.m) || vipBonOf(lt(b))-vipBonOf(lt(a)); });
+    cols=[['% bonus mese',function(r){ return col(r._rM.c,r._rM.p); }],['Bonus mese',function(r){ return '<span style="color:#fbbf24">'+fe(vipBonOf(r.m))+'</span>'; }],['GGR mese',function(r){ return fe(vipGgrOf(r.m)); }],['% bonus LT',function(r){ return col(r._rL.c,r._rL.p); }],['Bonus LT',function(r){ return '<span style="color:#fbbf24">'+fe(vipBonOf(lt(r)))+'</span>'; }],['GGR LT',function(r){ return fe(vipGgrOf(lt(r))); }],['NGR LT',function(r){ return '<span style="'+neg(ltNgr(r))+'">'+fe(ltNgr(r))+'</span>'; }]];
+    sum=[['Bonus mese',rows.reduce(function(s,r){ return s+vipBonOf(r.m); },0)],['GGR mese',rows.reduce(function(s,r){ return s+vipGgrOf(r.m); },0)],['NGR lifetime',rows.reduce(function(s,r){ return s+ltNgr(r); },0)]];
+  } else { rows.sort(function(a,b){ return ltNgr(b)-ltNgr(a); });
+    cols=[['Ultimo mese attivo',function(r){ return r._act&&r._act.last?ml(r._act.last):'—'; }],['Mesi fermo',function(r){ return r._idle==null?'—':r._idle; }],['Gg senza dep.',function(r){ return r._dep&&r._dep.days!=null?r._dep.days:'—'; }],['Depositi mese',function(r){ return fe(r.m.dep); }],['LT depositi',function(r){ return fe(lt(r).dep); }],['NGR LT',function(r){ return '<span style="'+neg(ltNgr(r))+'">'+fe(ltNgr(r))+'</span>'; }],['Consensi',function(r){ return vipIsSelfEx(r.id)?'<span style="color:#f87171">⛔ autoescluso</span>':(vipHasMkt(r.id)===false?'<span style="color:#fbbf24">nessuno</span>':'✅'); }]];
+    sum=[['LT depositi',rows.reduce(function(s,r){ return s+(lt(r).dep||0); },0)],['NGR lifetime',rows.reduce(function(s,r){ return s+ltNgr(r); },0)],['Depositi mese',rows.reduce(function(s,r){ return s+r.m.dep; },0)]];
+  }
+  const popup=document.getElementById('pnl-popup'); popup.style.width='min(1040px,96vw)';
+  document.getElementById('pnl-popup-title').textContent=D.t.replace(/<[^>]+>/g,'')+' · '+ml(vipIns.period);
+  document.getElementById('pnl-popup-sub').innerHTML=rows.length+' VIP · filtro attivo anche sulla tabella VIP · clic su un VIP per la scheda';
+  const kpi='<div class="kpi-grid" style="margin-bottom:14px"><div class="kpi-card" style="border-left:3px solid '+D.c+'"><div class="kpi-label">VIP</div><div class="kpi-value" style="color:'+D.c+'">'+rows.length+'</div></div>'+
+    sum.map(function(x){ return '<div class="kpi-card"><div class="kpi-label">'+x[0]+'</div><div class="kpi-value" style="'+neg(x[1])+'">'+fe(x[1])+'</div></div>'; }).join('')+'</div>';
+  const tbl=rows.length?'<div style="overflow:auto;max-height:58vh"><table style="width:100%;font-size:12.5px"><thead><tr><th>VIP</th>'+cols.map(function(c){ return '<th class="th-num">'+c[0]+'</th>'; }).join('')+'</tr></thead><tbody>'+
+    rows.map(function(r){ return '<tr class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+r.id+'\')"><td><div class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</div><div style="font-size:10px;color:var(--text3)">'+vipEsc(r.label)+' · #'+r.id+'</div></td>'+
+      cols.map(function(c){ return '<td class="td-num" style="white-space:nowrap">'+c[1](r)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'
+    :'<div style="font-size:12px;color:var(--text3);padding:12px 0">Nessun VIP in questa categoria.</div>';
+  const fid=k.split(':')[0];
+  document.getElementById('pnl-popup-body').innerHTML=kpi+tbl+
+    '<div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="header-btn" onclick="document.getElementById(\''+fid+'\').value=\'\';closePnlPopup();renderVip()">Togli il filtro</button>'+
+    '<button type="button" class="header-btn" style="border-color:var(--sky)" onclick="closePnlPopup();document.getElementById(\'tbl-vip\').scrollIntoView({behavior:\'smooth\'})">Vai alla tabella filtrata ↓</button></div>';
+  document.getElementById('pnl-popup-overlay').style.display='block'; popup.style.display='block'; document.body.style.overflow='hidden';
+}
 function vipReacPopup(){
   const L=vipReacList; if(!L.rows.length) return;
   const popup=document.getElementById('pnl-popup'); popup.style.width='min(980px,96vw)';
@@ -3750,7 +3791,7 @@ function vipReacPopup(){
       '<td class="td-num" style="font-weight:700">'+fe(r.dep)+'</td><td class="td-num">'+fe(r.turn)+'</td>'+
       '<td class="td-num" style="'+(r.ngr<0?'color:#f87171':'')+'">'+fe(r.ngr)+'</td><td class="td-num" style="'+(r.ltNgr<0?'color:#f87171':'')+'">'+fe(r.ltNgr)+'</td></tr>'; }).join('')+
     '</tbody></table></div>'+
-    '<div style="margin-top:12px;text-align:right"><button type="button" class="header-btn" onclick="closePnlPopup();document.getElementById(\'vip-f-state\').value=\'reac\';renderVip();document.getElementById(\'tbl-vip\').scrollIntoView({behavior:\'smooth\'})">Mostrali nella tabella VIP</button></div>';
+    '<div style="margin-top:12px;text-align:right"><button type="button" class="header-btn" onclick="closePnlPopup();document.getElementById(\'vip-f-state\').value=\'reac\';renderVip();document.getElementById(\'tbl-vip\').scrollIntoView({behavior:\'smooth\'})">Vai alla tabella filtrata ↓</button></div>';
   document.getElementById('pnl-popup-body').innerHTML=kpi+tbl;
   document.getElementById('pnl-popup-overlay').style.display='block'; popup.style.display='block'; document.body.style.overflow='hidden';
 }
@@ -3847,6 +3888,7 @@ function renderVip(){
   if(!ps.length){
     document.getElementById('vip-info').textContent='';
     document.getElementById('kpi-vip').innerHTML='';
+    vipIns={B:B, period:period, defs:defs};
     document.getElementById('vip-insights').innerHTML='';
     document.getElementById('vip-churn').innerHTML='';
     document.getElementById('tbl-vip').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div class="empty-text">Nessun dato VIP ancora caricato da webanagrafica.</div></div>';
@@ -3926,25 +3968,45 @@ function renderVip(){
         '<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)"><span style="width:9px;height:9px;border-radius:50%;background:'+col+'"></span>'+label+'</div>'+
         '<div style="font-size:20px;font-weight:700;margin-top:2px">'+num+'</div><div style="font-size:10px;color:var(--text3)">'+hint+'</div></div>'; };
     const curA=document.getElementById('vip-f-action').value, curR=document.getElementById('vip-f-risk').value, curS=document.getElementById('vip-f-state').value;
-    /* 1. semaforo azione */
-    const a=card('ALERT AZIONE · % bonus sul GGR del mese','Rosso = VIP poco incentivati, su cui agire. Clic per filtrare.',
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-        pill('vip-f-action','red',curA==='red',VIP_LIGHT_COL.red,'Rosso',cnt(function(r){return r._aL.c==='red';}),'sotto il 5%')+
-        pill('vip-f-action','orange',curA==='orange',VIP_LIGHT_COL.orange,'Arancione',cnt(function(r){return r._aL.c==='orange';}),'5% – 15%')+
-        pill('vip-f-action','green',curA==='green',VIP_LIGHT_COL.green,'Verde',cnt(function(r){return r._aL.c==='green';}),'sopra il 15%')+
-        pill('vip-f-action','na',curA==='na',VIP_LIGHT_COL.na,'n.d.',cnt(function(r){return r._aL.c==='na';}),'GGR ≤ 0')+
-      '</div>');
-    /* 2. rischio costo */
-    const rk=function(k,c){ return cnt(function(r){ return r[k].c===c; }); };
-    const rRow=function(lbl,k){ return '<tr><td style="font-size:12px;color:var(--text2);padding:6px 4px">'+lbl+'</td>'+
-      ['green','orange','red'].map(function(c){ return '<td class="td-num" style="font-weight:700;padding:6px 4px;color:'+VIP_LIGHT_COL[c]+'">'+rk(k,c)+'</td>'; }).join('')+'</tr>'; };
-    const r=card('ALERT COSTO · % bonus sul GGR','Rosso = bonus oltre il 35% del GGR (o bonus con GGR ≤ 0): costo da contenere.',
-      '<table style="width:100%;table-layout:fixed;min-width:0"><colgroup><col style="width:28%"><col style="width:24%"><col style="width:24%"><col style="width:24%"></colgroup><thead><tr><th style="padding:6px 4px"></th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🟢 &lt;25%</th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🟠 25–35%</th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🔴 &gt;35%</th></tr></thead><tbody>'+
-        rRow('Nel mese','_rM')+rRow('Lifetime','_rL')+'</tbody></table>'+
-      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'+
-        pill('vip-f-risk','red-any',curR==='red-any',VIP_LIGHT_COL.red,'Rossi (mese o LT)',cnt(function(r){return r._rM.c==='red'||r._rL.c==='red';}),'clic per vederli')+
-        pill('vip-f-risk','orange-any',curR==='orange-any',VIP_LIGHT_COL.orange,'Arancioni o rossi',cnt(function(r){return r._rM.c!=='green'||r._rL.c!=='green';}),'da tenere d\'occhio')+
-      '</div>');
+    /* stile comune dei tre riquadri: barra di composizione + tessere cliccabili (filtro sulla tabella + popup con i conti) */
+    const defs={};
+    const bar=function(parts){ return '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;background:rgba(148,163,184,.12)">'+parts.map(function(p){ return p.v?'<div title="'+p.t+': '+p.v+'" style="width:'+(p.v/n*100)+'%;background:'+p.c+'"></div>':''; }).join('')+'</div>'; };
+    const tileX=function(fid, key, cur, t, c, pred, hint, grp){
+      defs[fid+':'+key]={t:t, c:c, f:pred, grp:grp}; const v=cnt(pred), on=cur===key, pc=Math.round(v/n*100);
+      return '<div onclick="vipInsClick(\''+fid+'\',\''+key+'\')" style="cursor:pointer;padding:10px 12px;border-radius:10px;border:1px solid '+(on?c:'var(--border)')+';border-left:4px solid '+c+';background:'+(on?c+'22':'rgba(148,163,184,.04)')+'" onmouseover="this.style.background=\''+c+'1a\'" onmouseout="this.style.background=\''+(on?c+'22':'rgba(148,163,184,.04)')+'\'">'+
+        '<div style="font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+t+'</div>'+
+        '<div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 6px"><span style="font-size:24px;font-weight:800;color:'+c+'">'+v+'</span><span style="font-size:12px;color:var(--text3)">'+pc+'%</span></div>'+
+        '<div style="height:5px;background:rgba(148,163,184,.15);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pc+'%;background:'+c+'"></div></div>'+
+        (hint?'<div style="font-size:10px;color:var(--text3);margin-top:5px">'+hint+'</div>':'')+'</div>'; };
+    const head=function(icon, title, badge, badgeCol, sub){ return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px"><div style="font-size:13px;font-weight:800;letter-spacing:.06em">'+icon+' '+title+'</div>'+
+      '<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:'+badgeCol+'1f;color:'+badgeCol+';font-weight:600">'+badge+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+sub+'</div>'; };
+    const grid='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">';
+    /* 1. ALERT AZIONE */
+    const AC=VIP_LIGHT_COL;
+    const aP={red:function(r){return r._aL.c==='red';}, orange:function(r){return r._aL.c==='orange';}, green:function(r){return r._aL.c==='green';}, na:function(r){return r._aL.c==='na';}};
+    const a='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
+      head('🎯','ALERT AZIONE', cnt(aP.red)+' VIP poco incentivati', AC.red, '% bonus sul GGR di '+ml(period)+'. Rosso = sotto il 5%: VIP su cui agire. Clic su un riquadro: filtro sulla tabella e elenco dei conti.')+
+      '<div style="margin-bottom:12px">'+bar([{t:'Rosso',v:cnt(aP.red),c:AC.red},{t:'Arancione',v:cnt(aP.orange),c:AC.orange},{t:'Verde',v:cnt(aP.green),c:AC.green},{t:'GGR ≤ 0',v:cnt(aP.na),c:AC.na}])+'</div>'+grid+
+        tileX('vip-f-action','red',curA,'🔴 Rosso · sotto il 5%',AC.red,aP.red,'','a')+
+        tileX('vip-f-action','orange',curA,'🟠 Arancione · 5–15%',AC.orange,aP.orange,'','a')+
+        tileX('vip-f-action','green',curA,'🟢 Verde · sopra il 15%',AC.green,aP.green,'','a')+
+        tileX('vip-f-action','na',curA,'⚪ n.d. · GGR ≤ 0',AC.na,aP.na,'','a')+
+      '</div></div>';
+    /* 2. ALERT COSTO */
+    const rP={'red-m':function(r){return r._rM.c==='red';}, 'red-lt':function(r){return r._rL.c==='red';}, 'red-any':function(r){return r._rM.c==='red'||r._rL.c==='red';},
+      'orange-any':function(r){return r._rM.c!=='green'||r._rL.c!=='green';}, green:function(r){return r._rM.c==='green'&&r._rL.c==='green';}};
+    const rb=function(k,lbl){ const c3=function(c){ return cnt(function(r){ return r[k].c===c; }); };
+      return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><div style="width:62px;font-size:11px;color:var(--text2)">'+lbl+'</div><div style="flex:1">'+bar([{t:'<25%',v:c3('green'),c:AC.green},{t:'25–35%',v:c3('orange'),c:AC.orange},{t:'>35%',v:c3('red'),c:AC.red}])+'</div>'+
+        '<div style="font-size:11px;white-space:nowrap"><b style="color:'+AC.green+'">'+c3('green')+'</b> · <b style="color:'+AC.orange+'">'+c3('orange')+'</b> · <b style="color:'+AC.red+'">'+c3('red')+'</b></div></div>'; };
+    const r='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
+      head('💸','ALERT COSTO', cnt(rP['red-any'])+' VIP con costo da contenere', AC.red, 'Bonus sul GGR: 🟢 sotto 25% · 🟠 25–35% · 🔴 oltre 35% (o bonus con GGR ≤ 0). Clic su un riquadro: filtro sulla tabella e elenco dei conti.')+
+      '<div style="margin-bottom:12px">'+rb('_rM','Nel mese')+rb('_rL','Lifetime')+'</div>'+grid+
+        tileX('vip-f-risk','red-m',curR,'🔴 Rossi nel mese',AC.red,rP['red-m'],'','r')+
+        tileX('vip-f-risk','red-lt',curR,'🔴 Rossi lifetime',AC.red,rP['red-lt'],'','r')+
+        tileX('vip-f-risk','red-any',curR,'🔴 Rossi (mese o LT)',AC.red,rP['red-any'],'','r')+
+        tileX('vip-f-risk','orange-any',curR,'🟠 Arancioni o rossi',AC.orange,rP['orange-any'],'','r')+
+      '</div><div style="margin-top:8px">'+tileX('vip-f-risk','green',curR,'🟢 Verdi nel mese e lifetime',AC.green,rP.green,'','r')+'</div></div>';
     /* 3. per etichetta */
     const labs=[...new Set(B.map(function(r){ return r.label; }))].sort();
     const agg=function(list){ const o={n:list.length,dep:0,ggr:0,bon:0,ngr:0,bud:0,act:0}; list.forEach(function(r){ o.dep+=r.m.dep; o.ggr+=vipGgrOf(r.m); o.bon+=vipBonOf(r.m); o.ngr+=r.m.sNgr+r.m.cNgr; o.bud+=r._bud; if(r._idle===0) o.act++; }); return o; };
@@ -3973,20 +4035,16 @@ function renderVip(){
       .sort(function(a,b){ return b.gap-a.gap || b.dep-a.dep; })};
     const nReac=vipReacList.rows.length;
     const actPct=Math.round(cnt(buckets[0].f)/n*100);
-    const tile=function(b){ const v=cnt(b.f), on=curS===b.k, pc=Math.round(v/n*100);
-      return '<div onclick="vipSetFilter(\'vip-f-state\',\''+b.k+'\')" style="cursor:pointer;padding:10px 12px;border-radius:10px;border:1px solid '+(on?b.c:'var(--border)')+';border-left:4px solid '+b.c+';background:'+(on?b.c+'22':'rgba(148,163,184,.04)')+';transition:background .15s" onmouseover="this.style.background=\''+b.c+'1a\'" onmouseout="this.style.background=\''+(on?b.c+'22':'rgba(148,163,184,.04)')+'\'">'+
-        '<div style="font-size:11px;color:var(--text2);white-space:nowrap">'+b.t+'</div>'+
-        '<div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 6px"><span style="font-size:24px;font-weight:800;color:'+b.c+'">'+v+'</span><span style="font-size:12px;color:var(--text3)">'+pc+'%</span></div>'+
-        '<div style="height:5px;background:rgba(148,163,184,.15);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pc+'%;background:'+b.c+'"></div></div></div>'; };
+    const tile=function(b){ return tileX('vip-f-state', b.k, curS, b.t, b.c, b.f, '', 's'); };
     const f='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
       '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px"><div style="font-size:13px;font-weight:800;letter-spacing:.06em">📡 LIVE RETENTION</div>'+
         '<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(239,68,68,.12);color:#fca5a5;font-weight:600">'+idleN+' su '+B.length+' fermi nel mese</span></div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">Fermi = senza giocate né depositi in '+ml(period)+(snap.partialTo?' (mese parziale)':'')+'. Clic su un riquadro per filtrare la tabella.</div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">Fermi = senza giocate né depositi in '+ml(period)+(snap.partialTo?' (mese parziale)':'')+'. Clic su un riquadro: filtro sulla tabella e elenco dei conti.</div>'+
       /* barra di composizione */
       '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-bottom:12px">'+buckets.map(function(b){ const v=cnt(b.f); return v?'<div title="'+b.t+': '+v+'" style="width:'+(v/n*100)+'%;background:'+b.c+'"></div>':''; }).join('')+'</div>'+
       '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+buckets.map(tile).join('')+'</div>'+
       /* riattivati */
-      '<div onclick="vipReacPopup()" style="cursor:pointer;display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,.45);background:linear-gradient(90deg,rgba(56,189,248,.16),rgba(56,189,248,.04))" onmouseover="this.style.borderColor=\'#38bdf8\'" onmouseout="this.style.borderColor=\'rgba(56,189,248,.45)\'">'+
+      '<div onclick="vipInsClick(\'vip-f-state\',\'reac\')" style="cursor:pointer;display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,.45);background:linear-gradient(90deg,rgba(56,189,248,.16),rgba(56,189,248,.04))" onmouseover="this.style.borderColor=\'#38bdf8\'" onmouseout="this.style.borderColor=\'rgba(56,189,248,.45)\'">'+
         '<div style="width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(56,189,248,.22);font-size:16px">↩️</div>'+
         '<div style="flex:1"><div style="font-size:12.5px;font-weight:700">Riattivati <span style="font-weight:400;color:var(--text3);font-size:11px">· tornati attivi dopo almeno 1 mese fermi (inclusi negli attivi)</span></div>'+
           '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(nReac?'Clic per vedere chi sono e da quanto erano fermi':'Nessun VIP riattivato in '+ml(period))+'</div></div>'+
