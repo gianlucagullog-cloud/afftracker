@@ -453,7 +453,7 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   let games = { rows: {} }; let cons = { rows: {} };
   if (ids.length) {
     try { games = await vipGames(s, ids, from, yesterday); } catch (e) { log.push('watchlist giocate: ' + e.message); }
-    if (ids.length <= 400) { try { cons = await fetchConsents(s, ids); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
+    if (ids.length <= 1000) { try { cons = await fetchConsents(s, ids); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
   }
   /* da quando è in watchlist: si conserva dal documento precedente */
   const ref = fs.collection('operatorData').doc(uid + '_vip_watch');
