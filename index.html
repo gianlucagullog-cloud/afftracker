@@ -825,7 +825,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div><label class="field-label">Report</label><select class="tbl-select" id="vip-period" onchange="renderVip()"></select></div>
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
         <div><label class="field-label">ALERT AZIONE</label><select class="tbl-select" id="vip-f-action" onchange="renderVip()"><option value="">Tutti</option><option value="red">🔴 Rosso · bonus &lt; 5% GGR</option><option value="orange">🟠 Arancione · 5–15%</option><option value="green">🟢 Verde · &gt; 15%</option><option value="na">⚪ GGR ≤ 0</option></select></div>
-        <div><label class="field-label">ALERT COSTO</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-any">🔴 Rosso (mese o lifetime)</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
+        <div><label class="field-label">ALERT COSTO</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
         <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="reac">↩️ Riattivati</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option><option value="selfex">⛔ Autoesclusi</option><option value="mkt">📧 Con consenso marketing</option><option value="nomkt">🚫 Senza consensi marketing</option></select></div>
         <div><label class="field-label">Senza deposito da</label><select class="tbl-select" id="vip-nodep-days" onchange="renderVip()"><option value="7">7 giorni</option><option value="15">15 giorni</option><option value="30" selected>30 giorni</option></select></div>
         <div><label class="field-label">&nbsp;</label><button type="button" class="header-btn" id="vip-nodep-btn" onclick="vipToggleNoDep()" style="white-space:nowrap">Escludi chi non deposita: OFF</button></div>
@@ -3999,13 +3999,13 @@ function renderVip(){
       return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><div style="width:62px;font-size:11px;color:var(--text2)">'+lbl+'</div><div style="flex:1">'+bar([{t:'<25%',v:c3('green'),c:AC.green},{t:'25–35%',v:c3('orange'),c:AC.orange},{t:'>35%',v:c3('red'),c:AC.red}])+'</div>'+
         '<div style="font-size:11px;white-space:nowrap"><b style="color:'+AC.green+'">'+c3('green')+'</b> · <b style="color:'+AC.orange+'">'+c3('orange')+'</b> · <b style="color:'+AC.red+'">'+c3('red')+'</b></div></div>'; };
     const r='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
-      head('💸','ALERT COSTO', cnt(rP['red-any'])+' VIP con costo da contenere', AC.red, 'Bonus sul GGR: 🟢 sotto 25% · 🟠 25–35% · 🔴 oltre 35% (o bonus con GGR ≤ 0). Clic su un riquadro: filtro sulla tabella e elenco dei conti.')+
+      head('💸','ALERT COSTO', cnt(rP['red-m'])+' rossi nel mese', AC.red, 'Bonus sul GGR: 🟢 sotto 25% · 🟠 25–35% · 🔴 oltre 35% (o bonus con GGR ≤ 0). Clic su un riquadro: filtro sulla tabella e elenco dei conti.')+
       '<div style="margin-bottom:12px">'+rb('_rM','Nel mese')+rb('_rL','Lifetime')+'</div>'+grid+
         tileX('vip-f-risk','red-m',curR,'🔴 Rossi nel mese',AC.red,rP['red-m'],'','r')+
         tileX('vip-f-risk','red-lt',curR,'🔴 Rossi lifetime',AC.red,rP['red-lt'],'','r')+
-        tileX('vip-f-risk','red-any',curR,'🔴 Rossi (mese o LT)',AC.red,rP['red-any'],'','r')+
         tileX('vip-f-risk','orange-any',curR,'🟠 Arancioni o rossi',AC.orange,rP['orange-any'],'','r')+
-      '</div><div style="margin-top:8px">'+tileX('vip-f-risk','green',curR,'🟢 Verdi nel mese e lifetime',AC.green,rP.green,'','r')+'</div></div>';
+        tileX('vip-f-risk','green',curR,'🟢 Verdi mese e lifetime',AC.green,rP.green,'','r')+
+      '</div></div>';
     /* 3. per etichetta */
     const labs=[...new Set(B.map(function(r){ return r.label; }))].sort();
     const agg=function(list){ const o={n:list.length,dep:0,ggr:0,bon:0,ngr:0,bud:0,act:0}; list.forEach(function(r){ o.dep+=r.m.dep; o.ggr+=vipGgrOf(r.m); o.bon+=vipBonOf(r.m); o.ngr+=r.m.sNgr+r.m.cNgr; o.bud+=r._bud; if(r._idle===0) o.act++; }); return o; };
