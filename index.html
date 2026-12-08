@@ -478,6 +478,10 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <select class="tbl-select" id="af-cat-filter" onchange="renderAffiliati()"><option value="" data-i18n="allProducts">Tutti i prodotti</option></select></div>
           <div><label class="field-label" data-i18n="allNetworks">Rete</label>
             <select class="tbl-select" id="af-net-filter" onchange="renderAffiliati()"><option value="" data-i18n="allNetworks">Tutte le reti</option></select></div>
+          <div><label class="field-label">Confronta (stessi giorni)</label>
+            <select class="tbl-select" id="af-cmp" onchange="renderAffiliati()" title="Confronta il mese in corso (dal 1 a ieri) con gli stessi giorni dei mesi passati">
+              <option value="">Nessuno</option><option value="p1">Mese precedente</option><option value="a3">Media ultimi 3 mesi</option><option value="a6">Media ultimi 6 mesi</option><option value="yoy">Stesso mese anno prec.</option>
+            </select></div>
           <div><label class="field-label" data-i18n="cercaAffiliato">Cerca affiliato</label>
             <input class="tbl-search" id="af-search" placeholder="🔍 Cerca affiliato..." data-i18n-placeholder="searchAffiliate" oninput="renderAffiliati()" style="width:220px"></div>
           <div><label class="field-label">&nbsp;</label>
@@ -1887,6 +1891,39 @@ function renderOverview(){
 }
 
 let afShowTotals=false;   /* Affiliati table: period totals hidden until the user opens them */
+/* ── Confronto "stessi giorni" del mese in corso (dati: funzione Firebase, operatorData/<uid>_affsd_*) ── */
+let affSD={idx:null, months:{}, loading:false, loaded:false};
+async function affSDLoad(){
+  if(affSD.loading||affSD.loaded||!fbDb||!currentUser) return;
+  affSD.loading=true;
+  try{
+    const uid=(!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : currentUser.uid; const col=fbDb.collection('operatorData');
+    const ix=await col.doc(uid+'_affsd_index').get(); affSD.idx=ix.exists?ix.data():null;
+    if(affSD.idx){ for(const m of affSD.idx.months||[]){ const d=await col.doc(uid+'_affsd_'+m).get(); if(d.exists) affSD.months[m]=d.data(); } }
+  }catch(e){ console.warn('[affsd]', e.message); }
+  affSD.loading=false; affSD.loaded=true; renderAffiliati();
+}
+function affSDRef(mode, selCat, selNet){
+  const I=affSD.idx; if(!I) return null;
+  const prev=(I.months||[]).filter(function(m){ return m!==I.yoy; }).sort().reverse();
+  const use = mode==='p1' ? prev.slice(0,1) : mode==='a3' ? prev.slice(0,3) : mode==='a6' ? prev.slice(0,6) : (I.yoy?[I.yoy]:[]);
+  const have=use.filter(function(m){ return affSD.months[m]; }); if(!have.length) return null;
+  const agg={};
+  have.forEach(function(m){ const mm={};
+    (affSD.months[m].rows||[]).forEach(function(r){ if(selCat&&r.c!==selCat) return; if(selNet&&r.n!==selNet) return;
+      const x=mm[r.a]||(mm[r.a]={g:0,r:0,k:0}); x.g+=r.g||0; x.r+=r.r||0; x.k=Math.max(x.k,r.k||0); });
+    Object.keys(mm).forEach(function(a){ const t=agg[a]||(agg[a]={g:0,r:0,k:0}); t.g+=mm[a].g; t.r+=mm[a].r; t.k+=mm[a].k; });
+  });
+  Object.keys(agg).forEach(function(a){ agg[a].g/=have.length; agg[a].r/=have.length; agg[a].k/=have.length; });
+  return {by:agg, months:have, day:I.day, cur:I.cur};
+}
+function affDelta(cur, ref, isNum){
+  if(ref===undefined||ref===null) return '<div style="font-size:10px;color:var(--text3)">nuovo</div>';
+  if(!ref) return cur? '<div style="font-size:10px;color:#4ade80">nuovo</div>' : '';
+  const p=(cur-ref)/Math.abs(ref)*100;
+  return '<div title="Riferimento: '+(isNum?fn(Math.round(ref)):fe(ref))+'" style="font-size:10px;color:'+(p>=0?'#4ade80':'#f87171')+'">'+(p>=0?'▲':'▼')+' '+Math.abs(p).toFixed(0)+'% <span style="color:var(--text3)">('+(Math.abs(ref)<1000?Math.round(ref):fn(Math.round(ref)))+')</span></div>';
+}
+
 function renderAffiliati(){
   const ms=months();
   if(!ms.length){
@@ -1962,13 +1999,26 @@ function renderAffiliati(){
       affData=affData.filter(function(a){return a.giocato>=minGiocatoVal;});
     }
 
+    /* confronto stessi giorni (solo per il mese in corso) */
+    const cmpMode=(document.getElementById('af-cmp')||{}).value||'';
+    let REF=null, cmpNote='';
+    if(cmpMode){
+      if(!affSD.loaded){ affSDLoad(); cmpNote='Carico i dati per il confronto…'; }
+      else if(!affSD.idx){ cmpNote='Dati per il confronto non ancora disponibili: arrivano con l\'aggiornamento automatico delle 5:00.'; }
+      else if(m!==affSD.idx.cur){ cmpNote='Il confronto per stessi giorni vale per il mese in corso ('+ml(affSD.idx.cur)+'): selezionalo in "A mese".'; }
+      else { REF=affSDRef(cmpMode, selCat, selNet);
+        cmpNote = REF ? 'Confronto: 1–'+REF.day+' '+ml(m)+' vs 1–'+REF.day+' di '+(REF.months.length>1?'media '+REF.months.map(ml).join(', '):ml(REF.months[0])) : 'Nessun mese di riferimento disponibile.'; }
+    }
+    if(REF) affData.forEach(function(a){ a.ref=REF.by[a.aff]||null; a.dR=a.ref&&a.ref.r?(a.rake-a.ref.r)/Math.abs(a.ref.r):null; a.dG=a.ref&&a.ref.g?(a.giocato-a.ref.g)/Math.abs(a.ref.g):null; });
+
     const s=tblSort.affiliati;
     if(s.col){
       affData.sort(function(a,b){
         if(s.col==='aff') return a.aff.localeCompare(b.aff)*s.dir;
         const fields={rake:[a.rake,b.rake],giocato:[a.giocato,b.giocato],vinto:[a.vinto,b.vinto],
           conti:[a.conti,b.conti],tickets:[a.tickets,b.tickets],
-          payout:[a.giocato>0?a.vinto/a.giocato:0,b.giocato>0?b.vinto/b.giocato:0]};
+          payout:[a.giocato>0?a.vinto/a.giocato:0,b.giocato>0?b.vinto/b.giocato:0],
+          dR:[a.dR===null||a.dR===undefined?-1e9:a.dR, b.dR===null||b.dR===undefined?-1e9:b.dR], dG:[a.dG===null||a.dG===undefined?-1e9:a.dG, b.dG===null||b.dG===undefined?-1e9:b.dG]};
         const pair=fields[s.col]||[a.rake,b.rake];
         return (pair[1]-pair[0])*s.dir;
       });
@@ -1976,7 +2026,8 @@ function renderAffiliati(){
 
     document.getElementById('tbl-affiliati').innerHTML=`
     <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
-      ${t('rankingAffiliati')} — ${ml(m)}
+      ${t('rankingAffiliati')} — ${ml(m)}${(affSync[m]&&affSync[m].partialTo)?' (1–'+affSync[m].partialTo+')':''}
+      ${cmpNote?'<span style="text-transform:none;letter-spacing:0;font-weight:600;color:'+(REF?'#7dd3fc':'#fbbf24')+';margin-left:10px">'+cmpNote+(REF?' · ordina per <a href="#" onclick="sortBy(\'affiliati\',\'dR\');return false" style="color:var(--sky)">var. rake</a> o <a href="#" onclick="sortBy(\'affiliati\',\'dG\');return false" style="color:var(--sky)">var. giocato</a>':'')+'</span>':''}
     </div>
     <table><thead><tr>
       <th style="width:40px">${t('thRank')}</th>
@@ -1995,11 +2046,11 @@ function renderAffiliati(){
         <td><div class="aff-code" style="color:var(--sky);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(125,211,252,.3)">${a.aff}</div></td>
         <td><div style="font-size:12px;color:var(--text2);max-width:180px;overflow:hidden;text-overflow:ellipsis">${a.padre||'—'}</div></td>
         <td><span class="net-tag">${a.network||'—'}</span></td>
-        <td>${fe(a.rake)}</td>
-        <td>${fe(a.giocato)}</td>
+        <td>${fe(a.rake)}${REF?affDelta(a.rake, a.ref?a.ref.r:undefined):''}</td>
+        <td>${fe(a.giocato)}${REF?affDelta(a.giocato, a.ref?a.ref.g:undefined):''}</td>
         <td>${fe(a.vinto)}</td>
         <td><span class="${py<85?'badge-pos':py>100?'badge-neg':'badge-cat'}">${fp(py)}</span></td>
-        <td>${fn(a.conti)}</td>
+        <td>${fn(a.conti)}${REF?affDelta(a.conti, a.ref?a.ref.k:undefined, true):''}</td>
         <td>${fn(a.tickets)}</td>
       </tr>`;
     }).join('')}</tbody></table>`;

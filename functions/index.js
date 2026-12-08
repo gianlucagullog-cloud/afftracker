@@ -379,6 +379,42 @@ async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
 function addDays(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
 /* Affiliati: statistica giochi multi-livello per padre e categoria, una ricerca per promoter (come l'export_grid_stat_all) */
+function affRow(x, sk) {
+  const bet = eur(x.bet), won = eur(x.won);
+  let network;
+  if (sk.skin === 'mb') network = 'MARATHONBET_SKIN';
+  else if (sk.skin === 'tip') network = 'MARATHONBET_TIPSTER';
+  else { network = 'ALTRO_PVR'; for (const c of [x.cod_punto, x.cod_punto, x.cod_pv1, x.cod_pv2, x.cod_pv3]) { const k = String(c || '').trim().toUpperCase(); if (AFF_NETWORKS[k]) { network = AFF_NETWORKS[k]; break; } } }
+  return { cat: String(x.categoria || '').toLowerCase().trim(), aff: String(x.cod_punto).trim(), padre: String(x.punto_padre || '').trim(), network, skin: sk.skin,
+    buyIn: eur(x.BUY_IN), giocato: bet, vinto: won, ggr: r2(bet - won - eur(x.refund)), rake: eur(x.rake), tickets: +x.num_ticket || 0, conti: +x.accounts_attivi || 0, bonus: eur(x.bet_bonus) };
+}
+
+/* ── AFFILIATI · STESSI GIORNI ──
+   Per confrontare il mese in corso (dal 1 a ieri) con gli stessi giorni dei mesi passati: per ognuno dei 6 mesi
+   precedenti e per lo stesso mese dell'anno prima si scaricano i giorni dal 1 al giorno di ieri.
+   Un documento per mese: operatorData/<uid>_affsd_<YYYY-MM> {day, rows:[{a,c,n,g,r,gg,k,b}]} + indice _affsd_index. */
+async function syncAffSameDays(s, uid, log) {
+  const { yesterday } = romeDates();
+  const cur = yesterday.slice(0, 7), day = +yesterday.slice(8, 10);
+  const months = []; let p = cur; for (let i = 0; i < 6; i++) { p = prevPeriod(p); months.push(p); }
+  let yoy = cur; for (let i = 0; i < 12; i++) yoy = prevPeriod(yoy); months.push(yoy);
+  const col = fs.collection('operatorData'); const done = [];
+  for (const m of months) {
+    const last = +monthBounds(m).to.slice(8, 10); const d = Math.min(day, last);
+    const to = m + '-' + String(d).padStart(2, '0');
+    const out = [];
+    for (const sk of AFF_SKINS) {
+      const rows = await runStat(s, 'giochi', { da_data: ymd(m + '-01'), a_data: ymd(to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
+      rows.filter((x) => x.cod_punto).forEach((x) => { const r = affRow(x, sk); out.push({ a: r.aff, c: r.cat, n: r.network, g: r2(r.giocato), r: r2(r.rake), gg: r.ggr, k: r.conti, b: r2(r.bonus) }); });
+    }
+    await col.doc(uid + '_affsd_' + m).set({ userId: uid, kind: 'aff-sameday', month: m, day: d, rows: out });
+    done.push(m);
+  }
+  await col.doc(uid + '_affsd_index').set({ userId: uid, kind: 'aff-sameday-index', asOf: yesterday, cur, day, months: done, yoy });
+  log.push('affiliati stessi giorni (1–' + day + '): ' + done.length + ' mesi');
+  return { day, months: done };
+}
+
 async function syncAffiliates(s, uid, log) {
   const { yesterday } = romeDates();
   const cur = yesterday.slice(0, 7);
@@ -389,15 +425,7 @@ async function syncAffiliates(s, uid, log) {
     const fresh = {}; /* skin → righe */
     for (const sk of AFF_SKINS) {
       const rows = await runStat(s, 'giochi', { da_data: ymd(b.from), a_data: ymd(b.to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
-      fresh[sk.skin] = rows.filter((x) => x.cod_punto).map((x) => {
-        const bet = eur(x.bet), won = eur(x.won);
-        let network;
-        if (sk.skin === 'mb') network = 'MARATHONBET_SKIN';
-        else if (sk.skin === 'tip') network = 'MARATHONBET_TIPSTER';
-        else { network = 'ALTRO_PVR'; for (const c of [x.cod_punto, x.cod_punto, x.cod_pv1, x.cod_pv2, x.cod_pv3]) { const k = String(c || '').trim().toUpperCase(); if (AFF_NETWORKS[k]) { network = AFF_NETWORKS[k]; break; } } }
-        return { cat: String(x.categoria || '').toLowerCase().trim(), aff: String(x.cod_punto).trim(), padre: String(x.punto_padre || '').trim(), network, skin: sk.skin,
-          buyIn: eur(x.BUY_IN), giocato: bet, vinto: won, ggr: r2(bet - won - eur(x.refund)), rake: eur(x.rake), tickets: +x.num_ticket || 0, conti: +x.accounts_attivi || 0, bonus: eur(x.bet_bonus) };
-      });
+      fresh[sk.skin] = rows.filter((x) => x.cod_punto).map((x) => affRow(x, sk));
     }
     /* la skin PVR deve esserci sempre: se è vuota qualcosa non va e non si tocca il mese */
     if (!fresh.pvr.length) { log.push('affiliati ' + p + ': skin PVR vuota, mese non aggiornato'); continue; }
@@ -638,6 +666,10 @@ async function runSync(trigger) {
     /* 4. Watchlist (conti non VIP con depositi rilevanti) */
     try { parts.watch = { ok: true, ...(await syncWatchlist(s, uid, labels, exVip, log)) }; }
     catch (e) { logger.error('watchlist', e); parts.watch = { ok: false, error: String(e.message || e) }; errors.push('watchlist: ' + parts.watch.error); }
+
+    /* 5. Affiliati: stessi giorni dei mesi passati (per il confronto del mese in corso) */
+    try { parts.affsd = { ok: true, ...(await syncAffSameDays(s, uid, log)) }; }
+    catch (e) { logger.error('aff same days', e); parts.affsd = { ok: false, error: String(e.message || e) }; errors.push('affiliati stessi giorni: ' + parts.affsd.error); }
 
     /* 3. Affiliati */
     try { parts.aff = { ok: true, ...(await syncAffiliates(s, uid, log)) }; }
