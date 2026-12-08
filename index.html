@@ -836,6 +836,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div id="vip-wa" style="font-size:11px;color:var(--text3);margin-top:6px"></div>
     </div>
     <div id="vip-ai" style="margin-bottom:16px"></div>
+    <div id="vip-bday" style="margin-bottom:16px"></div>
     <div id="vip-churnpred" style="margin-bottom:16px"></div>
     <div id="kpi-vip" class="kpi-grid"></div>
     <div id="vip-insights"></div>
@@ -3985,7 +3986,7 @@ function renderVip(){
   })();
 
   vipAiRender(period);
-  if(typeof vipSub==="undefined" || vipSub!=="watch") vipChurnRender(period);
+  if(typeof vipSub==="undefined" || vipSub!=="watch"){ vipChurnRender(period); vipBdayRender(); }
 
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
@@ -4271,6 +4272,65 @@ function vipChurnRender(){
   el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(249,115,22,.45);border-left:4px solid #f97316">'+hdr+
     '<div style="padding:12px 18px 16px;border-top:1px solid var(--border)">'+
       '<div style="font-size:11.5px;color:var(--text3);margin-bottom:10px">Segnali che oggi pesano di più nel modello: <b style="color:var(--text)">'+imp.join(' · ')+'</b>. Esclusi gli autoesclusi e i VIP già fermi da oltre un mese. Clic su un VIP per la scheda completa. È una stima statistica: va usata per decidere chi contattare prima, non come certezza.</div>'+tbl+'</div></div>';
+}
+
+
+/* ── 🎂 COMPLEANNI: VIP e conti in Watchlist con compleanno oggi e nei prossimi 7 giorni.
+   La funzione delle 5:00 salva solo giorno e mese (cons.bd = 'MM-DD'). Esclusi gli autoesclusi;
+   senza consenso marketing solo auguri personali, nessun bonus. ── */
+let vipBdayOpen=false;
+function vipBdayToggle(){ vipBdayOpen=!vipBdayOpen; vipBdayRender(); }
+function vipBdayList(){
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const t0=new Date(today+'T12:00:00Z'); const Y=t0.getUTCFullYear();
+  const leap=function(y){ return (y%4===0&&y%100!==0)||y%400===0; };
+  /* giorni da oggi al prossimo compleanno (0 = oggi); il 29/02 negli anni non bisestili si festeggia il 28/02 */
+  const inDays=function(bd){ const mm=+bd.slice(0,2), dd=+bd.slice(3,5);
+    for(const y of [Y,Y+1]){ const d=(mm===2&&dd===29&&!leap(y))?28:dd; const t=new Date(Date.UTC(y,mm-1,d,12)); const n=Math.round((t-t0)/864e5); if(n>=0) return n; } return 999; };
+  const M=(vipSetMain&&vipSetMain.meta)||vipMeta||{}; const lab=M.labels||{};
+  const consM=(M.cons&&M.cons.rows)||{};
+  const isSE=function(c){ return !!(c&&(c.tr||(c.se&&c.se.length))); };
+  const out=[]; let withBd=0, n=0;
+  Object.keys(lab).forEach(function(id){ n++; const c=consM[id]; if(!c||!c.bd) return; withBd++; if(isSE(c)) return;
+    const d=inDays(c.bd); if(d>7) return;
+    const lt=(M.lt&&M.lt[id])||{}; const di=typeof vipDepInfo==='function'?vipDepInfo(id):null;
+    out.push({id:id, nick:lt.nick||'', label:lab[id], vip:true, d:d, bd:c.bd, ngr:(lt.sNgr||0)+(lt.cNgr||0), dep:lt.dep||0, days:di&&di.days!=null?di.days:null, e:!!c.e, s:!!c.s}); });
+  ((vipWatch&&vipWatch.rows)||[]).forEach(function(r){ if(lab[r.id]) return; const c=r.cons; if(!c||!c.bd) return; if(isSE(c)) return;
+    const d=inDays(c.bd); if(d>7) return;
+    out.push({id:r.id, nick:r.nick||'', label:'Watchlist', vip:false, d:d, bd:c.bd, depM:r.depM||0, avg:r.avg||0, e:!!c.e, s:!!c.s}); });
+  out.sort(function(a,b){ return a.d-b.d || (b.vip-a.vip) || ((b.ngr||b.depM||0)-(a.ngr||a.depM||0)); });
+  return {rows:out, withBd:withBd, n:n, t0:t0};
+}
+function vipBdayRender(){
+  const el=document.getElementById('vip-bday'); if(!el) return;
+  if(!vipMeta||!vipMeta.labels){ el.innerHTML=''; return; }
+  const B=vipBdayList(); const R=B.rows; const today=R.filter(function(r){ return r.d===0; });
+  const GG=['dom','lun','mar','mer','gio','ven','sab'];
+  const when=function(r){ if(r.d===0) return '<b style="color:#f472b6">Oggi</b>'; if(r.d===1) return 'Domani';
+    const t=new Date(B.t0.getTime()+r.d*864e5); return GG[t.getUTCDay()]+' '+r.bd.slice(3,5)+'/'+r.bd.slice(0,2); };
+  const mk=function(r){ return (r.e||r.s) ? '<span style="color:#4ade80">✅ '+[r.e?'email':'',r.s?'SMS':''].filter(Boolean).join(' + ')+'</span> · auguri anche con bonus o omaggio'
+    : '<span style="color:#fbbf24">⚠️ nessun consenso marketing</span> · solo auguri personali, niente bonus né promozioni'; };
+  const nickH=function(r){ return '<span class="aff-code" style="color:'+(r.vip?'var(--sky)':'#a78bfa')+'">'+vipEsc(r.nick||('#'+r.id))+'</span>'; };
+  const todayTxt = !B.withBd ? '<span style="color:var(--text3)">Le date arrivano con l\'aggiornamento automatico delle 5:00.</span>'
+    : (today.length ? today.map(function(r){ return '🎉 '+nickH(r)+' <span style="font-size:10px;color:var(--text3)">'+vipEsc(r.label||'')+'</span>'; }).join(' &nbsp; ') : '<span style="color:var(--text3)">Nessun compleanno oggi.</span>');
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipBdayToggle()" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(244,114,182,.14),rgba(244,114,182,.03))">'+
+    '<span style="font-size:11px;color:#f9a8d4;display:inline-block;transition:transform .15s;transform:rotate('+(vipBdayOpen?'90':'0')+'deg)">▶</span>'+
+    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🎂 COMPLEANNI</span>'+
+    '<span style="font-size:12px;flex:1;min-width:200px">'+todayTxt+'</span>'+
+    '<span style="font-size:11px;color:var(--text3)">prossimi 7 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0; }).length+'</b></span>'+
+    '<button type="button" class="header-btn" onclick="vipBdayToggle()" style="padding:4px 12px;font-size:11px;border-color:#f472b6">'+(vipBdayOpen?'Chiudi ▲':'Apri ▼')+'</button></div>';
+  let body='';
+  if(vipBdayOpen){
+    body='<div style="padding:10px 16px 14px;border-top:1px solid var(--border)">'+
+      (R.length?'<div style="overflow:auto;max-height:420px"><table style="width:100%;font-size:12.5px"><thead><tr><th>Quando</th><th>Conto</th><th>Etichetta</th><th class="th-num">Valore</th><th class="th-num">Gg senza dep.</th><th>Consensi e cosa fare</th></tr></thead><tbody>'+
+        R.map(function(r){ return '<tr'+(r.vip?' class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+r.id+'\')"':'')+'>'+
+          '<td style="white-space:nowrap">'+when(r)+'</td><td>'+nickH(r)+'</td><td style="font-size:11px;color:var(--text3)">'+vipEsc(r.label||'')+'</td>'+
+          '<td class="td-num" style="white-space:nowrap">'+(r.vip?'NGR LT <b>'+fe(r.ngr)+'</b>':'Dep. mese <b>'+fe(r.depM)+'</b>')+'</td>'+
+          '<td class="td-num">'+(r.days==null?'—':r.days)+'</td><td style="font-size:11.5px">'+mk(r)+'</td></tr>'; }).join('')+
+        '</tbody></table></div>':'<div style="font-size:12px;color:var(--text3)">Nessun compleanno nei prossimi 7 giorni.</div>')+
+      '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">VIP e conti in Watchlist · '+B.withBd+' VIP su '+B.n+' con data di nascita in webanagrafica · esclusi gli autoesclusi · si conserva solo giorno e mese. Clic su un VIP per la scheda.</div></div>';
+  }
+  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(244,114,182,.45);border-left:4px solid #f472b6">'+hdr+body+'</div>';
 }
 
 function vipAiPeriod(){ return (typeof vipSub!=='undefined' && vipSub==='watch' && vipWatch) ? vipWatch.month : document.getElementById('vip-period').value; }
@@ -4751,6 +4811,7 @@ function openVipPopup(id){
         : (s.prods&&s.prods.length ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid #f59e0b;color:#fcd34d"><b>⚠️ Autoescluso su alcuni prodotti:</b> '+s.prods.map(function(k){ return k+' · '+(VIP_SE_LBL[k]||''); }).join('; ')+'<div style="margin-top:4px">📅 '+vipSeEndTxt(id,true)+'</div></div>'
         : '<div style="font-size:13px;color:#4ade80">✅ Nessuna autoesclusione (né trasversale né per prodotto)</div>');
       return '<div style="border:1px solid var(--border);border-left:3px solid #a78bfa;border-radius:8px;padding:10px 14px;margin-bottom:12px">'+head+
+        (c.bd?'<div style="font-size:13px;margin-bottom:8px">🎂 Compleanno: <b>'+c.bd.slice(3,5)+'/'+c.bd.slice(0,2)+'</b></div>':'')+
         '<div style="display:flex;gap:22px;flex-wrap:wrap;margin-bottom:10px">'+yn(c.e,'Marketing email (newsletter)')+yn(c.s,'Marketing SMS')+yn(c.ch,'Marketing chat')+yn(c.pr,'Profilazione')+'</div>'+se+'</div>';
     })();
   const kpi=lights+'<div class="kpi-grid" style="margin-bottom:14px">'+

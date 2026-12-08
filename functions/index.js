@@ -177,7 +177,21 @@ async function fetchLimits(s, ids) {
 }
 
 /* ── consensi e autoesclusione (solo questi campi: nessun dato anagrafico esce da webanagrafica) ── */
-async function fetchConsents(s, ids) {
+/* compleanno: si tiene solo giorno e mese ('MM-DD'), mai l'anno */
+const BD_KEY = /nascit|birth/i;
+function bdOf(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const t = String(v).trim(); let m;
+  if ((m = t.match(/^(\d{4})-?(\d{2})-?(\d{2})/))) return okBd(m[2], m[3]);          /* 1980-05-12, 19800512, ISO */
+  if ((m = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/))) return okBd(m[2], m[1]); /* 12/05/1980 */
+  if (/^\d{11,13}$/.test(t)) { const d = new Date(+t); return okBd(d.getUTCMonth() + 1, d.getUTCDate()); }
+  return null;
+}
+function okBd(mm, dd) { mm = +mm; dd = +dd; return mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 ? String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0') : null; }
+function bdFromRow(o) { for (const k of Object.keys(o || {})) if (BD_KEY.test(k)) { const b = bdOf(o[k]); if (b) return b; } return null; }
+let bdKeysLogged = false;
+
+async function fetchConsents(s, ids, log) {
   const rows = {}; let err = 0, seq = Date.now();
   await pool(ids, 4, async (id) => {
     try {
@@ -189,6 +203,8 @@ async function fetchConsents(s, ids) {
       const r = { e: +o.flagNewsLetter || +o.flagNewsLetterMark ? 1 : 0, s: +o.flagSms ? 1 : 0, ch: +o.flagMarketingChat ? 1 : 0, pr: +o.flagProfilazione ? 1 : 0, tr: +o.isAutoesclusoTrasversale ? +o.isAutoesclusoTrasversale : 0 };
       const se = SE_PRODUCTS.filter((k) => +o['selfExclusion' + k]); if (se.length) r.se = se;
       if (+o.idTipoAutoesclusione) r.ae = { t: o.descrTipoAutoesclusione || '', da: o.dataInizioAutoesclusione || '', a: o.dataFineAutoesclusione || '' };
+      const bd = bdFromRow(o); if (bd) r.bd = bd;
+      else if (log && !bdKeysLogged) { bdKeysLogged = true; log.push('compleanno: campo non trovato nella scheda conto (campi: ' + Object.keys(o).filter((k) => /dat|nasc|birth/i.test(k)).join(', ') + ')'); }
       rows[id] = r;
     } catch (e) { err++; }
   });
@@ -457,9 +473,10 @@ async function syncLabels(s, metaRef, labels, log) {
     await new Promise((ok) => setTimeout(ok, 2000));
   }
   if (!rows) throw new Error('elenco etichette non ricevuto');
-  const next = {}; const exVip = [];
+  const next = {}; const exVip = []; const bdays = {};
   rows.forEach((x) => {
     const id = String(x.id_conto || ''); if (!id) return;
+    const bd = bdFromRow(x); if (bd) bdays[id] = bd;
     const et = String(x.v_etichette || '').split(',').map((v) => v.trim());
     const cur = labels[id]; const curId = Object.keys(VIP_LABEL_IDS).find((k) => VIP_LABEL_IDS[k] === cur);
     const pick = curId && et.includes(curId) ? curId : VIP_LABEL_ORDER.find((k) => et.includes(k));
@@ -474,7 +491,7 @@ async function syncLabels(s, metaRef, labels, log) {
   const changed = Object.keys(next).filter((id) => labels[id] && labels[id] !== next[id]);
   if (added.length || removed.length || changed.length) await metaRef.update({ 'meta.labels': next });
   log.push('etichette: ' + n + ' VIP (+' + added.length + ' nuovi, −' + removed.length + ' tolti, ' + changed.length + ' cambiati)');
-  return { labels: next, added, removed, changed, exVip };
+  return { labels: next, added, removed, changed, exVip, bdays };
 }
 
 /* ── WATCHLIST: conti NON etichettati VIP (né EX VIP), esclusa la rete PVR, che ieri hanno depositato almeno 300 €
@@ -519,7 +536,7 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   let games = { rows: {} }; let cons = { rows: {} };
   if (ids.length) {
     try { games = await vipGames(s, ids, from, yesterday); } catch (e) { log.push('watchlist giocate: ' + e.message); }
-    if (ids.length <= 1000) { try { cons = await fetchConsents(s, ids); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
+    if (ids.length <= 1000) { try { cons = await fetchConsents(s, ids, log); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
   }
   /* GGR negli ultimi 7, 30 e 90 giorni (filtro GGR della Watchlist) */
   const gw = {};
@@ -630,7 +647,7 @@ async function runSync(trigger) {
     const metaRef = fs.collection('operatorData').doc(uid + '_vip_meta');
     const snap = await metaRef.get();
     const meta = (snap.exists && snap.data().meta) || {};
-    let labels = meta.labels || {}; let exVip = [];
+    let labels = meta.labels || {}; let exVip = []; let labBd = {};
     ids = Object.keys(labels);
     if (!ids.length) throw new Error('Nessun VIP in vipMeta.labels');
     s = await login(log);
@@ -638,14 +655,17 @@ async function runSync(trigger) {
     /* 0. elenco VIP dalle etichette di webanagrafica (prima di tutto, così i nuovi VIP hanno subito i dati) */
     try {
       const lab = await syncLabels(s, metaRef, labels, log);
-      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels; exVip = lab.exVip || [];
+      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels; exVip = lab.exVip || []; labBd = lab.bdays || {};
       parts.etichette = { ok: true, added: lab.added, removed: lab.removed, changed: lab.changed };
     } catch (e) { parts.etichette = { ok: false, error: String(e.message || e) }; errors.push('etichette: ' + parts.etichette.error); }
 
     /* 1. limiti, consensi, autoesclusioni */
     try {
       const lim = await fetchLimits(s, ids); log.push('limiti: ' + Object.keys(lim.rows).length + ' (errori ' + lim.err + ')');
-      const cons = await fetchConsents(s, ids); log.push('consensi: ' + Object.keys(cons.rows).length + ' (errori ' + cons.err + ')');
+      const cons = await fetchConsents(s, ids, log); log.push('consensi: ' + Object.keys(cons.rows).length + ' (errori ' + cons.err + ')');
+      /* compleanni (giorno e mese): dalla scheda conto, altrimenti dall'elenco etichette */
+      Object.keys(cons.rows).forEach((id) => { if (!cons.rows[id].bd && labBd[id]) cons.rows[id].bd = labBd[id]; });
+      log.push('compleanni: ' + Object.values(cons.rows).filter((r) => r.bd).length + ' su ' + Object.keys(cons.rows).length + ' VIP');
       /* si salva solo se almeno il 90% dei VIP è stato letto */
       if (Object.keys(lim.rows).length < ids.length * 0.9 || Object.keys(cons.rows).length < ids.length * 0.9) throw new Error('limiti/consensi incompleti, non salvati');
       const asOf = new Date().toISOString().slice(0, 10);
