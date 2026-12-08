@@ -702,7 +702,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
               <select class="tbl-select" id="pnl-channel" onchange="renderPnl()">
                 <option value="TOTAL">TOTAL</option>
                 <option value="ONLINE">ONLINE</option>
-                <option value="PVR">PVR</option>
+                <option value="PVR">PVR · Tango</option>
               </select></div>
             <div><label class="field-label" data-i18n="segmento">Segmento</label>
               <select class="tbl-select" id="pnl-segment" onchange="renderPnl()">
@@ -5008,7 +5008,7 @@ const PNL_ROWS = [
     'Affiliates revenue share','PVR Agent Comission','Contribution NGR - Direct Costs'
   ]},
   {type:'group', label:'Marketing', summaryLabel:'Marketing', children:[
-    'Branding & PVR Onboarding','Hospitality','SEO Link Building','Flat Fee','Turnover Fee','CPA'
+    'Brand awarness','Branding & PVR Onboarding','Hospitality','SEO Link Building','Flat Fee','Turnover Fee','CPA'
   ]},
   {type:'row', label:'Gross Profit after Marketing'},
   {type:'group', label:'Fixed Costs', summaryLabel:'FIX COST', children:[
@@ -8024,121 +8024,159 @@ function vipRangeRender(){
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', drInit); else drInit();
 
 /* ═════════ P&L · ANALISI AI (analista finanziario + CEO) ═════════
-   Mese di riferimento = "A mese" dei filtri; periodo = Da mese → A mese; rispetta Canale e Segmento.
-   Parte automatica (calcolata qui) + commento di Claude in due voci: analista finanziario e CEO. */
+   Mese di riferimento = "A mese" dei filtri; rispetta Canale (Totale / Online / PVR = Tango PVR Network) e Segmento.
+   Il forecast si usa SOLO per: incidenza bonus sul GGR, EBITDA, Wages, costi marketing.
+   Per tutti gli altri costi si confronta solo l'incidenza sul GGR (actual vs forecast), mai gli importi.
+   Online / PVR: i costi della rete non selezionata sono già esclusi nel file P&L (es. PVR Agent Comission solo PVR,
+   revenue share affiliati e marketing solo Online). I costi fissi esistono solo sul Totale: per canale/segmento
+   sono ripartiti in quota GGR e l'EBITDA è stimato = Gross Profit after Marketing − quota costi fissi. */
 let pnlAiOpen=false, pnlAiState=null;
-const PNL_AI_KEY=['Turnover','GGR/Rake','Margin','BONUS COST','Gaming Taxes','NGR 1st Level','Direct Costs','NGR 2nd Level','Partners Direct Costs','Marketing','Gross Profit after Marketing','FIX COST','TOTAL COSTS','EBITDA','P&L','FTD','UPC','Deposits','Cash Flow (Deposit - Withdraw)'];
-const PNL_AI_COSTS=['BONUS COST','Gaming Taxes','Direct Costs','Partners Direct Costs','Marketing','FIX COST','TOTAL COSTS','CIT'];
+const PNL_AI_FIX=(function(){ const g=PNL_ROWS.find(function(r){ return r.label==='Fixed Costs'; }); return ['FIX COST'].concat(g?g.children:[]); })();
+const PNL_AI_ROWS=['Turnover','GGR/Rake','Margin','BONUS COST','Gaming Taxes','NGR 1st Level','Direct Costs','NGR 2nd Level','Partners Direct Costs','Marketing','Gross Profit after Marketing','FIX COST','EBITDA','FTD','UPC','Deposits','Cash Flow (Deposit - Withdraw)'];
+const PNL_AI_COSTS=['BONUS COST','Gaming Taxes','Direct Costs','Partners Direct Costs','Marketing','FIX COST'];
+const PNL_AI_CH={TOTAL:'Totale', ONLINE:'Online', PVR:'PVR · Tango PVR Network'};
 function pnlAiShift(m,n){ const a=m.split('-').map(Number); const d=new Date(a[0],a[1]-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+/* valore con ripartizione dei costi fissi per canale/segmento (quota GGR) */
+function pnlAiVal(mm, c, sg, met, l){
+  const v=pnlVal(mm, c, sg, met, l);
+  if(v!==null || (c==='TOTAL'&&sg==='TOTAL')) return v;
+  const share=function(){ const gt=pnlVal(mm,'TOTAL','TOTAL',met,'GGR/Rake'), gc=pnlVal(mm,c,sg,met,'GGR/Rake'); return (gt&&gc!==null)?gc/gt:null; };
+  if(PNL_AI_FIX.includes(l)){ const t=pnlVal(mm,'TOTAL','TOTAL',met,l), s=share(); return (t===null||s===null)?null:t*s; }
+  if(l==='EBITDA'){ const gp=pnlVal(mm,c,sg,met,'Gross Profit after Marketing'), fx=pnlAiVal(mm,c,sg,met,'FIX COST'); return (gp===null||fx===null)?null:gp-fx; }
+  return null;
+}
 function pnlAiAnalyze(filtMs, ch, seg){
   if(!filtMs||!filtMs.length) return null;
   const m=filtMs[filtMs.length-1], all=pnlMonths();
-  const A=function(mm,l,c,sg){ return pnlVal(mm, c||ch, sg||seg, 'actuals', l); };
-  const F=function(mm,l,c,sg){ return pnlVal(mm, c||ch, sg||seg, 'fcst', l); };
+  const A=function(mm,l,c,sg){ return pnlAiVal(mm, c||ch, sg||seg, 'actuals', l); };
+  const F=function(mm,l,c,sg){ return pnlAiVal(mm, c||ch, sg||seg, 'fcst', l); };
   const prev=pnlAiShift(m,-1), yoy=pnlAiShift(m,-12);
   const base3=[1,2,3].map(function(i){ return pnlAiShift(m,-i); }).filter(function(x){ return pnlDb[x]; });
   const sum=function(ms,f,l){ let t=0,n=0; ms.forEach(function(x){ const v=f(x,l); if(v!==null){ t+=v; n++; } }); return n?t:null; };
   const avg=function(ms,f,l){ const v=ms.map(function(x){ return f(x,l); }).filter(function(v){ return v!==null; }); return v.length?v.reduce(function(a,b){return a+b;},0)/v.length:null; };
   const ytd=all.filter(function(x){ return x.slice(0,4)===m.slice(0,4) && x<=m; });
+  const allocated=(ch!=='TOTAL'||seg!=='TOTAL') && pnlVal(m,ch,seg,'actuals','EBITDA')===null;
   const k={};
-  PNL_AI_KEY.forEach(function(l){
-    const pct=(l==='Margin');
-    k[l]={act:A(m,l), fc:F(m,l), prev:pnlDb[prev]?A(prev,l):null, yoy:pnlDb[yoy]?A(yoy,l):null, avg3:avg(base3,A,l),
-      rAct:pct?avg(filtMs,A,l):sum(filtMs,A,l), rFc:pct?avg(filtMs,F,l):sum(filtMs,F,l),
-      yAct:pct?avg(ytd,A,l):sum(ytd,A,l), yFc:pct?avg(ytd,F,l):sum(ytd,F,l)};
-  });
-  const g=k['GGR/Rake'].act;
-  const ratio=function(l){ const v=k[l]&&k[l].act; return (v===null||v===undefined||!g)?null:v/g; };
-  const ratios={bonus:ratio('BONUS COST'), tasse:ratio('Gaming Taxes'), diretti:ratio('Direct Costs'), partner:ratio('Partners Direct Costs'), marketing:ratio('Marketing'), fissi:ratio('FIX COST'), ebitda:ratio('EBITDA'), ngr2:ratio('NGR 2nd Level')};
-  /* scostamenti delle singole voci di costo vs forecast (mese e periodo) */
+  PNL_AI_ROWS.forEach(function(l){ const pct=(l==='Margin');
+    k[l]={act:A(m,l), prev:pnlDb[prev]?A(prev,l):null, yoy:pnlDb[yoy]?A(yoy,l):null, avg3:avg(base3,A,l), yAct:pct?avg(ytd,A,l):sum(ytd,A,l)}; });
+  const g=k['GGR/Rake'].act, gF=F(m,'GGR/Rake');
+  const yG=sum(ytd,A,'GGR/Rake'), yGF=sum(ytd,F,'GGR/Rake');
+  /* incidenza sul GGR: actual vs forecast (per tutte le voci di costo) */
+  const inc=function(l){ const a=A(m,l), f=F(m,l); const ia=(a===null||!g)?null:a/g, ifc=(f===null||!gF)?null:f/gF;
+    const ya=sum(ytd,A,l), yf=sum(ytd,F,l);
+    return {l:l, act:a, ia:ia, ifc:ifc, dpt:(ia!==null&&ifc!==null)?(ia-ifc)*100:null, imp:(ia!==null&&ifc!==null&&g)?(ia-ifc)*g:null,
+      yia:(ya===null||!yG)?null:ya/yG, yifc:(yf===null||!yGF)?null:yf/yGF}; };
+  const groups=PNL_AI_COSTS.map(inc);
   const lines=[];
   PNL_ROWS.forEach(function(r){ if(r.type!=='group'||r.label==='Transactions') return; r.children.forEach(function(c){
     if(c==='Contribution NGR - Direct Costs') return;
-    const a=A(m,c), f=F(m,c), ra=sum(filtMs,A,c), rf=sum(filtMs,F,c);
-    if(a===null&&f===null&&ra===null) return;
-    lines.push({l:c, grp:r.label, act:a||0, fc:f||0, d:(a||0)-(f||0), rAct:ra||0, rFc:rf||0, rd:(ra||0)-(rf||0)}); }); });
-  const over=lines.filter(function(x){ return x.d>500; }).sort(function(a,b){ return b.d-a.d; });
-  const save=lines.filter(function(x){ return x.d<-500; }).sort(function(a,b){ return a.d-b.d; });
-  /* canali e segmenti */
-  const split=function(dim){ return dim.map(function(x){ const c=x[0], sg=x[1];
-    const o={name:x[2]}; ['GGR/Rake','NGR 1st Level','NGR 2nd Level','Gross Profit after Marketing','Margin','Turnover'].forEach(function(l){ o[l]={act:A(m,l,c,sg), fc:F(m,l,c,sg), prev:pnlDb[prev]?A(prev,l,c,sg):null}; }); return o; }); };
-  const chans=split([['ONLINE',seg,'Online'],['PVR',seg,'PVR']]);
+    const x=inc(c); if(!x.act&&!F(m,c)) return; x.grp=r.label; lines.push(x); }); });
+  const worse=lines.filter(function(x){ return x.imp!==null&&x.imp>300; }).sort(function(a,b){ return b.imp-a.imp; });
+  const better=lines.filter(function(x){ return x.imp!==null&&x.imp<-300; }).sort(function(a,b){ return a.imp-b.imp; });
+  /* le sole quattro voci confrontate in valore con il forecast */
+  const fv=function(l){ return {l:l, act:A(m,l), fc:F(m,l), yAct:sum(ytd,A,l), yFc:sum(ytd,F,l)}; };
+  const fc={ebitda:fv('EBITDA'), wages:fv('Wages'), marketing:fv('Marketing'), bonus:inc('BONUS COST')};
+  /* canali e segmenti (senza forecast) */
+  const split=function(dim){ return dim.map(function(x){ const c=x[0], sg=x[1]; const o={name:x[2]};
+    ['GGR/Rake','NGR 2nd Level','Gross Profit after Marketing','EBITDA','Margin','BONUS COST'].forEach(function(l){ o[l]={act:A(m,l,c,sg), prev:pnlDb[prev]?A(prev,l,c,sg):null}; }); return o; }); };
+  const chans=split([['ONLINE',seg,'Online'],['PVR',seg,'PVR · Tango']]);
   const segs=split([[ch,'SPORT','Sport'],[ch,'CASINO','Casino']]);
-  const trend=all.filter(function(x){ return x<=m; }).slice(-6).map(function(x){ return {m:x, ggr:A(x,'GGR/Rake'), ebitda:A(x,'EBITDA'), ebitdaFc:F(x,'EBITDA'), margin:A(x,'Margin')}; });
+  const trend=all.filter(function(x){ return x<=m; }).slice(-6).map(function(x){ const gg=A(x,'GGR/Rake'), b=A(x,'BONUS COST'); return {m:x, ggr:gg, ebitda:A(x,'EBITDA'), ebitdaFc:F(x,'EBITDA'), margin:A(x,'Margin'), bonusPct:(b===null||!gg)?null:b/gg}; });
   /* segnali */
   const S=[]; const d=function(a,b){ return (a===null||b===null||!b)?null:(a-b)/Math.abs(b); };
   const push=function(sev,icon,t){ S.push({sev:sev,icon:icon,t:t}); };
-  const E=k['EBITDA'];
-  if(E.act!==null&&E.fc!==null){ const gap=E.act-E.fc; push(gap>=0?1:(gap<-Math.abs(E.fc)*0.15?3:2), gap>=0?'✅':'⚠️','EBITDA '+fe(E.act)+' vs forecast '+fe(E.fc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+(E.fc?', '+vipPctSigned(gap/Math.abs(E.fc)):'')+').'); }
-  if(E.act!==null&&E.act<0) push(E.fc!==null&&E.act>=E.fc?2:3,'🔻','EBITDA ancora negativo nel mese: '+fe(E.act)+(E.yAct!==null&&ytd.length>1?' · da inizio anno '+fe(E.yAct):'')+'.');
-  const G=k['GGR/Rake'];
-  if(G.act!==null&&G.fc!==null){ const r=d(G.act,G.fc); push(r>=0?1:(r<-0.1?3:2), r>=0?'📈':'📉','GGR/Rake '+fe(G.act)+' vs forecast '+fe(G.fc)+' ('+vipPctSigned(r)+')'+(G.prev!==null?', vs mese prec. '+vipPctSigned(d(G.act,G.prev)):'')+(G.yoy!==null?', vs anno prec. '+vipPctSigned(d(G.act,G.yoy)):'')+'.'); }
-  const Mg=k['Margin'];
-  if(Mg.act!==null&&Mg.avg3!==null){ const dd=(Mg.act-Mg.avg3)*100; push(dd>=-0.3?1:(dd<-1?3:2), '🎯','Margin '+fp(Mg.act*100)+' vs media 3 mesi '+fp(Mg.avg3*100)+' ('+(dd>=0?'+':'−')+Math.abs(dd).toFixed(1)+' pt)'+(Mg.fc!==null?', forecast '+fp(Mg.fc*100):'')+'.'); }
-  if(ratios.bonus!==null) push(ratios.bonus>0.25?3:(ratios.bonus>0.18?2:1), '🎁','Costo bonus '+fp(ratios.bonus*100)+' del GGR ('+fe(k['BONUS COST'].act)+')'+(k['BONUS COST'].fc!==null?', forecast '+fe(k['BONUS COST'].fc):'')+'.');
-  if(ratios.marketing!==null) push(ratios.marketing>0.25?3:(ratios.marketing>0.15?2:1), '📣','Marketing '+fp(ratios.marketing*100)+' del GGR ('+fe(k['Marketing'].act)+').');
-  if(over[0]) push(over[0].d>Math.max(5000,Math.abs(over[0].fc)*0.3)?3:2,'💸','Voce più sopra forecast: '+over[0].l+' '+fe(over[0].act)+' vs '+fe(over[0].fc)+' (+'+fe(over[0].d)+').');
-  if(E.yAct!==null&&E.yFc!==null&&ytd.length>1){ const gap=E.yAct-E.yFc; push(gap>=0?1:2, '🗓️','EBITDA da inizio anno ('+ytd.length+' mesi) '+fe(E.yAct)+' vs forecast '+fe(E.yFc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+').'); }
-  const cf=k['Cash Flow (Deposit - Withdraw)'];
-  if(cf.act!==null&&cf.act<0) push(2,'💶','Cash flow depositi − prelievi negativo: '+fe(cf.act)+'.');
+  const est=allocated?' <span style="color:var(--text3)">(stimato: costi fissi in quota GGR)</span>':'';
+  const E=fc.ebitda;
+  if(E.act!==null&&E.act<0) push(E.fc!==null&&E.act>=E.fc?2:3,'🔻','EBITDA negativo nel mese: '+fe(E.act)+(E.yAct!==null&&ytd.length>1?' · da inizio anno '+fe(E.yAct):'')+'.'+est);
+  if(E.act!==null&&E.fc!==null){ const gap=E.act-E.fc; push(gap>=0?1:(gap<-Math.abs(E.fc)*0.15?3:2), gap>=0?'✅':'⚠️','EBITDA '+fe(E.act)+' vs forecast '+fe(E.fc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+').'+est); }
+  if(E.yAct!==null&&E.yFc!==null&&ytd.length>1){ const gap=E.yAct-E.yFc; push(gap>=0?1:2,'🗓️','EBITDA da inizio anno ('+ytd.length+' mesi) '+fe(E.yAct)+' vs forecast '+fe(E.yFc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+').'+est); }
+  const B=fc.bonus; if(B.ia!==null) push(B.dpt!==null&&B.dpt>2?3:(B.dpt!==null&&B.dpt>0.5?2:1),'🎁','Incidenza bonus '+fp(B.ia*100)+' del GGR'+(B.ifc!==null?' vs forecast '+fp(B.ifc*100)+' ('+(B.dpt>=0?'+':'−')+Math.abs(B.dpt).toFixed(1)+' pt)':'')+' · '+fe(B.act)+'.');
+  const Mk=fc.marketing; if(Mk.act!==null&&Mk.act!==0){ const gap=Mk.fc!==null?Mk.act-Mk.fc:null; const ia=g?Mk.act/g:null;
+    push(gap!==null&&gap>Math.abs(Mk.fc)*0.1?2:1,'📣','Marketing '+fe(Mk.act)+(Mk.fc!==null?' vs forecast '+fe(Mk.fc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+')':'')+(ia!==null?' · '+fp(ia*100)+' del GGR':'')+'.'); }
+  const W=fc.wages; if(W.act!==null&&W.fc!==null){ const gap=W.act-W.fc; push(gap>Math.abs(W.fc)*0.05?2:1,'👥','Wages '+fe(W.act)+' vs forecast '+fe(W.fc)+' ('+(gap>=0?'+':'−')+fe(Math.abs(gap))+')'+(allocated?' (quota GGR)':'')+'.'); }
+  worse.slice(0,2).forEach(function(x){ push(x.dpt>1?3:2,'💸','Incidenza più alta del forecast: '+x.l+' '+fp(x.ia*100)+' del GGR vs '+fp(x.ifc*100)+' (+'+x.dpt.toFixed(1)+' pt ≈ '+fe(x.imp)+').'); });
+  const G=k['GGR/Rake']; if(G.act!==null&&(G.prev!==null||G.yoy!==null)){ const r=d(G.act,G.prev); push(r!==null&&r<-0.15?3:(r!==null&&r<0?2:1), r!==null&&r<0?'📉':'📈','GGR/Rake '+fe(G.act)+(G.prev!==null?' · vs mese prec. '+vipPctSigned(r):'')+(G.yoy!==null?' · vs anno prec. '+vipPctSigned(d(G.act,G.yoy)):'')+'.'); }
+  const Mg=k['Margin']; if(Mg.act!==null&&Mg.avg3!==null){ const dd=(Mg.act-Mg.avg3)*100; push(dd>=-0.3?1:(dd<-1?3:2),'🎯','Margin '+fp(Mg.act*100)+' vs media 3 mesi '+fp(Mg.avg3*100)+' ('+(dd>=0?'+':'−')+Math.abs(dd).toFixed(1)+' pt).'); }
+  const cf=k['Cash Flow (Deposit - Withdraw)']; if(cf.act!==null&&cf.act<0) push(2,'💶','Cash flow depositi − prelievi negativo: '+fe(cf.act)+'.');
   S.sort(function(a,b){ return b.sev-a.sev; });
-  return {m:m, from:filtMs[0], n:filtMs.length, ch:ch, seg:seg, prev:pnlDb[prev]?prev:null, yoy:pnlDb[yoy]?yoy:null, base3:base3, ytd:ytd, k:k, ratios:ratios, over:over, save:save, lines:lines, chans:chans, segs:segs, trend:trend, signals:S};
+  return {m:m, from:filtMs[0], n:filtMs.length, ch:ch, seg:seg, allocated:allocated, prev:pnlDb[prev]?prev:null, yoy:pnlDb[yoy]?yoy:null, ytd:ytd, k:k, g:g, groups:groups, lines:lines, worse:worse, better:better, fc:fc, chans:chans, segs:segs, trend:trend, signals:S};
 }
 function pnlAiToggle(){ pnlAiOpen=!pnlAiOpen; renderPnl(); }
 function pnlAiRun(){ pnlAiState=null; renderPnl(); }
+function pnlAiSetCh(c){ const s=document.getElementById('pnl-channel'); if(s){ s.value=c; renderPnl(); } }
 function pnlAiRender(filtMs, ch, seg){
   const el=document.getElementById('pnl-ai'); if(!el) return;
   const key=filtMs.join(',')+'|'+ch+'|'+seg+'|'+pnlMonths().length;
   if(!pnlAiState||pnlAiState.key!==key) pnlAiState={key:key, res:pnlAiAnalyze(filtMs,ch,seg), claude:null};
   const S=pnlAiState, R=S.res; if(!R){ el.innerHTML=''; return; }
   const col={3:'#ef4444',2:'#f59e0b',1:'#22c55e'};
-  const nRed=R.signals.filter(function(x){ return x.sev===3; }).length, nAmb=R.signals.filter(function(x){ return x.sev===2; }).length, nOk=R.signals.filter(function(x){ return x.sev===1; }).length;
+  const cnt=function(v){ return R.signals.filter(function(x){ return x.sev===v; }).length; };
   const chip=function(n,c,t){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?c:'var(--border)')+';color:'+(n?c:'var(--text3)')+';background:'+(n?c+'14':'transparent')+'">'+t+' '+n+'</span>'; };
-  const E=R.k['EBITDA'];
+  const chBtns=['TOTAL','ONLINE','PVR'].map(function(c){ const on=c===ch; return '<button type="button" class="metric-toggle'+(on?' active':'')+'" onclick="pnlAiSetCh(\''+c+'\')" style="font-size:11px;padding:4px 10px">'+PNL_AI_CH[c]+'</button>'; }).join('');
+  const E=R.fc.ebitda;
   const hdr='<div onclick="if(event.target.closest(\'button\'))return;pnlAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
     '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transform:rotate('+(pnlAiOpen?'90':'0')+'deg)">▶</div>'+
-    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI AI <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· P&L '+ml(R.m)+' · '+R.ch+' / '+R.seg+'</span></div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Analista finanziario + CEO · '+(E.act!==null?'EBITDA <b style="color:'+(E.act>=0?'#22c55e':'#f87171')+'">'+fe(E.act)+'</b>'+(E.fc!==null?' vs forecast '+fe(E.fc):'')+' · ':'')+'periodo '+(R.n>1?ml(R.from)+' → ':'')+ml(R.m)+' · il mese di riferimento è il "A mese" dei filtri</div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chip(nRed,'#ef4444','🔴 Critici')+chip(nAmb,'#f59e0b','🟠 Attenzione')+chip(nOk,'#22c55e','🟢 In linea')+'</div></div>'+
+    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI AI <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· P&L '+ml(R.m)+' · '+PNL_AI_CH[R.ch]+' / '+R.seg+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Analista finanziario + CEO · '+(E.act!==null?'EBITDA'+(R.allocated?' stimato':'')+' <b style="color:'+(E.act>=0?'#22c55e':'#f87171')+'">'+fe(E.act)+'</b> · ':'')+'forecast solo per EBITDA, bonus, wages e marketing; per gli altri costi solo incidenza sul GGR</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'+chBtns+'<span style="width:8px"></span>'+chip(cnt(3),'#ef4444','🔴 Critici')+chip(cnt(2),'#f59e0b','🟠 Attenzione')+chip(cnt(1),'#22c55e','🟢 In linea')+'</div></div>'+
     (pnlAiOpen?'<button type="button" class="header-btn" onclick="pnlAiRun()">↻ Rianalizza</button>':'')+
     '<button type="button" class="header-btn" onclick="pnlAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(pnlAiOpen?'Chiudi ▲':'Apri l\'analisi ▼')+'</button></div>';
   const wrap=function(inner){ return '<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+inner+'</div>'; };
   if(!pnlAiOpen){ el.innerHTML=wrap(''); return; }
-  const sig='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Segnali del mese</div>'+
+  const note=R.ch!=='TOTAL'?'<div style="font-size:11px;color:var(--text3);margin-bottom:10px">'+(R.ch==='PVR'?'PVR = rete Tango PVR Network: esclusi revenue share affiliati e costi marketing (online).':'Online: esclusa la PVR Agent Comission (rete PVR).')+(R.allocated?' Costi fissi (wages inclusi) ripartiti in quota GGR del canale; EBITDA stimato = Gross Profit after Marketing − quota costi fissi.':'')+'</div>':'';
+  const sig='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Segnali del mese</div>'+note+
     (R.signals.length?R.signals.map(function(x){ return '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;border-left:3px solid '+col[x.sev]+';background:rgba(148,163,184,.06);margin-bottom:6px"><div style="font-size:15px">'+x.icon+'</div><div style="font-size:12.5px;line-height:1.45">'+x.t+'</div></div>'; }).join(''):'<div style="font-size:12px;color:var(--text3)">Nessun dato sufficiente.</div>')+'</div>';
-  const pct=function(a,b){ if(a===null||b===null||!b) return '—'; const r=(a-b)/Math.abs(b); return '<span style="color:'+(r>=0?'#4ade80':'#f87171')+';font-weight:600">'+vipPctSigned(r)+'</span>'; };
-  const pctCost=function(a,b){ if(a===null||b===null||!b) return '—'; const r=(a-b)/Math.abs(b); return '<span style="color:'+(r<=0?'#4ade80':'#f87171')+';font-weight:600">'+vipPctSigned(r)+'</span>'; };
+  const sgn=function(a,b,cost){ if(a===null||b===null||!b) return '—'; const r=(a-b)/Math.abs(b); const good=cost?r<=0:r>=0; return '<span style="color:'+(good?'#4ade80':'#f87171')+';font-weight:600">'+vipPctSigned(r)+'</span>'; };
+  const pt=function(x,cost){ if(x===null||x===undefined) return '—'; const good=cost?x<=0:x>=0; return '<span style="color:'+(good?'#4ade80':'#f87171')+';font-weight:700">'+(x>=0?'+':'−')+Math.abs(x).toFixed(1)+' pt</span>'; };
   const v=function(l,x){ return x===null||x===undefined?'—':(l==='Margin'?fp(x*100):(l==='FTD'||l==='UPC'?fn(x):fe(x))); };
-  const rows=PNL_AI_KEY.filter(function(l){ return R.k[l].act!==null||R.k[l].fc!==null; }).map(function(l){ const o=R.k[l]; const c=PNL_AI_COSTS.includes(l)?pctCost:pct; const bold=['GGR/Rake','NGR 2nd Level','EBITDA','P&L'].includes(l);
-    return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+l+'</td><td class="td-num">'+v(l,o.act)+'</td><td class="td-num">'+v(l,o.fc)+'</td><td class="td-num">'+(l==='Margin'?(o.act!==null&&o.fc!==null?((o.act-o.fc)*100>=0?'+':'−')+Math.abs((o.act-o.fc)*100).toFixed(1)+' pt':'—'):c(o.act,o.fc))+'</td><td class="td-num">'+(l==='Margin'?'—':c(o.act,o.prev))+'</td><td class="td-num">'+(l==='Margin'?'—':c(o.act,o.yoy))+'</td><td class="td-num" style="border-left:2px solid var(--border)">'+v(l,o.yAct)+'</td><td class="td-num">'+(l==='Margin'?'—':c(o.yAct,o.yFc))+'</td></tr>'; }).join('');
-  const tbl='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Conto economico · '+ml(R.m)+'</div><div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">Actual</th><th class="th-num">Forecast</th><th class="th-num">vs Fcst</th><th class="th-num">vs mese prec.</th><th class="th-num">vs anno prec.</th><th class="th-num" style="border-left:2px solid var(--border)">YTD '+R.m.slice(0,4)+'</th><th class="th-num">YTD vs Fcst</th></tr></thead><tbody>'+rows+'</tbody></table></div><div style="font-size:10px;color:var(--text3);margin-top:6px">Per le voci di costo il verde indica spesa sotto forecast / in calo.</div></div>';
-  const lineTbl=function(title,list,c){ return '<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;color:'+c+';margin-bottom:8px">'+title+'</div>'+(list.length?'<table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">Actual</th><th class="th-num">Forecast</th><th class="th-num">Scost.</th></tr></thead><tbody>'+list.slice(0,8).map(function(x){ return '<tr><td><div>'+vipEsc(x.l)+'</div><div style="font-size:10px;color:var(--text3)">'+x.grp+'</div></td><td class="td-num">'+fe(x.act)+'</td><td class="td-num">'+fe(x.fc)+'</td><td class="td-num" style="color:'+c+';font-weight:700">'+(x.d>=0?'+':'−')+fe(Math.abs(x.d))+'</td></tr>'; }).join('')+'</tbody></table>':'<div style="font-size:12px;color:var(--text3)">Nessuna voce.</div>')+'</div>'; };
-  const splitTbl=function(title,list){ return '<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">'+title+'</div><table style="width:100%"><thead><tr><th></th><th class="th-num">GGR</th><th class="th-num">vs Fcst</th><th class="th-num">NGR 2°</th><th class="th-num" title="Gross Profit after Marketing">Utile dopo mkt</th><th class="th-num">vs Fcst</th><th class="th-num">Margin</th></tr></thead><tbody>'+list.map(function(x){ return '<tr><td><b>'+x.name+'</b></td><td class="td-num">'+v('',x['GGR/Rake'].act)+'</td><td class="td-num">'+pct(x['GGR/Rake'].act,x['GGR/Rake'].fc)+'</td><td class="td-num">'+v('',x['NGR 2nd Level'].act)+'</td><td class="td-num">'+v('',x['Gross Profit after Marketing'].act)+'</td><td class="td-num">'+pct(x['Gross Profit after Marketing'].act,x['Gross Profit after Marketing'].fc)+'</td><td class="td-num">'+v('Margin',x['Margin'].act)+'</td></tr>'; }).join('')+'</tbody></table></div>'; };
-  const r=R.ratios; const rr=function(l,x){ return '<div style="flex:1;min-width:110px;padding:8px 10px;border-radius:8px;border:1px solid var(--border)"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em">'+l+'</div><div style="font-size:16px;font-weight:700">'+(x===null?'—':fp(x*100))+'</div></div>'; };
-  const ratioBox='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Incidenza sul GGR · '+ml(R.m)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+rr('Bonus',r.bonus)+rr('Tasse gioco',r.tasse)+rr('Costi diretti',r.diretti)+rr('Partner',r.partner)+rr('Marketing',r.marketing)+rr('Costi fissi',r.fissi)+rr('NGR 2° livello',r.ngr2)+rr('EBITDA margin',r.ebitda)+'</div></div>';
-  const grid='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:14px">'+lineTbl('💸 Costi sopra forecast',R.over,'#f87171')+lineTbl('💰 Costi sotto forecast',R.save,'#4ade80')+splitTbl('Per canale · '+R.seg,R.chans)+splitTbl('Per segmento · '+R.ch,R.segs)+'</div>';
+  const pc=function(x){ return x===null||x===undefined?'—':fp(x*100); };
+  /* forecast: solo le 4 voci */
+  const F4=R.fc; const fRow=function(lbl,o){ const gap=(o.act!==null&&o.fc!==null)?o.act-o.fc:null; const cost=lbl!=='EBITDA';
+    return '<tr><td><b>'+lbl+'</b>'+(R.allocated&&(lbl==='EBITDA'||lbl==='Wages')?' <span style="font-size:10px;color:var(--text3)">stimato</span>':'')+'</td><td class="td-num">'+v('',o.act)+'</td><td class="td-num">'+v('',o.fc)+'</td><td class="td-num">'+(gap===null?'—':'<span style="color:'+((cost?gap<=0:gap>=0)?'#4ade80':'#f87171')+';font-weight:700">'+(gap>=0?'+':'−')+fe(Math.abs(gap))+'</span>')+'</td><td class="td-num">'+(o.yAct!==null&&o.yFc!==null?v('',o.yAct)+' vs '+v('',o.yFc):'—')+'</td></tr>'; };
+  const fcTbl='<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Confronto con il forecast · '+ml(R.m)+'</div><table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">Actual</th><th class="th-num">Forecast</th><th class="th-num">Scost.</th><th class="th-num">YTD vs Fcst</th></tr></thead><tbody>'+
+    fRow('EBITDA',F4.ebitda)+fRow('Wages',F4.wages)+fRow('Marketing',F4.marketing)+
+    '<tr><td><b>Incidenza bonus</b></td><td class="td-num">'+pc(F4.bonus.ia)+'</td><td class="td-num">'+pc(F4.bonus.ifc)+'</td><td class="td-num">'+pt(F4.bonus.dpt,true)+'</td><td class="td-num">'+pc(F4.bonus.yia)+' vs '+pc(F4.bonus.yifc)+'</td></tr></tbody></table></div>';
+  /* incidenza dei costi sul GGR: actual vs forecast */
+  const incTbl='<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Incidenza dei costi sul GGR · actual vs forecast</div><table style="width:100%"><thead><tr><th>Costo</th><th class="th-num">€</th><th class="th-num">% GGR</th><th class="th-num">% fcst</th><th class="th-num">Δ</th><th class="th-num">YTD</th></tr></thead><tbody>'+
+    R.groups.filter(function(x){ return x.act!==null&&x.act!==0||x.ifc; }).map(function(x){ return '<tr><td>'+x.l+(R.allocated&&x.l==='FIX COST'?' <span style="font-size:10px;color:var(--text3)">quota</span>':'')+'</td><td class="td-num">'+v('',x.act)+'</td><td class="td-num" style="font-weight:700">'+pc(x.ia)+'</td><td class="td-num">'+pc(x.ifc)+'</td><td class="td-num">'+pt(x.dpt,true)+'</td><td class="td-num" style="font-size:11px">'+pc(x.yia)+' / '+pc(x.yifc)+'</td></tr>'; }).join('')+
+    '</tbody></table><div style="font-size:10px;color:var(--text3);margin-top:6px">Δ = punti di incidenza sopra (rosso) o sotto (verde) il forecast. YTD = incidenza da inizio anno actual / forecast.</div></div>';
+  const lineTbl=function(title,list,c){ return '<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;color:'+c+';margin-bottom:8px">'+title+'</div>'+(list.length?'<table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">% GGR</th><th class="th-num">% fcst</th><th class="th-num">Δ</th><th class="th-num">≈ €</th></tr></thead><tbody>'+list.slice(0,8).map(function(x){ return '<tr><td><div>'+vipEsc(x.l)+'</div><div style="font-size:10px;color:var(--text3)">'+x.grp+' · '+fe(x.act||0)+'</div></td><td class="td-num">'+pc(x.ia)+'</td><td class="td-num">'+pc(x.ifc)+'</td><td class="td-num">'+pt(x.dpt,true)+'</td><td class="td-num" style="color:'+c+';font-weight:700">'+(x.imp>=0?'+':'−')+fe(Math.abs(x.imp))+'</td></tr>'; }).join('')+'</tbody></table>':'<div style="font-size:12px;color:var(--text3)">Nessuna voce.</div>')+'</div>'; };
+  const rows=PNL_AI_ROWS.filter(function(l){ return R.k[l].act!==null; }).map(function(l){ const o=R.k[l]; const cost=PNL_AI_COSTS.includes(l); const bold=['GGR/Rake','NGR 2nd Level','Gross Profit after Marketing','EBITDA'].includes(l);
+    const incid=cost&&R.g?fp(o.act/R.g*100):'';
+    return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+l+((R.allocated&&(l==='EBITDA'||l==='FIX COST'))?' <span style="font-size:10px;font-weight:400;color:var(--text3)">stimato</span>':'')+'</td><td class="td-num">'+v(l,o.act)+'</td><td class="td-num" style="color:var(--text3)">'+incid+'</td><td class="td-num">'+(l==='Margin'?'—':sgn(o.act,o.prev,cost))+'</td><td class="td-num">'+(l==='Margin'?'—':sgn(o.act,o.yoy,cost))+'</td><td class="td-num" style="border-left:2px solid var(--border)">'+v(l,o.yAct)+'</td></tr>'; }).join('');
+  const tbl='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Conto economico · '+ml(R.m)+' · '+PNL_AI_CH[R.ch]+'</div><div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">Actual</th><th class="th-num">% GGR</th><th class="th-num">vs mese prec.</th><th class="th-num">vs anno prec.</th><th class="th-num" style="border-left:2px solid var(--border)">YTD '+R.m.slice(0,4)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+  const splitTbl=function(title,list){ return '<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">'+title+'</div><table style="width:100%"><thead><tr><th></th><th class="th-num">GGR</th><th class="th-num">vs mese prec.</th><th class="th-num">% bonus</th><th class="th-num">NGR 2°</th><th class="th-num">Utile dopo mkt</th><th class="th-num">Margin</th></tr></thead><tbody>'+list.map(function(x){ const gg=x['GGR/Rake'].act, b=x['BONUS COST'].act; return '<tr><td><b>'+x.name+'</b></td><td class="td-num">'+v('',gg)+'</td><td class="td-num">'+sgn(gg,x['GGR/Rake'].prev)+'</td><td class="td-num">'+(gg&&b!==null?fp(b/gg*100):'—')+'</td><td class="td-num">'+v('',x['NGR 2nd Level'].act)+'</td><td class="td-num">'+v('',x['Gross Profit after Marketing'].act)+'</td><td class="td-num">'+v('Margin',x['Margin'].act)+'</td></tr>'; }).join('')+'</tbody></table></div>'; };
+  const grid=function(a){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:14px">'+a.join('')+'</div>'; };
   const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
   const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">L\'analista e il CEO stanno leggendo i numeri…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Analista finanziario e CEO · commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="pnlAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo del P&L qui sopra (solo importi aggregati) e restituisce la lettura dell\'analista finanziario e le decisioni del CEO. Usa la stessa chiave delle sezioni VIP e Affiliati.</div>'+cBody+'</div>';
-  el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+sig+ratioBox+tbl+grid+claude+'</div>');
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo del P&L qui sopra (solo importi aggregati, canale '+PNL_AI_CH[R.ch]+') e restituisce la lettura dell\'analista finanziario e le decisioni del CEO. Usa la stessa chiave delle sezioni VIP e Affiliati.</div>'+cBody+'</div>';
+  el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+sig+
+    grid([fcTbl, incTbl])+tbl+grid([lineTbl('💸 Incidenza sopra il forecast',R.worse,'#f87171'), lineTbl('💰 Incidenza sotto il forecast',R.better,'#4ade80')])+
+    (R.ch==='TOTAL'?grid([splitTbl('Per canale · '+R.seg,R.chans), splitTbl('Per segmento · Totale',R.segs)]):grid([splitTbl('Per segmento · '+PNL_AI_CH[R.ch],R.segs)]))+claude+'</div>');
 }
 async function pnlAskClaude(){
   const S=pnlAiState; if(!S||!S.res) return; const R=S.res;
   const r0=function(x){ return x===null||x===undefined?null:Math.round(x); }, p1=function(x){ return x===null||x===undefined?null:Math.round(x*1000)/10; };
-  const kk={}; Object.keys(R.k).forEach(function(l){ const o=R.k[l]; const f=l==='Margin'?p1:r0; kk[l]={mese:f(o.act), forecast:f(o.fc), mese_prec:f(o.prev), anno_prec:f(o.yoy), media_3m:f(o.avg3), periodo:f(o.rAct), periodo_fcst:f(o.rFc), ytd:f(o.yAct), ytd_fcst:f(o.yFc)}; });
-  const ln=function(x){ return {voce:x.l, gruppo:x.grp, actual:r0(x.act), forecast:r0(x.fc), scostamento:r0(x.d), periodo_scost:r0(x.rd)}; };
-  const sp=function(x){ return {nome:x.name, ggr:r0(x['GGR/Rake'].act), ggr_fcst:r0(x['GGR/Rake'].fc), ggr_prec:r0(x['GGR/Rake'].prev), ngr2:r0(x['NGR 2nd Level'].act), utile_dopo_marketing:r0(x['Gross Profit after Marketing'].act), utile_dopo_marketing_fcst:r0(x['Gross Profit after Marketing'].fc), margin_pct:p1(x['Margin'].act)}; };
-  const digest={mese_riferimento:R.m, periodo:R.from+' → '+R.m, canale:R.ch, segmento:R.seg, mesi_ytd:R.ytd.length,
-    voci:kk, incidenza_su_ggr_pct:Object.fromEntries(Object.entries(R.ratios).map(function(e){ return [e[0], p1(e[1])]; })),
-    costi_sopra_forecast:R.over.slice(0,10).map(ln), costi_sotto_forecast:R.save.slice(0,8).map(ln),
-    canali:R.chans.map(sp), segmenti:R.segs.map(sp), trend_6_mesi:R.trend.map(function(t){ return {mese:t.m, ggr:r0(t.ggr), ebitda:r0(t.ebitda), ebitda_fcst:r0(t.ebitdaFc), margin_pct:p1(t.margin)}; }),
+  const kk={}; Object.keys(R.k).forEach(function(l){ const o=R.k[l]; const f=l==='Margin'?p1:r0; kk[l]={mese:f(o.act), mese_prec:f(o.prev), anno_prec:f(o.yoy), media_3m:f(o.avg3), ytd:f(o.yAct)}; });
+  const ic=function(x){ return {voce:x.l, gruppo:x.grp, euro:r0(x.act), incidenza_ggr_pct:p1(x.ia), incidenza_forecast_pct:p1(x.ifc), delta_pt:x.dpt===null?null:Math.round(x.dpt*10)/10, impatto_euro:r0(x.imp), ytd_incidenza_pct:p1(x.yia), ytd_incidenza_forecast_pct:p1(x.yifc)}; };
+  const F4=R.fc; const fv=function(o){ return {mese:r0(o.act), forecast:r0(o.fc), ytd:r0(o.yAct), ytd_forecast:r0(o.yFc)}; };
+  const sp=function(x){ const gg=x['GGR/Rake'].act, b=x['BONUS COST'].act; return {nome:x.name, ggr:r0(gg), ggr_mese_prec:r0(x['GGR/Rake'].prev), bonus_pct_ggr:gg&&b!==null?p1(b/gg):null, ngr2:r0(x['NGR 2nd Level'].act), utile_dopo_marketing:r0(x['Gross Profit after Marketing'].act), margin_pct:p1(x['Margin'].act)}; };
+  const digest={mese_riferimento:R.m, canale:PNL_AI_CH[R.ch], segmento:R.seg, mesi_ytd:R.ytd.length,
+    nota_canale:R.ch==='PVR'?'PVR = solo rete Tango PVR Network; esclusi revenue share affiliati e marketing (online)':(R.ch==='ONLINE'?'Online: esclusa la PVR Agent Comission':'totale società'),
+    costi_fissi_ed_ebitda_stimati:R.allocated?'sì: costi fissi (wages inclusi) ripartiti in quota GGR, EBITDA = Gross Profit after Marketing − quota costi fissi':'no',
+    conto_economico:kk,
+    confronto_forecast_ammesso:{ebitda:fv(F4.ebitda), wages:fv(F4.wages), marketing:fv(F4.marketing), incidenza_bonus:ic(F4.bonus)},
+    incidenza_costi_su_ggr:R.groups.map(ic), voci_incidenza_sopra_forecast:R.worse.slice(0,10).map(ic), voci_incidenza_sotto_forecast:R.better.slice(0,8).map(ic),
+    canali:R.ch==='TOTAL'?R.chans.map(sp):undefined, segmenti:R.segs.map(sp),
+    trend_6_mesi:R.trend.map(function(t){ return {mese:t.m, ggr:r0(t.ggr), ebitda:r0(t.ebitda), ebitda_forecast:r0(t.ebitdaFc), margin_pct:p1(t.margin), bonus_pct_ggr:p1(t.bonusPct)}; }),
     segnali:R.signals.map(function(x){ return x.t.replace(/<[^>]+>/g,''); })};
-  const prompt='Contesto: Marathonbet Italia, bookmaker online e retail (PVR) con concessione ADM. Ecco il P&L actual vs forecast (importi in euro; Margin = GGR/Turnover; NGR 1st Level = GGR − bonus − tasse di gioco; NGR 2nd Level = NGR 1st − costi diretti; EBITDA = Gross Profit after Marketing − costi fissi).\n\n'+JSON.stringify(digest)+
-    '\n\nRispondi in italiano con due sezioni, in tutto massimo 500 parole, usando solo i numeri del riepilogo (non inventare dati).\n\n'+
-    '## 📊 Analista finanziario\nCome un analista finanziario senior: sintesi in 2 righe; i driver dello scostamento dell\'EBITDA dal forecast (ricavi: volume vs margine; costi: quali voci e quanto); qualità dei ricavi per canale e segmento; trend degli ultimi mesi e proiezione a fine anno se il ritmo resta questo; 2–3 rischi.\n\n'+
-    '## 🧭 CEO\nCome il CEO dell\'azienda che deve decidere: 4–6 decisioni concrete in elenco (azione, responsabile/area, impatto atteso in € dove stimabile, entro quando); cosa dire alla casa madre in una frase; 3 KPI da guardare il mese prossimo con il valore obiettivo.';
+  const prompt='Contesto: Marathonbet Italia, bookmaker online e retail (rete PVR Tango) con concessione ADM. Ecco il P&L del mese (importi in euro; Margin = GGR/Turnover; NGR 1st Level = GGR − bonus − tasse di gioco; NGR 2nd Level = NGR 1st − costi diretti; EBITDA = Gross Profit after Marketing − costi fissi).\n\n'+JSON.stringify(digest)+
+    '\n\nRegole: il forecast va usato SOLO per EBITDA, incidenza dei bonus sul GGR, Wages e costi di marketing. Per tutti gli altri costi valuta solo l\'incidenza sul GGR rispetto all\'incidenza prevista dal forecast (punti percentuali), mai l\'importo rispetto al forecast; per i ricavi usa il confronto con il mese precedente, l\'anno precedente e il trend, non il forecast. Usa solo i numeri del riepilogo, non inventare dati. Se EBITDA e costi fissi sono stimati, dillo.\n\n'+
+    'Rispondi in italiano con due sezioni, in tutto massimo 500 parole.\n\n'+
+    '## 📊 Analista finanziario\nCome un analista finanziario senior: sintesi in 2 righe; andamento dei ricavi (volume vs margine) rispetto al mese e all\'anno precedente; struttura dei costi come incidenza sul GGR e voci la cui incidenza si discosta dal forecast; EBITDA, bonus, wages e marketing rispetto al forecast; proiezione a fine anno se il ritmo resta questo; 2–3 rischi.\n\n'+
+    '## 🧭 CEO\nCome il CEO che deve decidere: 4–6 decisioni concrete in elenco (azione, area responsabile, impatto atteso in € dove stimabile, entro quando); cosa dire alla casa madre in una frase; 3 KPI da guardare il mese prossimo con il valore obiettivo (preferibilmente come incidenza sul GGR).';
   S.claude={status:'loading'}; renderPnl();
   try{ S.claude={status:'done', text:await aiClaudeText(prompt)}; }catch(e){ S.claude={status:'error', text:'Errore dall\'API Claude: '+e.message}; }
   if(pnlAiState===S) renderPnl();
