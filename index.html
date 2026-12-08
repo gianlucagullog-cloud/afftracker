@@ -3732,7 +3732,7 @@ function vipMonthsBetween(a, b){ /* b − a in months, 'YYYY-MM' */
 let vipReacList={period:'', rows:[]};
 function vipReacPopup(){
   const L=vipReacList; if(!L.rows.length) return;
-  const popup=document.getElementById('pnl-popup'); popup.style.width='min(860px,96vw)';
+  const popup=document.getElementById('pnl-popup'); popup.style.width='min(980px,96vw)';
   document.getElementById('pnl-popup-title').textContent='↩️ VIP riattivati · '+ml(L.period);
   const dep=L.rows.reduce(function(s,r){ return s+r.dep; },0), ngr=L.rows.reduce(function(s,r){ return s+r.ngr; },0);
   document.getElementById('pnl-popup-sub').innerHTML=L.rows.length+' VIP tornati attivi dopo almeno un mese senza giocate né depositi · clic su un VIP per la scheda';
