@@ -460,6 +460,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
   <!-- AFFILIATI -->
   <div id="tab-affiliati" class="panel">
+    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
     <div id="aff-ai" style="margin-bottom:16px"></div>
     <div class="table-wrap" style="margin-bottom:20px">
       <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
@@ -490,6 +491,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
   <!-- CATEGORIE -->
   <div id="tab-categorie" class="panel">
+    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
     <!-- SELEZIONE MESI -->
     <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
@@ -526,6 +528,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
   <!-- GRAFICO AFFILIATI -->
   <div id="tab-trend" class="panel">
+    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
 
     <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin-bottom:16px">
       <div style="font-size:10px;font-weight:700;color:var(--slate3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
@@ -812,7 +815,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div><label class="field-label">Senza deposito da</label><select class="tbl-select" id="vip-nodep-days" onchange="renderVip()"><option value="7">7 giorni</option><option value="15">15 giorni</option><option value="30" selected>30 giorni</option></select></div>
         <div><label class="field-label">&nbsp;</label><button type="button" class="header-btn" id="vip-nodep-btn" onclick="vipToggleNoDep()" style="white-space:nowrap">Escludi chi non deposita: OFF</button></div>
         <div><label class="field-label">Cerca</label><input class="field-input" id="vip-search" placeholder="Account o nickname" oninput="renderVip()" style="min-width:200px"></div>
-        <div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center">Fonte: webanagrafica · aggiornamento automatico il 5 del mese</div>
+        <div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center">Fonte: webanagrafica · aggiornamento automatico ogni giorno alle 5:00 (dati fino a ieri)</div>
       </div>
       <div id="vip-info" style="font-size:11px;color:var(--text3);margin-top:10px"></div>
       <div id="vip-wa" style="font-size:11px;color:var(--text3);margin-top:6px"></div>
@@ -4280,20 +4283,25 @@ function waRender(){
   if(!isAdminUser){ el.innerHTML=''; return; }
   const S=waStatus;
   const when=S&&S.at ? new Date(S.at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : null;
-  const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP)' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||''));
-  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 5:00 · limiti, consensi, autoesclusioni): '+st+
+  /* esito per parte: anagrafica (limiti/consensi), cifre VIP, affiliati */
+  const P=(S&&S.parts)||{};
+  const part=function(k,lab){ const x=P[k]; if(!x) return ''; return ' · '+lab+' '+(x.ok?'✅':'<span style="color:#f87171" title="'+vipEsc(x.error||'')+'">❌</span>'); };
+  const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP'+part('vip','cifre')+part('aff','affiliati')+')' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||'')+(S.parts?' ('+part('anagrafica','anagrafica').slice(3)+part('vip','cifre VIP')+part('aff','affiliati')+')':''));
+  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 5:00 · VIP del mese fino a ieri, lifetime, depositi giornalieri, limiti, consensi, autoesclusioni · affiliati PVR, marathonbet-skin, tipster): '+st+
     ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px;margin-left:6px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waTestLogin\')">'+(waBusy==='waTestLogin'?'Prova in corso…':'Prova login')+'</button>'+
-    ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waSyncNow\')">'+(waBusy==='waSyncNow'?'Aggiornamento…':'↻ Aggiorna ora')+'</button>';
+    ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waSyncNow\')">'+(waBusy==='waSyncNow'?'Aggiornamento… (qualche minuto)':'↻ Aggiorna ora')+'</button>';
 }
 async function waCall(name){
   if(waBusy) return; waBusy=name; waRender();
   try{
-    const fn=firebase.app().functions('europe-west8').httpsCallable(name,{timeout:540000});
+    const fn=firebase.app().functions('europe-west8').httpsCallable(name,{timeout:1800000});
     const r=(await fn()).data||{};
     if(name==='waTestLogin') showToast(r.ok?'Login a webanagrafica riuscito ('+(r.log||[]).join(' → ')+')':'Login non riuscito: '+r.error, r.ok?undefined:'error');
     else{
       showToast(r.ok?'Webanagrafica sincronizzata: '+r.vip+' VIP':'Sync non riuscita: '+r.error, r.ok?undefined:'error');
-      if(r.ok){ const md=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').get(); if(md.exists&&md.data().meta){ vipMeta=md.data().meta; try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} } vipAiState=null; renderVip(); }
+      /* ricarica tutto ciò che la sync scrive: VIP (mesi, lifetime, anagrafica) e affiliati */
+      vipAiState=null; await loadVipFromFirestore(); renderVip();
+      await loadFromFirestore(); try{ affAiState=null; }catch(e){}
     }
   }catch(e){ showToast('Funzione non raggiungibile: '+(e.message||e)+' (è stata pubblicata su Firebase?)','error'); }
   waBusy=''; await waLoadStatus();
@@ -7060,7 +7068,7 @@ function renderMonthsList(){
       const r = db[m]||[];
       const a = new Set(r.map(x=>x.aff)).size;
       const g = r.reduce((s,x)=>s+(+x.ggr||0),0);
-      return `<tr><td>${ml(m)}</td><td>${a}</td><td>${r.length}</td><td>${fe(g)}</td>
+      return `<tr><td>${ml(m)}${affSync[m]&&affSync[m].partialTo?' <span style="font-size:11px;color:var(--text3)">(al '+affSync[m].partialTo+', auto)</span>':(affSync[m]?' <span style="font-size:11px;color:var(--text3)">(auto)</span>':'')}</td><td>${a}</td><td>${r.length}</td><td>${fe(g)}</td>
         <td><button class="del-btn" onclick="deleteMonth('${m}')">Elimina</button></td></tr>`;
     }).join('')}
     </tbody></table>`;
@@ -7786,6 +7794,19 @@ async function syncToFirestore(){
   }
 }
 
+/* mesi scritti dalla sync automatica di webanagrafica: {'YYYY-MM': {partialTo, at}} */
+let affSync = {};
+function affSyncNoteRender(){
+  const ms=Object.keys(affSync).sort(); const last=ms[ms.length-1];
+  let txt='';
+  if(last){
+    const x=affSync[last];
+    const at=x.at? new Date(x.at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+    txt='🔄 Dati affiliati da webanagrafica · aggiornamento automatico ogni giorno alle 5:00 · '+ml(last)+(x.partialTo?' è parziale, dal 1 al '+x.partialTo:' completo')+(at?' · ultimo aggiornamento '+at:'');
+  }
+  document.querySelectorAll('.aff-sync-note').forEach(function(el){ el.textContent=txt; el.style.display=txt?'':'none'; });
+}
+
 async function loadFromSupabase(){ /* alias kept for compatibility */
   return loadFromFirestore();
 }
@@ -7808,12 +7829,17 @@ async function loadFromFirestore(){
         console.log('[Firestore] Doc:', doc.id, '-> monthKey:', docData.monthKey, ', righe:', (docData.data||[]).length);
         const {monthKey, data} = docData;
         if(monthKey && data) db[normalizeKey(monthKey)] = filterRowsByNetworkPerm(data);
+        if(monthKey && docData.source==='webanagrafica') affSync[normalizeKey(monthKey)] = {partialTo:docData.partialTo||null, at:docData.syncedAt||null};
       });
       normalizeAffNetworks();
       try{ localStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
       updateBadge();
       renderOverview();
       renderMonthsList();
+      affSyncNoteRender();
+      const act=document.querySelector('.panel.active');
+      if(act && act.id==='tab-affiliati') renderAffiliati();
+      if(act && act.id==='tab-categorie') renderCategorie();
     } else {
       console.warn('[Firestore] Nessun documento trovato per questo utente. Verifica che i dati siano stati salvati con lo stesso uid.');
     }

@@ -1,14 +1,21 @@
 # Sync automatica webanagrafica → Performance Tracker
 
-Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica con l'**utente tecnico**, generano da sole il codice del Google Authenticator e aggiornano i dati dei VIP nel Tracker:
+Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica con l'**utente tecnico**, generano da sole il codice del Google Authenticator e aggiornano il Tracker **ogni giorno alle 5:00** (ora italiana), con i dati fino a ieri:
 
+**VIP** (scheda ⭐ VIP)
 - limiti di deposito (autolimitazioni)
 - consensi marketing (email, SMS, chat, profilazione)
 - autoesclusione (trasversale o per prodotto)
+- cifre del mese in corso: depositi, prelievi, giocato, vinto, bonus e GGR sport e casino (statistica giochi multi-livello per conto e piattaforma; statistica movimenti per conto e data)
+- nei primi 5 giorni del mese anche il mese appena chiuso
+- lifetime (somma dei mesi da marzo 2025, inizio dello storico), depositi giornalieri, giorni senza deposito, primo deposito e registrazione
 
-Gira **ogni giorno alle 5:00** (ora italiana) e si può lanciare dal Tracker (scheda VIP → "↻ Aggiorna ora").
+**Affiliati** (schede Affiliati, Categorie, Performance, Overview)
+- mese in corso (e nei primi 5 giorni il mese chiuso) per i tre promoter: marathonbet_pvr-skin, marathonbet-skin, marathonbettipster-skin, con raggruppamento padre + categoria (come il file `export_grid_stat_all`)
 
-La funzione può chiamare solo gli endpoint di lettura elencati in `READ_ONLY_API` (`index.js`): qualsiasi altro endpoint viene bloccato prima della chiamata. Da webanagrafica escono solo i campi elencati sopra, nessun dato anagrafico.
+Si può lanciare anche dal Tracker (scheda VIP → "↻ Aggiorna ora"). Un'esecuzione completa dura alcuni minuti.
+
+La funzione può chiamare solo gli endpoint di lettura elencati in `READ_ONLY_API` (`index.js`): qualsiasi altro endpoint viene bloccato prima della chiamata. Da webanagrafica escono solo importi, nickname, date e i campi elencati sopra, nessun altro dato anagrafico.
 
 ## Credenziali
 
@@ -47,4 +54,12 @@ Le funzioni escono da IP Google di Milano, che cambiano. Se l'utente tecnico va 
 
 ## Stato
 
-Ogni esecuzione scrive l'esito in `operatorData/<uid>_wa_status`, che il Tracker mostra nella scheda VIP. Se meno del 90% dei VIP viene letto, non salva nulla e segnala l'errore.
+Ogni esecuzione scrive l'esito in `operatorData/<uid>_wa_status`, con il risultato di ogni parte (anagrafica, cifre VIP, affiliati), che il Tracker mostra nella scheda VIP. Ogni parte si salva solo se supera i suoi controlli (per esempio almeno il 90% dei VIP letti, NGR lifetime positivo, skin PVR non vuota); se una parte fallisce, le altre vengono salvate lo stesso.
+
+## Aggiornare la funzione dopo una modifica
+
+```
+cd afftracker
+git pull
+firebase deploy --only functions:webanagrafica
+```

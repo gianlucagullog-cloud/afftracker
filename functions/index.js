@@ -45,7 +45,31 @@ const READ_ONLY_API = new Set([
   'api/conti/getAutolimitazioneDepositi',
   'api/conti/ricercaContogiocoSession',
   'api/conti/loadAccountsSession',
+  'api/conti/getStatisticaAll',           /* statistica giochi multi-livello: avvia la ricerca */
+  'api/conti/loadStatisticaAll',          /*   … e ne legge il risultato */
+  'api/conti/getStatisticaMovimentiAll',  /* statistica movimenti: avvia la ricerca */
+  'api/conti/loadStatisticaMovimentiAll', /*   … e ne legge il risultato */
 ]);
+
+/* promoter (skin) degli affiliati: id_conto in webanagrafica → chiave usata dal Tracker */
+const AFF_SKINS = [
+  { skin: 'pvr', id: 86210 },  /* MARATHONBETPVR-SKIN */
+  { skin: 'mb', id: 37966 },   /* MARATHONBET-SKIN */
+  { skin: 'tip', id: 151934 }, /* MARATHONBETTIPSTER-SKIN */
+];
+/* reti della skin PVR (come affNetworkOf in index.html) */
+const AFF_NETWORKS = { TANGO_PVR_NETWORK: 'TANGO_PVR_NETWORK', TANGO_WEB_NETWORK: 'TANGO_WEB_NETWORK', SUPERNETBREATH: 'SuperNetbreath' };
+/* codici di aggregazione delle due statistiche */
+const AGG_CONTO_PIATTAFORMA = 21, AGG_PADRE_CATEGORIA = 24, AGG_MOV_CONTO_DATA = 3;
+/* lo storico di webanagrafica (movimenti e giocate) parte da qui: prima non ci sono dati */
+const MOV_HISTORY_FROM = '2025-03-24';
+/* il lifetime delle giocate si calcola mese per mese da qui: una ricerca su tutto il periodo
+   impiega circa 5 minuti ogni 90 conti, una ricerca mensile pochi secondi */
+const LT_GAMES_FROM = '2025-03';
+/* piattaforme delle scommesse (codici che iniziano con PS) */
+const SPORT_PLATFORMS = 'PSQF,PSIP-IQF,PSIP-RIV,PSR-TRIS,PSR-BIG,PSV,PSCP';
+/* NGR lifetime come nei dati già presenti: GGR × 0,73 − bonus */
+const LT_NGR_FACTOR = 0.73;
 
 const SE_PRODUCTS = ['PSQF', 'PSEX', 'PSIP', 'PSR', 'PSCP', 'PGDA', 'PBAD', 'PSV'];
 
@@ -155,40 +179,269 @@ async function fetchConsents(s, ids) {
   return { rows, err };
 }
 
+/* ── statistiche di webanagrafica: la ricerca parte con get…, il risultato arriva con load… quando è pronto ── */
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let tsSeq = Date.now();
+async function runStat(s, kind, params, maxMs) {
+  const games = kind === 'giochi';
+  const getP = games ? 'api/conti/getStatisticaAll' : 'api/conti/getStatisticaMovimentiAll';
+  const loadP = games ? 'api/conti/loadStatisticaAll' : 'api/conti/loadStatisticaMovimentiAll';
+  const ref = games ? 'statisticagiochimultilivello.jsp' : 'statisticamovimenti.jsp';
+  const timestamp = String(tsSeq++);
+  const base = games
+    ? { timestamp, is_num: 0, id_conto: 0, id_conto_pv: -1, piattaforme: '', id_modo_esercizio: 0, v_conti: '', modo_gerarchia: 0 }
+    : { timestamp, id_conto: 0, id_conto_pv: -1, piattaforme: '{"depositi":[all],"prelievi":[all]}', v_conti: '', id_modo_esercizio: 0 };
+  await s.api(getP, { ...base, ...params }, ref);
+  const t0 = Date.now(); let wait = 1500;
+  while (Date.now() - t0 < (maxMs || 600000)) {
+    await sleep(wait); wait = Math.min(wait + 500, 5000);
+    const r = await s.api(loadP, games ? { timestamp, is_num: 0 } : { timestamp }, ref);
+    if (Array.isArray(r)) return Array.isArray(r[0]) ? r[0] : r;
+  }
+  throw new Error('statistica ' + kind + ' ' + params.da_data + '–' + params.a_data + ': nessun risultato entro il tempo massimo');
+}
+const ymd = (d) => d.replace(/-/g, '');                 /* 'YYYY-MM-DD' → 'YYYYMMDD' */
+const isoOf = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
+const eur = (v) => Math.round(+v || 0) / 100;          /* webanagrafica dà i centesimi */
+const r2 = (v) => Math.round(v * 100) / 100;
+const isSport = (p) => /^PS/i.test(String(p || ''));    /* PSQF, PSIP-…, PSR-…, PSV = scommesse */
+function chunks(a, n) { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }
+
+/* date di riferimento in ora italiana: ieri = ultimo giorno completo */
+function romeDates() {
+  const fmt = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const today = fmt(new Date());
+  const y = new Date(today + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
+  const yesterday = y.toISOString().slice(0, 10);
+  return { today, yesterday };
+}
+function monthBounds(period, upTo) {
+  const [Y, M] = period.split('-').map(Number);
+  const last = new Date(Date.UTC(Y, M, 0)).getUTCDate();
+  const end = upTo && upTo.slice(0, 7) === period ? upTo : period + '-' + String(last).padStart(2, '0');
+  return { from: period + '-01', to: end, partialTo: +end.slice(8, 10) < last ? +end.slice(8, 10) : null };
+}
+function nextPeriod(p) { const [Y, M] = p.split('-').map(Number); const d = new Date(Date.UTC(Y, M, 1)); return d.toISOString().slice(0, 7); }
+function prevPeriod(p) { const [Y, M] = p.split('-').map(Number); const d = new Date(Date.UTC(Y, M - 2, 1)); return d.toISOString().slice(0, 7); }
+
+/* giocate per conto e piattaforma, divise in sport e casino (solo i VIP passati in ids) */
+async function vipGames(s, ids, from, to, piattaforme) {
+  const out = {}; const nick = {}; const reg = {};
+  for (const part of chunks(ids, 300)) {
+    const rows = await runStat(s, 'giochi', { da_data: ymd(from), a_data: ymd(to), aggregazione: AGG_CONTO_PIATTAFORMA, v_conti: part.join(','), piattaforme: piattaforme || '' });
+    rows.forEach((x) => {
+      const id = String(x.id_conto); if (!part.includes(id)) return;
+      const o = out[id] || (out[id] = { sTurn: 0, sWin: 0, sBon: 0, sGgr: 0, cTurn: 0, cWin: 0, cBon: 0, cGgr: 0 });
+      const k = isSport(x.piattaforma) ? 's' : 'c';
+      const bet = eur(x.bet), won = eur(x.won), ref = eur(x.refund);
+      o[k + 'Turn'] += bet; o[k + 'Win'] += won; o[k + 'Bon'] += eur(x.bet_bonus); o[k + 'Ggr'] += bet - won - ref;
+      if (x.nick) nick[id] = String(x.nick);
+      if (x.data_creazione) reg[id] = isoOf(String(x.data_creazione).slice(0, 8));
+    });
+  }
+  Object.values(out).forEach((o) => Object.keys(o).forEach((k) => { o[k] = r2(o[k]); }));
+  return { rows: out, nick, reg };
+}
+
+/* depositi (tipo 27) e prelievi (tipo 28) per conto e giorno */
+async function vipMoves(s, ids, from, to) {
+  const days = {}; /* id → {YYYY-MM-DD: [dep, wd, nDep]} */
+  for (const part of chunks(ids, 300)) {
+    const rows = await runStat(s, 'movimenti', { da_data: ymd(from), a_data: ymd(to), aggregazione: AGG_MOV_CONTO_DATA, v_conti: part.join(',') });
+    rows.forEach((x) => {
+      const id = String(x.id_conto); if (!part.includes(id) || !x.giorno) return;
+      const d = isoOf(String(x.giorno)); const t = String(x.tipo);
+      const v = (days[id] || (days[id] = {}))[d] || (days[id][d] = [0, 0, 0]);
+      if (t === '27') { v[0] += eur(x.importo); v[2] += +x.numero || 0; }
+      else if (t === '28') v[1] += Math.abs(eur(x.importo));
+    });
+  }
+  return days;
+}
+
+/* VIP: mese in corso (fino a ieri), nei primi giorni del mese anche il mese chiuso, lifetime, giorni senza deposito */
+async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
+  const { today, yesterday } = romeDates();
+  const cur = yesterday.slice(0, 7);
+  const periods = [cur]; if (+yesterday.slice(8, 10) <= 5) periods.unshift(prevPeriod(cur));
+
+  /* Lifetime delle giocate.
+     Casino: somma dei mesi dall'inizio dello storico (una ricerca su tutto il periodo impiega diversi minuti,
+     una mensile pochi secondi; per il casino le due somme coincidono).
+     Sport: una ricerca su tutto il periodo filtrata sulle scommesse (meno di un minuto), perché le scommesse
+     a cavallo di due mesi non compaiono nelle ricerche mensili. */
+  const byMonth = {}; const ltG = { rows: {}, nick: {}, reg: {} };
+  const z = () => ({ sTurn: 0, sWin: 0, sBon: 0, sGgr: 0, cTurn: 0, cWin: 0, cBon: 0, cGgr: 0 });
+  for (let p = LT_GAMES_FROM; p <= cur; p = nextPeriod(p)) {
+    const b = monthBounds(p, yesterday);
+    const G = await vipGames(s, ids, b.from, b.to); byMonth[p] = G;
+    Object.entries(G.rows).forEach(([id, g]) => { const o = ltG.rows[id] || (ltG.rows[id] = z()); ['cTurn', 'cWin', 'cBon', 'cGgr'].forEach((k) => { o[k] = r2(o[k] + (g[k] || 0)); }); });
+    Object.assign(ltG.nick, G.nick); Object.entries(G.reg).forEach(([id, d]) => { if (!ltG.reg[id]) ltG.reg[id] = d; });
+  }
+  const SP = await vipGames(s, ids, '2010-01-01', yesterday, SPORT_PLATFORMS);
+  Object.entries(SP.rows).forEach(([id, g]) => { const o = ltG.rows[id] || (ltG.rows[id] = z()); ['sTurn', 'sWin', 'sBon', 'sGgr'].forEach((k) => { o[k] = g[k] || 0; }); });
+  Object.entries(SP.nick).forEach(([id, n]) => { if (!ltG.nick[id]) ltG.nick[id] = n; });
+  Object.entries(SP.reg).forEach(([id, d]) => { if (!ltG.reg[id]) ltG.reg[id] = d; });
+  log.push('giocate lifetime (casino ' + Object.keys(byMonth).length + ' mesi, sport intero periodo): ' + Object.keys(ltG.rows).length + ' VIP');
+  /* movimenti giornalieri su tutto lo storico (una ricerca, pochi secondi): totali, date, giorni senza deposito */
+  const mv = await vipMoves(s, ids, '2010-01-01', yesterday); log.push('movimenti lifetime: ' + Object.keys(mv).length + ' VIP');
+  if (!Object.keys(ltG.rows).length || !Object.keys(mv).length) throw new Error('VIP: webanagrafica non ha restituito dati lifetime, nessun salvataggio');
+
+  const prevNick = (id) => (oldMeta.lt && oldMeta.lt[id] && oldMeta.lt[id].nick) || '';
+  const lt = {}; const dep = {}; const info = {}; let since = null;
+  const ytd = new Date(yesterday + 'T00:00:00Z');
+  ids.forEach((id) => {
+    const g = ltG.rows[id] || { sTurn: 0, sWin: 0, sBon: 0, sGgr: 0, cTurn: 0, cWin: 0, cBon: 0, cGgr: 0 };
+    const D = mv[id] || {}; const dates = Object.keys(D).sort();
+    let dSum = 0, wSum = 0, last = null, fd = null, d7 = 0, d15 = 0, d30 = 0, n30 = 0;
+    dates.forEach((d) => {
+      const [a, b, n] = D[d]; dSum += a; wSum += b;
+      if (a > 0) { last = d; if (!fd) fd = d; const age = Math.round((ytd - new Date(d + 'T00:00:00Z')) / 864e5);
+        if (age < 7) d7 += a; if (age < 15) d15 += a; if (age < 30) { d30 += a; n30 += n; } }
+      if (!since || d < since) since = d;
+    });
+    lt[id] = { nick: ltG.nick[id] || prevNick(id), dep: r2(dSum), wd: r2(wSum), cf: r2(dSum - wSum),
+      sTurn: g.sTurn, sGgr: g.sGgr, sBon: g.sBon, sNgr: r2(g.sGgr * LT_NGR_FACTOR - g.sBon),
+      cTurn: g.cTurn, cGgr: g.cGgr, cBon: g.cBon, cNgr: r2(g.cGgr * LT_NGR_FACTOR - g.cBon) };
+    if (last) dep[id] = { last, d7: r2(d7), d15: r2(d15), d30: r2(d30), n30 };
+    const old = (oldMeta.info && oldMeta.info[id]) || {};
+    const i = { reg: ltG.reg[id] || old.reg || null };
+    if (fd) { i.fd = fd; if (fd <= addDays(MOV_HISTORY_FROM, 2)) { i.fdOld = 1; i.fdFrom = MOV_HISTORY_FROM; } }
+    else if (old.fd) { i.fd = old.fd; if (old.fdOld) { i.fdOld = 1; i.fdFrom = old.fdFrom; } }
+    if (!i.reg) delete i.reg;
+    info[id] = i;
+  });
+
+  /* mesi */
+  const snaps = {};
+  for (const p of periods) {
+    const b = monthBounds(p, yesterday);
+    const G = byMonth[p] || await vipGames(s, ids, b.from, b.to);
+    const rows = ids.map((id) => {
+      const g = G.rows[id] || {}; const D = mv[id] || {};
+      let d = 0, w = 0; Object.keys(D).forEach((k) => { if (k >= b.from && k <= b.to) { d += D[k][0]; w += D[k][1]; } });
+      const m = { dep: r2(d), wd: r2(w), cf: r2(d - w), sTurn: g.sTurn || 0, sWin: g.sWin || 0, sBon: g.sBon || 0, sGgr: g.sGgr || 0, cTurn: g.cTurn || 0, cWin: g.cWin || 0, cBon: g.cBon || 0, cGgr: g.cGgr || 0 };
+      m.sNgr = r2(m.sGgr - m.sBon); m.cNgr = r2(m.cGgr - m.cBon);
+      return { id, nick: G.nick[id] || lt[id].nick || '', label: labels[id], m };
+    });
+    const daily = {};
+    ids.forEach((id) => { const D = mv[id] || {}; Object.keys(D).forEach((k) => { if (k >= b.from && k <= b.to && (D[k][0] || D[k][1])) (daily[id] || (daily[id] = {}))[k.slice(8, 10)] = [r2(D[k][0]), r2(D[k][1])]; }); });
+    snaps[p] = { reportDate: today, period: p, partialTo: b.partialTo, source: 'webanagrafica', rows, daily, dailyTo: b.to };
+    log.push(p + (b.partialTo ? ' (al ' + b.partialTo + ')' : ' (completo)') + ': ' + Object.keys(G.rows).length + ' VIP con giocate');
+  }
+
+  /* controlli prima di salvare */
+  const ltNgr = Object.values(lt).reduce((a, x) => a + x.sNgr + x.cNgr, 0);
+  if (!(ltNgr > 0)) throw new Error('VIP: NGR lifetime totale non positivo, nessun salvataggio');
+  /* il giocato e i depositi del mese non possono superare quelli lifetime (tolleranza 1%) */
+  for (const p of Object.keys(snaps)) {
+    const bad = snaps[p].rows.filter((r) => { const l = lt[r.id];
+      return (r.m.sTurn + r.m.cTurn) > (l.sTurn + l.cTurn) * 1.01 + 1 || r.m.dep > l.dep * 1.01 + 1; });
+    if (bad.length > ids.length * 0.02) throw new Error('VIP: ' + bad.length + ' VIP con il mese ' + p + ' superiore al lifetime, nessun salvataggio');
+  }
+
+  /* salvataggio */
+  const col = fs.collection('operatorData');
+  for (const p of Object.keys(snaps)) await col.doc(uid + '_vip_' + p).set({ userId: uid, kind: 'vip', period: p, snapshot: snaps[p] });
+  const idxRef = col.doc(uid + '_vip_index'); const idx = await idxRef.get();
+  const all = new Set(((idx.exists && idx.data().periods) || []).concat(Object.keys(snaps)));
+  await idxRef.set({ userId: uid, kind: 'vip-index', periods: [...all].sort(), updatedAt: new Date().toISOString() });
+  await col.doc(uid + '_vip_meta').update({ 'meta.asOf': yesterday, 'meta.lt': lt, 'meta.dep': { asOf: yesterday, since: since || MOV_HISTORY_FROM, rows: dep }, 'meta.info': info });
+  return { periods: Object.keys(snaps), asOf: yesterday };
+}
+function addDays(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+
+/* Affiliati: statistica giochi multi-livello per padre e categoria, una ricerca per promoter (come l'export_grid_stat_all) */
+async function syncAffiliates(s, uid, log) {
+  const { yesterday } = romeDates();
+  const cur = yesterday.slice(0, 7);
+  const periods = [cur]; if (+yesterday.slice(8, 10) <= 5) periods.unshift(prevPeriod(cur));
+  const done = [];
+  for (const p of periods) {
+    const b = monthBounds(p, yesterday);
+    const fresh = {}; /* skin → righe */
+    for (const sk of AFF_SKINS) {
+      const rows = await runStat(s, 'giochi', { da_data: ymd(b.from), a_data: ymd(b.to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
+      fresh[sk.skin] = rows.filter((x) => x.cod_punto).map((x) => {
+        const bet = eur(x.bet), won = eur(x.won);
+        let network;
+        if (sk.skin === 'mb') network = 'MARATHONBET_SKIN';
+        else if (sk.skin === 'tip') network = 'MARATHONBET_TIPSTER';
+        else { network = 'ALTRO_PVR'; for (const c of [x.cod_punto, x.cod_punto, x.cod_pv1, x.cod_pv2, x.cod_pv3]) { const k = String(c || '').trim().toUpperCase(); if (AFF_NETWORKS[k]) { network = AFF_NETWORKS[k]; break; } } }
+        return { cat: String(x.categoria || '').toLowerCase().trim(), aff: String(x.cod_punto).trim(), padre: String(x.punto_padre || '').trim(), network, skin: sk.skin,
+          buyIn: eur(x.BUY_IN), giocato: bet, vinto: won, ggr: r2(bet - won - eur(x.refund)), rake: eur(x.rake), tickets: +x.num_ticket || 0, conti: +x.accounts_attivi || 0, bonus: eur(x.bet_bonus) };
+      });
+    }
+    /* la skin PVR deve esserci sempre: se è vuota qualcosa non va e non si tocca il mese */
+    if (!fresh.pvr.length) { log.push('affiliati ' + p + ': skin PVR vuota, mese non aggiornato'); continue; }
+    const ref = fs.collection('uploads').doc(uid + '_' + p);
+    const old = await ref.get();
+    const keep = ((old.exists && old.data().data) || []).filter((r) => !AFF_SKINS.some((k) => k.skin === (r.skin || 'pvr')));
+    const data = keep.concat(fresh.pvr, fresh.mb, fresh.tip);
+    await ref.set({ userId: uid, monthKey: p, data, partialTo: b.partialTo, source: 'webanagrafica', syncedAt: new Date().toISOString(), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    const rake = data.reduce((a, r) => a + (+r.rake || 0), 0);
+    log.push('affiliati ' + p + (b.partialTo ? ' (al ' + b.partialTo + ')' : '') + ': ' + data.length + ' righe, rake ' + Math.round(rake) + ' €');
+    done.push(p);
+  }
+  return { periods: done, asOf: yesterday };
+}
+
+/* Esecuzione completa con una sola sessione (l'utente tecnico non può avere due sessioni aperte).
+   Ogni parte ha il suo esito: se una fallisce, le altre vengono comunque salvate. */
 async function runSync(trigger) {
   const uid = ADMIN_UID.value();
   const statusRef = fs.collection('operatorData').doc(uid + '_wa_status');
   const log = []; const t0 = Date.now(); let s = null;
+  const parts = {}; const errors = [];
+  let ids = [], selfEx = null;
   try {
     const metaRef = fs.collection('operatorData').doc(uid + '_vip_meta');
     const snap = await metaRef.get();
-    const labels = (snap.exists && snap.data().meta && snap.data().meta.labels) || {};
-    const ids = Object.keys(labels);
+    const meta = (snap.exists && snap.data().meta) || {};
+    const labels = meta.labels || {};
+    ids = Object.keys(labels);
     if (!ids.length) throw new Error('Nessun VIP in vipMeta.labels');
     s = await login(log);
-    const lim = await fetchLimits(s, ids); log.push('limiti: ' + Object.keys(lim.rows).length + ' (errori ' + lim.err + ')');
-    const cons = await fetchConsents(s, ids); log.push('consensi: ' + Object.keys(cons.rows).length + ' (errori ' + cons.err + ')');
-    /* controllo: si salva solo se almeno il 90% dei VIP è stato letto */
-    if (Object.keys(lim.rows).length < ids.length * 0.9 || Object.keys(cons.rows).length < ids.length * 0.9) throw new Error('Dati incompleti, nessun salvataggio (' + log.slice(-2).join(' · ') + ')');
-    const asOf = new Date().toISOString().slice(0, 10);
-    await metaRef.update({ 'meta.lim': { asOf, rows: lim.rows }, 'meta.cons': { asOf, rows: cons.rows } });
-    const selfEx = Object.values(cons.rows).filter((r) => r.tr || (r.se && r.se.length)).length;
-    await statusRef.set({ userId: uid, kind: 'wa-status', ok: true, trigger, at: new Date().toISOString(), ms: Date.now() - t0, vip: ids.length, selfEx, log }, { merge: false });
-    return { ok: true, vip: ids.length, selfEx, log };
+
+    /* 1. limiti, consensi, autoesclusioni */
+    try {
+      const lim = await fetchLimits(s, ids); log.push('limiti: ' + Object.keys(lim.rows).length + ' (errori ' + lim.err + ')');
+      const cons = await fetchConsents(s, ids); log.push('consensi: ' + Object.keys(cons.rows).length + ' (errori ' + cons.err + ')');
+      /* si salva solo se almeno il 90% dei VIP è stato letto */
+      if (Object.keys(lim.rows).length < ids.length * 0.9 || Object.keys(cons.rows).length < ids.length * 0.9) throw new Error('limiti/consensi incompleti, non salvati');
+      const asOf = new Date().toISOString().slice(0, 10);
+      await metaRef.update({ 'meta.lim': { asOf, rows: lim.rows }, 'meta.cons': { asOf, rows: cons.rows } });
+      selfEx = Object.values(cons.rows).filter((r) => r.tr || (r.se && r.se.length)).length;
+      parts.anagrafica = { ok: true };
+    } catch (e) { parts.anagrafica = { ok: false, error: String(e.message || e) }; errors.push('limiti/consensi: ' + parts.anagrafica.error); }
+
+    /* 2. VIP: mese, lifetime, movimenti giornalieri */
+    try { parts.vip = { ok: true, ...(await syncVipFigures(s, uid, ids, labels, meta, log)) }; }
+    catch (e) { logger.error('vip figures', e); parts.vip = { ok: false, error: String(e.message || e) }; errors.push('VIP: ' + parts.vip.error); }
+
+    /* 3. Affiliati */
+    try { parts.aff = { ok: true, ...(await syncAffiliates(s, uid, log)) }; }
+    catch (e) { logger.error('affiliates', e); parts.aff = { ok: false, error: String(e.message || e) }; errors.push('affiliati: ' + parts.aff.error); }
+
+    const ok = !errors.length;
+    const res = { userId: uid, kind: 'wa-status', ok, trigger, at: new Date().toISOString(), ms: Date.now() - t0, vip: ids.length, selfEx, parts, log };
+    if (!ok) res.error = errors.join(' · ');
+    await statusRef.set(res, { merge: false });
+    return { ok, vip: ids.length, selfEx, parts, error: res.error, log };
   } catch (e) {
     logger.error('webanagrafica sync', e);
-    await statusRef.set({ userId: uid, kind: 'wa-status', ok: false, trigger, at: new Date().toISOString(), error: String(e.message || e), log }, { merge: false });
+    await statusRef.set({ userId: uid, kind: 'wa-status', ok: false, trigger, at: new Date().toISOString(), error: String(e.message || e), parts, log }, { merge: false });
     return { ok: false, error: String(e.message || e), log };
   } finally {
     if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } }
   }
 }
 
-/* ogni giorno alle 5:00 (ora italiana) */
-exports.waDailySync = onSchedule({ ...OPTS, schedule: '0 5 * * *', timeZone: 'Europe/Rome' }, async () => { await runSync('schedule'); });
+/* ogni giorno alle 5:00 (ora italiana): anagrafica VIP, cifre VIP del mese e lifetime, affiliati */
+exports.waDailySync = onSchedule({ ...OPTS, timeoutSeconds: 1800, memory: '1GiB', schedule: '0 5 * * *', timeZone: 'Europe/Rome' }, async () => { await runSync('schedule'); });
 
 /* pulsante "Aggiorna ora" nel Tracker: solo l'amministratore */
-exports.waSyncNow = onCall(OPTS, async (req) => {
+exports.waSyncNow = onCall({ ...OPTS, timeoutSeconds: 1800, memory: '1GiB' }, async (req) => {
   if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
   return runSync('manual');
 });
@@ -201,3 +454,6 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
   catch (e) { return { ok: false, error: String(e.message || e), log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
+
+/* solo per le prove locali (node), mai in produzione */
+if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { syncVipFigures, syncAffiliates, runStat };
