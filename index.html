@@ -598,6 +598,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     </div>
 
     <div id="op-content-wrap">
+      <div id="op-ai" style="margin-bottom:16px"></div>
       <div class="table-wrap" style="margin-bottom:20px">
         <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
           <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
@@ -2369,11 +2370,171 @@ function findMarathonbet(rows){
   });
 }
 
+/* ══ OPERATORI · Analisi del giorno ══
+   Mese di riferimento = "A mese" dei filtri (default: ultimo mese caricato); rispetta il filtro Prodotto (Totale / Sport / Casino).
+   Quota = GGR dell'operatore / GGR di tutti gli operatori del mese (per il prodotto scelto). Confronto con la media dei 3 mesi precedenti.
+   · Marathonbet: quota, posizione, crescita vs mercato, distanza da chi sta sopra e sotto, sorpassi rispetto al mese precedente
+   · quote in forte crescita / calo: almeno ±0,10 punti di quota e ±25% di GGR vs media 3 mesi
+   · nuovi entranti: assenti nei 3 mesi precedenti, quota ≥ 0,05%
+   · usciti: quota media ≥ 0,05% nei 3 mesi precedenti, nessun GGR nel mese
+   · margine sport (payout): Marathonbet e operatori vicini vs margine medio di mercato */
+const OP_AI={minPp:0.001, minRatio:0.25, newShare:0.0005, exitShare:0.0005, near:3, threatGrowth:0.2, threatGap:0.15, mbtPp:0.0005, mbtVsMkt:0.05, marginLow:-0.02, marginHigh:0.03};
+let opAiOpen=false, opAiState=null;
+function opIsMbt(b){ return !!b && b.toLowerCase().indexOf('marathonbet')>=0; }
+function opAgg(m, prod){
+  const out={rows:{}, tot:0, turn:0, sTurn:0, sGgr:0};
+  (opDb[m]||[]).forEach(function(r){ if(!r.brand) return;
+    const g=prod==='tot'?(+r.ggrTot||0):prod==='sport'?(+r.ggrSport||0):(+r.ggrCasino||0);
+    const tu=prod==='tot'?(+r.turnSport||0)+(+r.turnCasino||0):prod==='sport'?(+r.turnSport||0):(+r.turnCasino||0);
+    const a=out.rows[r.brand]||(out.rows[r.brand]={brand:r.brand, operatore:r.operatore||'', ggr:0, turn:0, sTurn:0, sGgr:0});
+    a.ggr+=g; a.turn+=tu; a.sTurn+=+r.turnSport||0; a.sGgr+=+r.ggrSport||0; if(r.operatore) a.operatore=r.operatore;
+    out.tot+=g; out.turn+=tu; out.sTurn+=+r.turnSport||0; out.sGgr+=+r.ggrSport||0; });
+  const list=Object.values(out.rows).sort(function(a,b){ return b.ggr-a.ggr; });
+  list.forEach(function(a,i){ a.rank=i+1; a.share=out.tot>0?a.ggr/out.tot:0; a.marg=a.sTurn>0?a.sGgr/a.sTurn:null; });
+  out.list=list; out.marg=out.sTurn>0?out.sGgr/out.sTurn:null; return out;
+}
+function opAnalyze(month, prod){
+  const ms=opMonths(); const mi=ms.indexOf(month); if(mi<0) return null;
+  const cur=opAgg(month, prod), prevM=mi>0?ms[mi-1]:null, prev=prevM?opAgg(prevM, prod):null;
+  const base=ms.slice(Math.max(0,mi-3), mi), B=base.map(function(m){ return opAgg(m, prod); }), k=base.length||1;
+  const bTot=B.reduce(function(s,x){ return s+x.tot; },0)/k;
+  const ids=new Set(Object.keys(cur.rows)); B.forEach(function(x){ Object.keys(x.rows).forEach(function(b){ ids.add(b); }); });
+  const out={month:month, prod:prod, prevM:prevM, base:base, tot:cur.tot, prevTot:prev?prev.tot:null, bTot:bTot, marg:cur.marg, n:cur.list.filter(function(a){ return a.ggr>0; }).length,
+    mbt:null, near:[], overBy:[], overtook:[], gain:[], loss:[], fresh:[], gone:[], margins:[], actions:[]};
+  const all={};
+  ids.forEach(function(b){
+    const c=cur.rows[b]||{brand:b, operatore:'', ggr:0, turn:0, share:0, rank:null, marg:null};
+    let bG=0, bS=0, seen=0; B.forEach(function(x){ const y=x.rows[b]; if(y){ bG+=y.ggr; bS+=y.share; if(y.ggr>0) seen++; } }); bG/=k; bS/=k;
+    const p=prev&&prev.rows[b];
+    const meta=c.operatore?c:(B.map(function(x){ return x.rows[b]; }).filter(Boolean).pop()||c);
+    const o={brand:b, operatore:meta.operatore||'', ggr:c.ggr, share:c.share, rank:c.rank, marg:c.marg, turn:c.turn, bG:bG, bS:bS, pp:c.share-bS, ratio:bG>0?(c.ggr-bG)/bG:null,
+      pRank:p?p.rank:null, pGgr:p?p.ggr:null, pShare:p?p.share:null, impact:Math.abs(c.share-bS)*cur.tot, mbt:opIsMbt(b)};
+    all[b]=o;
+    if(o.mbt) return;
+    if(base.length && seen===0 && c.share>=OP_AI.newShare) out.fresh.push(o);
+    else if(base.length && bS>=OP_AI.exitShare && c.ggr<=0) out.gone.push(Object.assign({},o,{impact:bG}));
+    else if(base.length && o.pp>=OP_AI.minPp && o.ratio!==null && o.ratio>=OP_AI.minRatio) out.gain.push(o);
+    else if(base.length && -o.pp>=OP_AI.minPp && o.ratio!==null && o.ratio<=-OP_AI.minRatio && c.ggr>0) out.loss.push(o);
+  });
+  const byImp=function(a,b){ return b.impact-a.impact; };
+  ['gain','loss','fresh','gone'].forEach(function(x){ out[x].sort(byImp); });
+  const mb=cur.list.find(function(a){ return opIsMbt(a.brand); });
+  const A=[], nm=function(x){ return '<b>'+vipEsc(x.brand)+'</b>'; }, pp=function(v){ return (v>=0?'+':'−')+Math.abs(v*100).toFixed(2).replace('.',',')+' pt'; }, sh=function(v){ return (v*100).toFixed(2).replace('.',',')+'%'; };
+  if(mb){
+    const M=all[mb.brand]; out.mbt=M;
+    M.mktRatio=bTot>0?(cur.tot-bTot)/bTot:null; M.mPrevRatio=(prev&&prev.tot>0)?(cur.tot-prev.tot)/prev.tot:null; M.prevRatio=(M.pGgr>0)?(M.ggr-M.pGgr)/M.pGgr:null;
+    /* vicini in classifica */
+    out.near=cur.list.filter(function(a){ return a.rank>=mb.rank-OP_AI.near && a.rank<=mb.rank+OP_AI.near; }).map(function(a){ return Object.assign({}, all[a.brand], {gap:a.ggr-mb.ggr}); });
+    /* sorpassi vs mese precedente */
+    if(prev && M.pRank){ cur.list.forEach(function(a){ const p=prev.rows[a.brand]; if(!p||opIsMbt(a.brand)) return;
+      if(a.rank<mb.rank && p.rank>M.pRank) out.overBy.push(Object.assign({}, all[a.brand], {impact:Math.abs(a.ggr-mb.ggr)}));
+      if(a.rank>mb.rank && p.rank<M.pRank) out.overtook.push(Object.assign({}, all[a.brand], {impact:Math.abs(a.ggr-mb.ggr)})); }); }
+    /* azioni */
+    if(base.length && M.pp<=-OP_AI.mbtPp) A.push({id:M.brand, impact:-M.pp*cur.tot+1e9, icon:'📉', col:'#ef4444', t:'Quota di Marathonbet in calo: '+sh(M.share)+' vs '+sh(M.bS)+' di media 3 mesi ('+pp(M.pp)+', circa '+fe(-M.pp*cur.tot)+' di GGR al mese a quota costante). Posizione #'+M.rank+(M.pRank?' (era #'+M.pRank+')':'')+'.'});
+    else if(base.length && M.pp>=OP_AI.mbtPp) A.push({id:M.brand, impact:M.pp*cur.tot, icon:'🚀', col:'#22c55e', t:'Quota di Marathonbet in crescita: '+sh(M.share)+' vs '+sh(M.bS)+' ('+pp(M.pp)+'). Consolida le leve che hanno funzionato nel mese.'});
+    if(M.ratio!==null && M.mktRatio!==null && M.ratio-M.mktRatio<=-OP_AI.mbtVsMkt) A.push({id:M.brand, impact:(M.mktRatio-M.ratio)*M.bG+5e8, icon:'🧭', col:'#f97316', t:'Marathonbet cresce meno del mercato: GGR '+vipPctSigned(M.ratio)+' vs '+vipPctSigned(M.mktRatio)+' del mercato sulla media 3 mesi — verifica offerta, promo e acquisizione.'});
+    out.overBy.sort(byImp).slice(0,2).forEach(function(x){ A.push({id:x.brand, impact:x.impact+4e8, icon:'⚔️', col:'#ef4444', t:'Superati da '+nm(x)+' (ora #'+x.rank+', era #'+x.pRank+'): GGR '+(x.ratio!==null?vipPctSigned(x.ratio)+' vs media 3 mesi':fe(x.ggr))+' — analizza promo, palinsesto e campagne.'}); });
+    out.overtook.sort(byImp).slice(0,1).forEach(function(x){ A.push({id:x.brand, impact:x.impact, icon:'🏁', col:'#22c55e', t:'Marathonbet ha superato '+nm(x)+' (ora #'+x.rank+'): vantaggio '+fe(mb.ggr-x.ggr)+' di GGR.'}); });
+    const above=cur.list[mb.rank-2]; if(above) A.push({id:above.brand, impact:(above.ggr-mb.ggr)*0.5, icon:'🎯', col:'#38bdf8', t:'Prossimo obiettivo: '+nm(above)+' (#'+above.rank+'), distanza '+fe(above.ggr-mb.ggr)+' di GGR ('+pp(above.share-mb.share).replace('+','')+' di quota).'});
+    const below=cur.list[mb.rank]; if(below){ const bo=all[below.brand]; const gap=mb.ggr-below.ggr;
+      if(mb.ggr>0 && gap/mb.ggr<=OP_AI.threatGap && bo.ratio!==null && bo.ratio>=OP_AI.threatGrowth) A.push({id:below.brand, impact:gap+3e8, icon:'🛡️', col:'#f59e0b', t:'Attenzione a '+nm(below)+' (#'+below.rank+'): solo '+fe(gap)+' sotto Marathonbet e in crescita del '+vipPctSigned(bo.ratio)+' vs media 3 mesi.'}); }
+    if(prod!=='casino' && M.marg!==null && cur.marg!==null){ const d=M.marg-cur.marg;
+      if(d<=OP_AI.marginLow) A.push({id:M.brand, impact:-d*(mb.sTurn||0), icon:'🎲', col:'#f97316', t:'Margine sport Marathonbet '+vipPctTxt(M.marg)+' vs '+vipPctTxt(cur.marg)+' del mercato: payout alto — verifica quote, trading e giocatori vincenti.'});
+      else if(d>=OP_AI.marginHigh) A.push({id:M.brand, impact:d*(mb.sTurn||0)*0.3, icon:'🎲', col:'#f59e0b', t:'Margine sport Marathonbet '+vipPctTxt(M.marg)+' vs '+vipPctTxt(cur.marg)+' del mercato: quote meno competitive possono frenare il giocato.'}); }
+  }
+  out.gain.slice(0,2).forEach(function(x){ A.push({id:x.brand, impact:x.impact, icon:'🔎', col:'#38bdf8', t:'Analizza '+nm(x)+': quota '+pp(x.pp)+' ('+sh(x.share)+'), GGR '+vipPctSigned(x.ratio)+' vs media 3 mesi — guarda promo, bonus e campagne.'}); });
+  out.fresh.slice(0,1).forEach(function(x){ A.push({id:x.brand, impact:x.impact, icon:'🆕', col:'#a78bfa', t:'Nuovo operatore '+nm(x)+': '+sh(x.share)+' di quota al primo mese ('+fe(x.ggr)+' di GGR).'}); });
+  A.sort(byImp); out.actions=A.slice(0,8);
+  /* margine sport: Marathonbet + vicini */
+  if(prod!=='casino') out.margins=out.near.filter(function(x){ return x.marg!==null; });
+  return out;
+}
+function opAiToggle(){ opAiOpen=!opAiOpen; renderOperatori(); }
+function opAiRun(){ opAiState=null; renderOperatori(); }
+function opAiRender(month, prod){
+  const el=document.getElementById('op-ai'); if(!el) return;
+  if(!month){ el.innerHTML=''; return; }
+  const key=month+'|'+prod+'|'+opMonths().length+'|'+((opDb[month]||[]).length);
+  if(!opAiState || opAiState.key!==key){ opAiState={key:key, res:opAnalyze(month, prod), claude:null}; }
+  const S=opAiState, R=S.res; if(!R){ el.innerHTML=''; return; }
+  const M=R.mbt, sh=function(v){ return (v*100).toFixed(2).replace('.',',')+'%'; }, ppTxt=function(v){ return (v>=0?'+':'−')+Math.abs(v*100).toFixed(2).replace('.',',')+' pt'; };
+  const prodLbl=prod==='tot'?'GGR Totale':prod==='sport'?'Sport':'Casino';
+  const chip=function(icon, n, col, t){ return '<span title="'+t+'" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+';background:'+(n?col+'14':'transparent')+'">'+icon+' '+n+'</span>'; };
+  const mbtChip=M?'<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid #e8001c;color:#fca5a5;background:rgba(232,0,28,.1)">★ MBT #'+M.rank+' · '+sh(M.share)+(R.base.length?' · '+ppTxt(M.pp):'')+'</span>':'';
+  const chips=mbtChip+chip('🚀',R.gain.length,'#38bdf8','Quote in forte crescita')+chip('📉',R.loss.length,'#ef4444','Quote in forte calo')+chip('⚔️',R.overBy.length,'#ef4444','Hanno superato Marathonbet')+chip('🏁',R.overtook.length,'#22c55e','Superati da Marathonbet')+chip('🆕',R.fresh.length,'#a78bfa','Nuovi operatori')+chip('🚪',R.gone.length,'#f97316','Usciti');
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;opAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
+    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(opAiOpen?'90':'0')+'deg)">▶</div>'+
+    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· OPERATORI '+ml(R.month)+' · '+prodLbl+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' operatori attivi · mercato '+fe(R.tot)+(R.prevTot?' ('+vipPctSigned((R.tot-R.prevTot)/(R.prevTot||1))+' vs mese prec.)':'')+' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'— (nessun mese precedente)')+' · il mese di riferimento è il "A mese" dei filtri</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'</div></div>'+
+    (opAiOpen?'<button type="button" class="header-btn" onclick="opAiRun()">↻ Rianalizza</button>':'')+
+    '<button type="button" class="header-btn" onclick="opAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(opAiOpen?'Chiudi ▲':'Apri l\'analisi ▼')+'</button></div>';
+  const wrap=function(inner){ return '<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+inner+'</div>'; };
+  if(!opAiOpen){ el.innerHTML=wrap(''); return; }
+  const ctx='[\''+R.month+'\']';
+  const prio='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Su cosa intervenire</div>'+
+    (R.actions.length ? R.actions.map(function(a,i){ return '<div onclick="openOpPopup(\''+vipEsc(a.id).replace(/&#39;/g,'\\&#39;')+'\','+ctx+')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;border-left:3px solid '+a.col+';background:rgba(148,163,184,.06);margin-bottom:6px">'+
+        '<div style="font-size:12px;font-weight:700;color:var(--text3);width:18px">'+(i+1)+'</div><div style="font-size:15px">'+a.icon+'</div><div style="font-size:12.5px;line-height:1.45;flex:1">'+a.t+'</div></div>'; }).join('')
+      : '<div style="font-size:12px;color:var(--text3)">Nessuna situazione critica.</div>')+'</div>';
+  const list=function(title, sub, col, items, cols, empty, n){
+    n=n||15;
+    const head='<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px"><div style="font-size:13px;font-weight:700;color:'+col+'">'+title+'</div><div style="font-size:11px;color:var(--text3)">'+items.length+'</div></div><div style="font-size:11px;color:var(--text3);margin-bottom:8px">'+sub+'</div>';
+    if(!items.length) return '<div class="chart-card" style="padding:14px 16px;min-width:0">'+head+'<div style="font-size:12px;color:var(--text3)">'+empty+'</div></div>';
+    return '<div class="chart-card" style="padding:14px 16px;min-width:0;overflow:hidden">'+head+'<div style="overflow:auto;max-height:260px"><table style="width:100%"><thead><tr><th>Operatore</th>'+cols.map(function(c){ return '<th class="th-num">'+c[0]+'</th>'; }).join('')+'</tr></thead><tbody>'+
+      items.slice(0,n).map(function(x){ return '<tr class="clickable-row" style="cursor:pointer'+(x.mbt?';background:rgba(232,0,28,.08)':'')+'" onclick="openOpPopup(\''+vipEsc(x.brand).replace(/&#39;/g,'\\&#39;')+'\','+ctx+')"><td><div class="aff-code" style="color:'+(x.mbt?'#f87171':'var(--sky)')+'">'+(x.mbt?'★ ':'')+vipEsc(x.brand)+'</div><div style="font-size:10px;color:var(--text3);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+vipEsc(x.operatore||'')+'</div></td>'+cols.map(function(c){ return '<td class="td-num" style="white-space:nowrap">'+c[1](x)+'</td>'; }).join('')+'</tr>'; }).join('')+
+      '</tbody></table></div>'+(items.length>n?'<div style="font-size:10px;color:var(--text3);margin-top:6px">Primi '+n+' per impatto · altri '+(items.length-n)+'</div>':'')+'</div>'; };
+  const ppC=function(v){ return '<span style="color:'+(v>=0?'#4ade80':'#f87171')+';font-weight:700">'+ppTxt(v)+'</span>'; };
+  const rC=function(v){ return v===null?'—':'<span style="color:'+(v>=0?'#4ade80':'#f87171')+'">'+vipPctSigned(v)+'</span>'; };
+  const rk=function(x){ if(!x.rank) return '—'; if(!x.pRank) return '#'+x.rank; const d=x.pRank-x.rank; return '#'+x.rank+(d?' <span style="font-size:10px;color:'+(d>0?'#4ade80':'#f87171')+'">'+(d>0?'▲':'▼')+Math.abs(d)+'</span>':''); };
+  let mbtCard='';
+  if(M){
+    const box=function(l,v,s){ return '<div style="flex:1;min-width:150px;padding:10px 12px;border-radius:10px;background:rgba(148,163,184,.06)"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em">'+l+'</div><div style="font-size:18px;font-weight:800;margin-top:2px">'+v+'</div><div style="font-size:11px;color:var(--text3);margin-top:2px">'+s+'</div></div>'; };
+    mbtCard='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;border-left:3px solid #e8001c"><div style="font-size:13px;font-weight:700;margin-bottom:10px">★ Marathonbet nel mercato</div><div style="display:flex;gap:10px;flex-wrap:wrap">'+
+      box('Quota '+prodLbl, sh(M.share), R.base.length?ppC(M.pp)+' vs media 3m ('+sh(M.bS)+')':'—')+
+      box('Posizione', rk(M), 'su '+R.n+' operatori attivi')+
+      box('GGR', fe(M.ggr), (M.prevRatio!==null?rC(M.prevRatio)+' vs mese prec. · ':'')+(M.ratio!==null?rC(M.ratio)+' vs media 3m':''))+
+      box('Mercato', fe(R.tot), (M.mPrevRatio!==null?rC(M.mPrevRatio)+' vs mese prec. · ':'')+(M.mktRatio!==null?rC(M.mktRatio)+' vs media 3m':''))+
+      (prod!=='casino'&&M.marg!==null&&R.marg!==null?box('Margine sport', vipPctTxt(M.marg), 'mercato '+vipPctTxt(R.marg)):'')+
+      '</div></div>';
+  } else mbtCard='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;font-size:12px;color:var(--text3)">Marathonbet non trovato nei dati di '+ml(R.month)+'.</div>';
+  const shareCols=[['Quota',function(x){ return sh(x.share); }],['Δ quota',function(x){ return ppC(x.pp); }],['GGR',function(x){ return fe(x.ggr); }],['Var. 3m',function(x){ return rC(x.ratio); }],['Pos.',rk]];
+  const grid='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:14px">'+
+    list('🎯 Vicini in classifica','Marathonbet e i '+OP_AI.near+' operatori sopra e sotto; distanza = GGR dell\'operatore meno GGR di Marathonbet.','#e8001c',R.near,[['Pos.',rk],['Quota',function(x){ return sh(x.share); }],['Distanza',function(x){ return x.mbt?'—':'<span style="color:'+(x.gap>0?'#f87171':'#4ade80')+'">'+(x.gap>0?'+':'−')+fe(Math.abs(x.gap))+'</span>'; }],['Δ quota',function(x){ return R.base.length?ppC(x.pp):'—'; }],['Var. 3m',function(x){ return rC(x.ratio); }]],'Marathonbet non presente nel mese.')+
+    list('⚔️ Sorpassi vs '+(R.prevM?ml(R.prevM):'mese prec.'),'Operatori che hanno superato Marathonbet (rosso) o che Marathonbet ha superato (verde) rispetto al mese precedente.','#f59e0b',R.overBy.map(function(x){ return Object.assign({},x,{dir:-1}); }).concat(R.overtook.map(function(x){ return Object.assign({},x,{dir:1}); })),[['',function(x){ return x.dir<0?'<span style="color:#f87171;font-weight:700">ci ha superati</span>':'<span style="color:#4ade80;font-weight:700">superato</span>'; }],['Pos.',rk],['GGR',function(x){ return fe(x.ggr); }],['Var. 3m',function(x){ return rC(x.ratio); }]],'Nessun sorpasso rispetto al mese precedente.')+
+    list('🚀 Quote in forte crescita','Almeno +'+(OP_AI.minPp*100).toFixed(2).replace('.',',')+' pt di quota e +'+Math.round(OP_AI.minRatio*100)+'% di GGR vs media dei 3 mesi precedenti.','#38bdf8',R.gain,shareCols,'Nessun operatore in forte crescita.')+
+    list('📉 Quote in forte calo','Almeno −'+(OP_AI.minPp*100).toFixed(2).replace('.',',')+' pt di quota e −'+Math.round(OP_AI.minRatio*100)+'% di GGR vs media dei 3 mesi precedenti.','#ef4444',R.loss,shareCols,'Nessun operatore in forte calo.')+
+    list('🆕 Nuovi operatori','Assenti nei 3 mesi precedenti, quota ≥ '+sh(OP_AI.newShare)+' nel mese.','#a78bfa',R.fresh,[['Quota',function(x){ return sh(x.share); }],['GGR',function(x){ return fe(x.ggr); }],['Pos.',rk]],'Nessun nuovo operatore rilevante.')+
+    list('🚪 Usciti / fermi','Quota media ≥ '+sh(OP_AI.exitShare)+' nei 3 mesi precedenti, nessun GGR nel mese.','#f97316',R.gone,[['Quota media 3m',function(x){ return sh(x.bS); }],['GGR medio 3m',function(x){ return fe(x.bG); }]],'Nessun operatore uscito.')+
+    (prod!=='casino'?list('🎲 Margine sport','Margine sport (GGR sport / giocato sport) di Marathonbet e dei vicini in classifica; mercato '+vipPctTxt(R.marg)+'.','#a3e635',R.margins,[['Margine',function(x){ const d=x.marg-R.marg; return '<b style="color:'+(d>=0?'#4ade80':'#f87171')+'">'+vipPctTxt(x.marg)+'</b>'; }],['vs mercato',function(x){ return ppC(x.marg-R.marg); }],['Pos.',rk]],'—'):'')+
+  '</div>';
+  const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
+  const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">Claude sta leggendo l\'analisi…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
+  const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
+    (hasKey?'<button type="button" class="header-btn" onclick="opAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d\'azione. Usa la stessa chiave delle sezioni VIP e Affiliati, salvata solo in questo browser.</div>'+cBody+'</div>';
+  el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+mbtCard+grid+claude+'</div>');
+}
+async function opAskClaude(){
+  const S=opAiState; if(!S||!S.res) return; const R=S.res, r0=function(n){ return Math.round(n||0); }, p2=function(v){ return v===null||v===undefined?null:Math.round(v*10000)/100; };
+  const pick=function(list){ return list.slice(0,10).map(function(x){ return {brand:x.brand, operatore:x.operatore, posizione:x.rank, posizione_mese_prec:x.pRank, quota_pct:p2(x.share), quota_media_3m_pct:p2(x.bS), ggr:r0(x.ggr), ggr_medio_3m:r0(x.bG), var_ggr_3m_pct:x.ratio===null?null:Math.round(x.ratio*100)}; }); };
+  const M=R.mbt;
+  const digest={mese:R.month, prodotto:R.prod==='tot'?'totale':R.prod, confronto_con:R.base, operatori_attivi:R.n, mercato:{ggr:r0(R.tot), ggr_mese_prec:r0(R.prevTot), ggr_medio_3m:r0(R.bTot), margine_sport_pct:p2(R.marg)},
+    marathonbet:M?{posizione:M.rank, posizione_mese_prec:M.pRank, quota_pct:p2(M.share), quota_media_3m_pct:p2(M.bS), ggr:r0(M.ggr), ggr_mese_prec:r0(M.pGgr), ggr_medio_3m:r0(M.bG), margine_sport_pct:p2(M.marg)}:null,
+    vicini_in_classifica:pick(R.near.filter(function(x){ return !x.mbt; })), ci_hanno_superato:pick(R.overBy), superati_da_noi:pick(R.overtook),
+    quote_in_forte_crescita:pick(R.gain), quote_in_forte_calo:pick(R.loss), nuovi_operatori:pick(R.fresh), usciti:pick(R.gone)};
+  const prompt='Sei il market analyst di Marathonbet Italia (bookmaker online con concessione ADM). Ecco l\'analisi automatica di mercato dai dati ADM "Italy Market Share" (importi in euro; quota = GGR dell\'operatore / GGR del mercato).\n\n'+JSON.stringify(digest)+
+    '\n\nScrivi in italiano, per il country manager, un piano d\'azione: massimo 250 parole. Una riga di sintesi (come va Marathonbet rispetto al mercato); poi "Priorità" con 4–6 punti elenco, ognuno con l\'azione concreta (difesa della quota, risposta a un concorrente, acquisizione, offerta/quote, prodotto) e il motivo in numeri; infine "Concorrenti da tenere d\'occhio". Non inventare dati che non sono nel riepilogo (per esempio le promo dei concorrenti: suggerisci di verificarle).';
+  S.claude={status:'loading'}; renderOperatori();
+  try{ S.claude={status:'done', text:await aiClaudeText(prompt)}; }catch(e){ S.claude={status:'error', text:'Errore dall\'API Claude: '+e.message}; }
+  if(opAiState===S) renderOperatori();
+}
+
 function renderOperatori(){
   const ms=opMonths();
   if(!ms.length){
     document.getElementById('kpi-operatori').innerHTML='';
     document.getElementById('tbl-operatori').innerHTML='<div class="empty-state"><div class="empty-icon">🏆</div><div class="empty-text">'+t('nessunDatoOperatori')+'</div></div>';
+    opAiRender(null);
     return;
   }
 
@@ -2421,6 +2582,7 @@ function renderOperatori(){
   function ggrFor(r){ return r[fieldFor.ggr]||0; }
   function mktFor(r){ return r[fieldFor.mkt]||0; }
   const prodLabel = prod==='tot'?t('ggrTotaleOp'):prod==='sport'?t('ggrSport'):t('ggrCasino');
+  opAiRender(lastM, prod);
   const top10TitleEl=document.querySelector('[data-i18n="top10Operatori"]');
   if(top10TitleEl) top10TitleEl.textContent=(currentLang==='en'?'Top 10 operators by ':'Top 10 operatori per ')+prodLabel+(currentLang==='en'?' (last month)':' (ultimo mese)');
 
