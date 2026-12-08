@@ -4332,7 +4332,7 @@ async function waCall(name){
    _vipw_meta (lifetime, date, limiti, consensi), _vipw_index e _vipw_<periodo> (mesi, depositi giornalieri).
    La scheda Watchlist mostra la stessa pagina dei VIP scambiando i dati (vipDb/vipMeta); i salvataggi
    dei VIP sono bloccati mentre è aperta. */
-let vipWatch=null, vipWatchLoaded=false, vipSub='main', vipSetMain=null, vipSetWatch=null;
+let vipWatch=null, vipWatchLoaded=false, vipSub='main', vipSetMain=null, vipSetWatch=null, vipWatchPromise=null;
 function vipApplySet(){
   const S = vipSub==='watch' ? vipSetWatch : vipSetMain;
   if(S){ vipDb=S.db; vipMeta=S.meta; }
@@ -4342,7 +4342,10 @@ function vipSubTab(t){
   vipSub=t;
   ['main','watch'].forEach(function(k){ const b=document.getElementById('vip-st-'+k); if(b){ b.style.background = k===t?'rgba(56,189,248,.18)':''; b.style.borderColor = k===t?'#38bdf8':''; } });
   document.getElementById('vip-watch').style.display = t==='watch'?'':'none';
-  if(t==='watch' && !vipWatchLoaded){ vipWatchLoad().then(function(){ vipSubTab('watch'); }); document.getElementById('vip-main').style.display='none'; return; }
+  if(t==='watch' && !vipSetWatch){ /* dati non ancora caricati (o caricamento in corso): si attende e si riapre */
+    document.getElementById('vip-main').style.display='none';
+    (vipWatchPromise || vipWatchLoad()).then(function(){ if(vipSub==='watch' && vipSetWatch) vipSubTab('watch'); else vipWatchRender(); });
+    return; }
   const empty = t==='watch' && !(vipSetWatch && Object.keys(vipSetWatch.db||{}).length);
   document.getElementById('vip-main').style.display = empty ? 'none' : '';
   vipApplySet();
@@ -4351,7 +4354,8 @@ function vipSubTab(t){
   vipWatchRender();
   if(!empty) renderVip();
 }
-async function vipWatchLoad(){
+function vipWatchLoad(){ vipWatchPromise=vipWatchLoadNow().finally(function(){ vipWatchPromise=null; }); return vipWatchPromise; }
+async function vipWatchLoadNow(){
   vipWatchLoaded=true;
   if(!fbDb||!currentUser||!isAdminUser){ vipWatchRender(); return; }
   const uid=currentUser.uid, col=fbDb.collection('operatorData');
