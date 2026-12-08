@@ -81,6 +81,8 @@ const SPORT_PLATFORMS = 'PSQF,PSIP-IQF,PSIP-RIV,PSR-TRIS,PSR-BIG,PSV,PSCP';
 /* NGR lifetime come nei dati già presenti: GGR × 0,73 − bonus */
 const LT_NGR_FACTOR = 0.73;
 
+/* endpoint di sola lettura sulle autoesclusioni, trovati nel codice della scheda conto (get…/load…/ricerca… con "escl" nel nome) */
+const SELF_EXCL_READ = /^api\/[a-z]+\/(get|load|ricerca)[A-Za-z0-9_]*(escl|Escl|ESCL)[A-Za-z0-9_]*$/;
 const SE_PRODUCTS = ['PSQF', 'PSEX', 'PSIP', 'PSR', 'PSCP', 'PGDA', 'PBAD', 'PSV'];
 
 /* ── sessione HTTP con cookie ── */
@@ -95,8 +97,12 @@ class WaSession {
     const res = await fetch(BASE + path, { headers: { Cookie: this.cookieHeader(), 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' }, redirect: 'manual' });
     this.keepCookies(res); await res.text(); return res.status;
   }
+  async getText(path) {
+    const res = await fetch(BASE + path, { headers: { Cookie: this.cookieHeader(), 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' }, redirect: 'manual' });
+    this.keepCookies(res); return res.ok ? res.text() : '';
+  }
   async api(path, body, referer) {
-    if (!READ_ONLY_API.has(path)) throw new Error('Endpoint non ammesso (sola lettura): ' + path);
+    if (!READ_ONLY_API.has(path) && !SELF_EXCL_READ.test(path)) throw new Error('Endpoint non ammesso (sola lettura): ' + path);
     const res = await fetch(BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: this.cookieHeader(), Origin: 'https://www2.marathonbet.it', Referer: BASE + (referer || 'index.jsp'), 'User-Agent': 'Mozilla/5.0 (MBI Performance Tracker)' },
@@ -524,12 +530,66 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
     await col.doc(uid + '_vipw_index').set({ userId: uid, kind: 'vipw-index', periods, updatedAt: new Date().toISOString() });
     let lim = { rows: {} }; try { lim = await fetchLimits(s, ids); } catch (e) { log.push('watchlist limiti: ' + e.message); }
     const sinceMap = {}; rows.forEach((r) => { sinceMap[r.id] = r.since; });
+    let seW = { rows: {} };
+    try { const seIds = ids.filter((id) => cons.rows[id] && (cons.rows[id].tr || (cons.rows[id].se && cons.rows[id].se.length) || cons.rows[id].ae)); if (seIds.length) seW = await fetchSelfExclDates(s, seIds, log); } catch (e) { log.push('watchlist date autoesclusione: ' + e.message); }
     await col.doc(uid + '_vipw_meta').set({ userId: uid, kind: 'vipw-meta', meta: {
       asOf: yesterday, labels: wl, lt: F.lt, dep: { asOf: yesterday, since: F.since || MOV_HISTORY_FROM, rows: F.dep }, info: F.info,
-      lim: { asOf: yesterday, rows: lim.rows }, cons: { asOf: yesterday, rows: cons.rows }, watch: { rules: WATCH, days, since: sinceMap } } });
+      lim: { asOf: yesterday, rows: lim.rows }, cons: { asOf: yesterday, rows: cons.rows }, watch: { rules: WATCH, days, since: sinceMap }, seDates: seW } });
     log.push('watchlist: dati completi per ' + ids.length + ' conti (' + periods.length + ' mesi)');
   }
   return { asOf: yesterday, n: rows.length };
+}
+
+/* ── DATE DI INIZIO E FINE AUTOESCLUSIONE ──
+   I campi "data inizio/fine autoesclusione" del conto sono vuoti per le autoesclusioni trasversali: le date sono nel
+   dettaglio delle autoesclusioni della scheda conto. La funzione cerca, nel codice JavaScript della scheda conto,
+   gli endpoint di sola lettura sulle autoesclusioni e li interroga per i conti autoesclusi; dalle risposte prende le
+   date (campi con "inizio/da" e "fine/scadenza/a"). Se webanagrafica non le espone, lo segnala nello stato. */
+function seDate(v) {
+  const t = String(v == null ? '' : v).trim(); let m;
+  if ((m = t.match(/^(\d{4})[-\/]?(\d{2})[-\/]?(\d{2})/))) return m[1] + '-' + m[2] + '-' + m[3];
+  if ((m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/))) return m[3] + '-' + m[2] + '-' + m[1];
+  return null;
+}
+function seDatesFrom(obj) {
+  const out = []; const walk = (o) => {
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (!o || typeof o !== 'object') return;
+    let da = null, a = null, act = null, tipo = '';
+    Object.keys(o).forEach((k) => {
+      const v = o[k]; if (v && typeof v === 'object') { walk(v); return; }
+      const kl = k.toLowerCase(); const d = seDate(v);
+      if (d && /(fine|scad|end|a_data|data_a\b|dataa\b|fino)/.test(kl)) a = d;
+      else if (d && /(inizio|start|da_data|data_da|attivaz|inserim)/.test(kl)) da = da || d;
+      if (/attiv|valid|is_active/.test(kl)) act = String(v);
+      if (/tipo|descr|prodott/.test(kl) && typeof v === 'string' && v.length < 60) tipo = tipo || v;
+    });
+    if (da || a) out.push({ da, a, act, tipo });
+  }; walk(obj); return out;
+}
+async function discoverSelfExclApi(s) {
+  const html = await s.getText('conti.jsp');
+  const srcs = Array.from(html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)).map((m) => m[1]).filter((u) => !/jquery|dx\.|devextreme|cldr|globalize|heic|libheif|photoviewer|json2|base64|hashtable/i.test(u));
+  let code = html;
+  for (const u of srcs.slice(0, 25)) { try { code += '\n' + await s.getText(u.replace(/^\.?\//, '').replace(/^\/webanagrafica\//, '')); } catch (e) { /* ignore */ } }
+  return Array.from(new Set((code.match(/api\/[a-z]+\/[A-Za-z0-9_]+/g) || []).filter((a) => SELF_EXCL_READ.test(a))));
+}
+async function fetchSelfExclDates(s, ids, log) {
+  const apis = await discoverSelfExclApi(s);
+  const rows = {}; let hit = 0;
+  if (apis.length) {
+    await pool(ids, 3, async (id) => {
+      const found = [];
+      for (const a of apis) { try { found.push(...seDatesFrom(await s.api(a, { id_conto: +id }))); } catch (e) { /* endpoint non adatto */ } }
+      if (!found.length) return;
+      /* l'autoesclusione in corso: quella attiva o con la fine più lontana */
+      found.sort((x, y) => String(y.a || '9999').localeCompare(String(x.a || '9999')));
+      const cur = found.find((f) => f.act === '1' || f.act === 'true') || found[0];
+      rows[id] = { da: cur.da || null, a: cur.a || null, tipo: cur.tipo || '' }; hit++;
+    });
+  }
+  log.push('date autoesclusione: ' + hit + ' su ' + ids.length + ' autoesclusi' + (apis.length ? '' : ' (nessun endpoint di dettaglio trovato in webanagrafica)'));
+  return { asOf: new Date().toISOString().slice(0, 10), apis, rows };
 }
 
 async function runSync(trigger) {
@@ -564,6 +624,11 @@ async function runSync(trigger) {
       await metaRef.update({ 'meta.lim': { asOf, rows: lim.rows }, 'meta.cons': { asOf, rows: cons.rows } });
       selfEx = Object.values(cons.rows).filter((r) => r.tr || (r.se && r.se.length)).length;
       parts.anagrafica = { ok: true };
+      /* date di inizio e fine delle autoesclusioni (solo conti autoesclusi) */
+      try {
+        const seIds = Object.keys(cons.rows).filter((id) => cons.rows[id].tr || (cons.rows[id].se && cons.rows[id].se.length) || cons.rows[id].ae);
+        if (seIds.length) await metaRef.update({ 'meta.seDates': await fetchSelfExclDates(s, seIds, log) });
+      } catch (e) { log.push('date autoesclusione: ' + e.message); }
     } catch (e) { parts.anagrafica = { ok: false, error: String(e.message || e) }; errors.push('limiti/consensi: ' + parts.anagrafica.error); }
 
     /* 2. VIP: mese, lifetime, movimenti giornalieri */

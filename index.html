@@ -4415,11 +4415,28 @@ function vipConsCell(id){
   const b=function(on,ic,t){ return '<span title="'+t+(on?': sì':': no')+'" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;margin-right:3px;border:1px solid '+(on?'#22c55e':'rgba(148,163,184,.35)')+';color:'+(on?'#4ade80':'var(--text3)')+(on?'':';text-decoration:line-through')+'">'+ic+'</span>'; };
   return '<span style="white-space:nowrap">'+b(c.e,'EMAIL','Consenso marketing email (newsletter)')+b(c.s,'SMS','Consenso marketing SMS')+'</span>';
 }
+/* date di inizio/fine autoesclusione: vipMeta.seDates.rows[id] = {da, a, tipo} (aggiornate ogni giorno dalla funzione),
+   in mancanza i campi del conto (cons.ae) */
+function vipSeDates(id){
+  const r=vipMeta&&vipMeta.seDates&&vipMeta.seDates.rows&&vipMeta.seDates.rows[id];
+  if(r&&(r.da||r.a)) return r;
+  const c=vipConsOf(id); const ae=c&&c.ae; if(ae&&(ae.da||ae.a)){ const f=function(s){ s=String(s||''); const m=s.match(/^(\d{4})-?(\d{2})-?(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]; const n=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return n?n[3]+'-'+n[2]+'-'+n[1]:null; }; return {da:f(ae.da), a:f(ae.a), tipo:ae.t||''}; }
+  return null;
+}
+function vipSeEndTxt(id, long){
+  const d=vipSeDates(id); const asOf=(vipMeta&&vipMeta.seDates&&vipMeta.seDates.asOf)||null;
+  if(!d) return long ? 'data di fine non disponibile in webanagrafica' : 'fine n/d';
+  if(!d.a) return long ? 'senza scadenza'+(d.da?' (dal '+d.da.split('-').reverse().join('/')+')':'') : 'senza scadenza';
+  const left=Math.round((new Date(d.a+'T00:00:00Z')-new Date(new Date().toISOString().slice(0,10)+'T00:00:00Z'))/864e5);
+  const t=d.a.split('-').reverse().join('/');
+  return (long?(d.da?'dal '+d.da.split('-').reverse().join('/')+' ':'')+'fino al ':'fino al ')+t+(left>=0?' ('+left+' gg)':' (scaduta)');
+}
 function vipSelfExCell(id){
   const s=vipSelfEx(id); if(!s) return '<span style="color:var(--text3)">—</span>';
   if(s.none) return '<span style="color:var(--text3)">No</span>';
-  if(s.all) return '<span style="white-space:nowrap;font-weight:700;color:#f87171">⛔ Tutti i prodotti</span>';
-  return '<span title="'+s.prods.map(function(k){ return VIP_SE_LBL[k]||k; }).join(', ')+'" style="white-space:nowrap;font-weight:700;color:#fbbf24">⚠️ '+s.prods.join(', ')+'</span>';
+  const end='<div style="font-size:10px;color:var(--text3);font-weight:500">'+vipSeEndTxt(id)+'</div>';
+  if(s.all) return '<span style="white-space:nowrap;font-weight:700;color:#f87171">⛔ Tutti i prodotti</span>'+end;
+  return '<span title="'+s.prods.map(function(k){ return VIP_SE_LBL[k]||k; }).join(', ')+'" style="white-space:nowrap;font-weight:700;color:#fbbf24">⚠️ '+s.prods.join(', ')+'</span>'+end;
 }
 
 /* ── Sincronizzazione automatica con webanagrafica (Cloud Functions, utente tecnico in sola lettura) ── */
@@ -4679,8 +4696,8 @@ function openVipPopup(id){
       const head='<div style="font-size:11px;color:var(--text3);margin-bottom:8px">📋 CONSENSI MARKETING E AUTOESCLUSIONE'+(vipMeta.cons&&vipMeta.cons.asOf?' · al '+vipMeta.cons.asOf.split('-').reverse().join('/'):'')+'</div>';
       if(!c) return '<div style="border:1px solid var(--border);border-left:3px solid #a78bfa;border-radius:8px;padding:10px 14px;margin-bottom:12px">'+head+'<div style="font-size:12px;color:var(--text3)">Non ancora caricati da webanagrafica.</div></div>';
       const yn=function(on,label){ return '<div style="display:flex;align-items:center;gap:6px;font-size:13px"><span style="font-size:14px">'+(on?'✅':'❌')+'</span>'+label+'</div>'; };
-      const se = s.all ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(239,68,68,.12);border:1px solid #ef4444;color:#fca5a5;font-weight:700">⛔ Autoescluso su TUTTI i prodotti (autoesclusione trasversale): nessun contatto commerciale né bonus.</div>'
-        : (s.prods&&s.prods.length ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid #f59e0b;color:#fcd34d"><b>⚠️ Autoescluso su alcuni prodotti:</b> '+s.prods.map(function(k){ return k+' · '+(VIP_SE_LBL[k]||''); }).join('; ')+'</div>'
+      const se = s.all ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(239,68,68,.12);border:1px solid #ef4444;color:#fca5a5;font-weight:700">⛔ Autoescluso su TUTTI i prodotti (autoesclusione trasversale): nessun contatto commerciale né bonus.<div style="font-weight:500;margin-top:4px">📅 '+vipSeEndTxt(id,true)+'</div></div>'
+        : (s.prods&&s.prods.length ? '<div style="padding:8px 12px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid #f59e0b;color:#fcd34d"><b>⚠️ Autoescluso su alcuni prodotti:</b> '+s.prods.map(function(k){ return k+' · '+(VIP_SE_LBL[k]||''); }).join('; ')+'<div style="margin-top:4px">📅 '+vipSeEndTxt(id,true)+'</div></div>'
         : '<div style="font-size:13px;color:#4ade80">✅ Nessuna autoesclusione (né trasversale né per prodotto)</div>');
       return '<div style="border:1px solid var(--border);border-left:3px solid #a78bfa;border-radius:8px;padding:10px 14px;margin-bottom:12px">'+head+
         '<div style="display:flex;gap:22px;flex-wrap:wrap;margin-bottom:10px">'+yn(c.e,'Marketing email (newsletter)')+yn(c.s,'Marketing SMS')+yn(c.ch,'Marketing chat')+yn(c.pr,'Profilazione')+'</div>'+se+'</div>';
