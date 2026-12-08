@@ -184,8 +184,8 @@ async function runSync(trigger) {
   }
 }
 
-/* ogni giorno alle 6:40 (ora italiana) */
-exports.waDailySync = onSchedule({ ...OPTS, schedule: '40 6 * * *', timeZone: 'Europe/Rome' }, async () => { await runSync('schedule'); });
+/* ogni giorno alle 5:00 (ora italiana) */
+exports.waDailySync = onSchedule({ ...OPTS, schedule: '0 5 * * *', timeZone: 'Europe/Rome' }, async () => { await runSync('schedule'); });
 
 /* pulsante "Aggiorna ora" nel Tracker: solo l'amministratore */
 exports.waSyncNow = onCall(OPTS, async (req) => {

@@ -6,7 +6,7 @@ Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica 
 - consensi marketing (email, SMS, chat, profilazione)
 - autoesclusione (trasversale o per prodotto)
 
-Gira **ogni giorno alle 6:40** (ora italiana) e si può lanciare dal Tracker (scheda VIP → "↻ Aggiorna ora").
+Gira **ogni giorno alle 5:00** (ora italiana) e si può lanciare dal Tracker (scheda VIP → "↻ Aggiorna ora").
 
 La funzione può chiamare solo gli endpoint di lettura elencati in `READ_ONLY_API` (`index.js`): qualsiasi altro endpoint viene bloccato prima della chiamata. Da webanagrafica escono solo i campi elencati sopra, nessun dato anagrafico.
 

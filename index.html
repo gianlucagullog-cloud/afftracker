@@ -4281,7 +4281,7 @@ function waRender(){
   const S=waStatus;
   const when=S&&S.at ? new Date(S.at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : null;
   const st = !S ? 'mai eseguita' : (S.ok ? '<span style="color:#4ade80">✅ ok</span> il '+when+' ('+S.vip+' VIP)' : '<span style="color:#f87171">❌ errore</span> il '+when+': '+vipEsc(S.error||''));
-  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 6:40 · limiti, consensi, autoesclusioni): '+st+
+  el.innerHTML='🔄 Sync automatica webanagrafica (ogni giorno alle 5:00 · limiti, consensi, autoesclusioni): '+st+
     ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px;margin-left:6px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waTestLogin\')">'+(waBusy==='waTestLogin'?'Prova in corso…':'Prova login')+'</button>'+
     ' <button type="button" class="header-btn" style="padding:2px 8px;font-size:11px"'+(waBusy?' disabled':'')+' onclick="waCall(\'waSyncNow\')">'+(waBusy==='waSyncNow'?'Aggiornamento…':'↻ Aggiorna ora')+'</button>';
 }
