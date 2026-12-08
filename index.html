@@ -4164,19 +4164,23 @@ function vipChurnScore(){
     const s=M.ser[id]; if(!s) return;
     const t=M.T-1; const recent=s[t].dep>0 || s[t-1].dep>0;
     const di=vipDepInfo(id); const days=di&&di.days!==null&&di.days!==undefined?di.days:null;
-    if(!recent && !(days!==null && days<=30)) return;     /* già perso da tempo: non è un churn da prevenire */
+    if(!recent) return;     /* senza depositi negli ultimi due mesi chiusi: già perso o VIP nuovo senza storico */
     if(vipIsSelfEx(id)) return;                            /* autoesclusi: nessuna azione commerciale */
     const P=M.pred(vipChurnFeat(s,t));
     /* correzione con il ritmo attuale: giorni senza deposito rispetto all'intervallo abituale */
     const dx=vipMeta.dep&&vipMeta.dep.rows&&vipMeta.dep.rows[id]; const n30=dx?dx.n30||0:0;
     const gap = n30>0 ? 30/n30 : 30;
     const late = days===null ? 1 : Math.max(0, Math.min(1, (days - 2*gap)/30));
-    const p = 1-(1-P.p)*(1-0.85*late);
+    /* chi sta depositando nel mese in corso al suo ritmo abituale ha un rischio più basso di quanto dica il solo mese chiuso */
+    const curP=Object.keys(vipDb).sort().pop(); const cur=vipDb[curP]&&vipDb[curP].partialTo ? ((vipDb[curP].rows||[]).find(function(x){ return x.id===id; })||{m:{}}).m.dep||0 : 0;
+    const activeNow = cur>0 && days!==null && days<=2*gap;
+    const p = activeNow ? P.p*0.5 : 1-(1-P.p)*(1-0.85*late);
     /* valore: NGR medio mensile degli ultimi 6 mesi chiusi */
     let ngr=0, n=0; for(let k=Math.max(0,t-5); k<=t; k++){ ngr+=s[k].ngr; n++; } ngr=n?ngr/n:0;
     const reasons=P.c.map(function(v,j){ return {j:j, v:v}; }).filter(function(x){ return x.v>0.15; }).sort(function(a,b){ return b.v-a.v; }).slice(0,2).map(function(x){ return VIP_CH_TXT[VIP_CH_F[x.j]]; });
     if(late>0.2 && days!==null) reasons.unshift('nessun deposito da '+days+' gg (di solito ogni '+Math.max(1,Math.round(gap))+')');
     const r=(vipDb[M.ps[t]].rows||[]).find(function(x){ return x.id===id; })||{};
+    if(activeNow){ const i=reasons.indexOf(VIP_CH_TXT.mesiFermo); if(i>=0) reasons.splice(i,1); }
     out.push({id:id, nick:r.nick||((vipMeta.lt||{})[id]||{}).nick||'', label:(vipMeta.labels||{})[id], p:p, pm:P.p, days:days, gap:gap, ngr:ngr, risk:p*Math.max(0,ngr), reasons:reasons.slice(0,3), mkt:vipHasMkt(id)});
   });
   out.sort(function(a,b){ return b.p-a.p; });
@@ -4184,8 +4188,9 @@ function vipChurnScore(){
 }
 function vipChurnRender(){
   const el=document.getElementById('vip-churnpred'); if(!el) return;
-  const key=Object.keys(vipDb).length+'|'+(vipMeta.asOf||'')+'|'+Object.keys(vipMeta.labels||{}).length;
-  if(!vipChurnCache||vipChurnCache.key!==key) vipChurnCache={key:key, res:vipChurnScore()};
+  const ps0=Object.keys(vipDb).sort();
+  const key=ps0.join(',')+'|'+ps0.map(function(p){ return (vipDb[p].rows||[]).length+':'+(vipDb[p].partialTo||''); }).join(',')+'|'+(vipMeta.asOf||'')+'|'+Object.keys(vipMeta.labels||{}).length+'|'+Object.keys((vipMeta.dep&&vipMeta.dep.rows)||{}).length;
+  if(!vipChurnCache||vipChurnCache.key!==key||!vipChurnCache.res) vipChurnCache={key:key, res:vipChurnScore()};
   const R=vipChurnCache.res;
   if(!R){ el.innerHTML=''; return; }
   const hi=R.rows.filter(function(r){ return r.p>=0.6; }), mid=R.rows.filter(function(r){ return r.p>=0.35 && r.p<0.6; });
