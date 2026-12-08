@@ -824,9 +824,9 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
         <div><label class="field-label">Report</label><select class="tbl-select" id="vip-period" onchange="renderVip()"></select></div>
         <div><label class="field-label">Etichetta VIP</label><select class="tbl-select" id="vip-label" onchange="renderVip()"><option value="">Tutte</option></select></div>
-        <div><label class="field-label">Semaforo azione</label><select class="tbl-select" id="vip-f-action" onchange="renderVip()"><option value="">Tutti</option><option value="red">🔴 Rosso · bonus &lt; 5% GGR</option><option value="orange">🟠 Arancione · 5–15%</option><option value="green">🟢 Verde · &gt; 15%</option><option value="na">⚪ GGR ≤ 0</option></select></div>
-        <div><label class="field-label">Rischio costo</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-any">🔴 Rosso (mese o lifetime)</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
-        <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option><option value="selfex">⛔ Autoesclusi</option><option value="mkt">📧 Con consenso marketing</option><option value="nomkt">🚫 Senza consensi marketing</option></select></div>
+        <div><label class="field-label">ALERT AZIONE</label><select class="tbl-select" id="vip-f-action" onchange="renderVip()"><option value="">Tutti</option><option value="red">🔴 Rosso · bonus &lt; 5% GGR</option><option value="orange">🟠 Arancione · 5–15%</option><option value="green">🟢 Verde · &gt; 15%</option><option value="na">⚪ GGR ≤ 0</option></select></div>
+        <div><label class="field-label">ALERT COSTO</label><select class="tbl-select" id="vip-f-risk" onchange="renderVip()"><option value="">Tutti</option><option value="red-any">🔴 Rosso (mese o lifetime)</option><option value="red-m">🔴 Rosso nel mese</option><option value="red-lt">🔴 Rosso lifetime</option><option value="orange-any">🟠 Arancione o rosso</option><option value="green">🟢 Verde (mese e lifetime)</option></select></div>
+        <div><label class="field-label">Stato</label><select class="tbl-select" id="vip-f-state" onchange="renderVip()"><option value="">Tutti</option><option value="active">Attivi nel mese</option><option value="reac">↩️ Riattivati</option><option value="idle">Fermi nel mese</option><option value="idle1">Fermi da 1 mese</option><option value="idle23">Fermi da 2–3 mesi</option><option value="idle4">Fermi da oltre 3 mesi</option><option value="selfex">⛔ Autoesclusi</option><option value="mkt">📧 Con consenso marketing</option><option value="nomkt">🚫 Senza consensi marketing</option></select></div>
         <div><label class="field-label">Senza deposito da</label><select class="tbl-select" id="vip-nodep-days" onchange="renderVip()"><option value="7">7 giorni</option><option value="15">15 giorni</option><option value="30" selected>30 giorni</option></select></div>
         <div><label class="field-label">&nbsp;</label><button type="button" class="header-btn" id="vip-nodep-btn" onclick="vipToggleNoDep()" style="white-space:nowrap">Escludi chi non deposita: OFF</button></div>
         <div><label class="field-label">Cerca</label><input class="field-input" id="vip-search" placeholder="Account o nickname" oninput="renderVip()" style="min-width:200px"></div>
@@ -3728,6 +3728,13 @@ function vipMonthsBetween(a, b){ /* b − a in months, 'YYYY-MM' */
   return (+b.slice(0,4)-(+a.slice(0,4)))*12 + (+b.slice(5,7)-(+a.slice(5,7)));
 }
 /* months since last activity at `period`: 0 = active in the month, null = never active */
+/* riattivato: attivo nel mese dopo almeno un mese intero senza giocate né depositi; restituisce i mesi di inattività (0 = no) */
+function vipReacMonths(id, period, idle){
+  if(idle!==0) return 0;
+  const before=vipActivity(id, vipPrevMonth(period)).last; if(!before) return 0;   /* prima attività in assoluto: nuovo, non riattivato */
+  const gap=vipMonthsBetween(before, period)-1; return gap>=1 ? gap : 0;
+}
+function vipPrevMonth(p){ const y=+p.slice(0,4), m=+p.slice(5,7); return m===1 ? (y-1)+'-12' : y+'-'+String(m-1).padStart(2,'0'); }
 function vipIdleMonths(r, period){ return r._act&&r._act.last ? vipMonthsBetween(r._act.last, period) : null; }
 /* one bar per month (last 12 up to period): height = turnover relative to the player's own max */
 function vipActivityStrip(id, period){
@@ -3833,6 +3840,7 @@ function renderVip(){
     const lt=vipLtOf(r);
     r._act=vipActivity(r.id, period);
     r._idle=vipIdleMonths(r, period);
+    r._reac=vipReacMonths(r.id, period, r._idle);
     r._aL=vipActionLight(r.m);
     r._rM=vipRiskLight(vipBonOf(r.m), vipGgrOf(r.m));
     r._rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
@@ -3855,6 +3863,7 @@ function renderVip(){
     if(fR==='green' && (r._rM.c!=='green' || r._rL.c!=='green')) return false;
     const i=r._idle;
     if(fS==='active' && i!==0) return false;
+    if(fS==='reac' && !(r._reac>0)) return false;
     if(fS==='idle' && i===0) return false;
     if(fS==='idle1' && i!==1) return false;
     if(fS==='idle23' && !(i===2||i===3)) return false;
@@ -3892,7 +3901,7 @@ function renderVip(){
         '<div style="font-size:20px;font-weight:700;margin-top:2px">'+num+'</div><div style="font-size:10px;color:var(--text3)">'+hint+'</div></div>'; };
     const curA=document.getElementById('vip-f-action').value, curR=document.getElementById('vip-f-risk').value, curS=document.getElementById('vip-f-state').value;
     /* 1. semaforo azione */
-    const a=card('Semaforo azione · % bonus sul GGR del mese','Rosso = VIP poco incentivati, su cui agire. Clic per filtrare.',
+    const a=card('ALERT AZIONE · % bonus sul GGR del mese','Rosso = VIP poco incentivati, su cui agire. Clic per filtrare.',
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
         pill('vip-f-action','red',curA==='red',VIP_LIGHT_COL.red,'Rosso',cnt(function(r){return r._aL.c==='red';}),'sotto il 5%')+
         pill('vip-f-action','orange',curA==='orange',VIP_LIGHT_COL.orange,'Arancione',cnt(function(r){return r._aL.c==='orange';}),'5% – 15%')+
@@ -3903,7 +3912,7 @@ function renderVip(){
     const rk=function(k,c){ return cnt(function(r){ return r[k].c===c; }); };
     const rRow=function(lbl,k){ return '<tr><td style="font-size:12px;color:var(--text2);padding:6px 4px">'+lbl+'</td>'+
       ['green','orange','red'].map(function(c){ return '<td class="td-num" style="font-weight:700;padding:6px 4px;color:'+VIP_LIGHT_COL[c]+'">'+rk(k,c)+'</td>'; }).join('')+'</tr>'; };
-    const r=card('Rischio costo · % bonus sul GGR','Rosso = bonus oltre il 35% del GGR (o bonus con GGR ≤ 0): costo da contenere.',
+    const r=card('ALERT COSTO · % bonus sul GGR','Rosso = bonus oltre il 35% del GGR (o bonus con GGR ≤ 0): costo da contenere.',
       '<table style="width:100%;table-layout:fixed;min-width:0"><colgroup><col style="width:28%"><col style="width:24%"><col style="width:24%"><col style="width:24%"></colgroup><thead><tr><th style="padding:6px 4px"></th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🟢 &lt;25%</th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🟠 25–35%</th><th class="th-num" style="padding:6px 4px;white-space:nowrap">🔴 &gt;35%</th></tr></thead><tbody>'+
         rRow('Nel mese','_rM')+rRow('Lifetime','_rL')+'</tbody></table>'+
       '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'+
@@ -3921,22 +3930,25 @@ function renderVip(){
     /* 4. fermi */
     const buckets=[
       {k:'active', t:'Attivi nel mese', f:function(r){return r._idle===0;}, c:'#22c55e'},
+      {k:'reac', t:'↩️ Riattivati', f:function(r){return r._reac>0;}, c:'#38bdf8', sub:true},
       {k:'idle1', t:'Fermi da 1 mese', f:function(r){return r._idle===1;}, c:'#f59e0b'},
       {k:'idle23', t:'Fermi da 2–3 mesi', f:function(r){return r._idle===2||r._idle===3;}, c:'#f97316'},
-      {k:'idle4', t:'Fermi da oltre 3 mesi / mai attivi', f:function(r){return r._idle===null||r._idle>3;}, c:'#ef4444'}];
+      {k:'idle4', t:'Fermi da oltre 3 mesi', f:function(r){return r._idle===null||r._idle>3;}, c:'#ef4444'}];
     const idleN=cnt(function(r){ return r._idle!==0; });
     const mxB=Math.max(1, ...buckets.map(function(b){ return cnt(b.f); }));
-    const f=card(idleN+' su '+B.length+' VIP fermi nel mese','Senza giocate né depositi in '+ml(period)+(snap.partialTo?' (mese parziale)':'')+'. Clic per filtrare.',
+    const reacL=B.filter(function(r){ return r._reac>0; }).sort(function(a,b){ return b._reac-a._reac; });
+    const reacTxt=reacL.length?'<div style="font-size:11px;color:var(--text3);margin-top:6px;line-height:1.5">↩️ Riattivati: '+reacL.slice(0,12).map(function(r){ return '<a href="#" onclick="openVipPopup(\''+r.id+'\');return false;" style="color:var(--sky)">'+vipEsc(r.nick)+'</a> <span style="color:#38bdf8">(fermo '+r._reac+' '+(r._reac===1?'mese':'mesi')+')</span>'; }).join(' · ')+(reacL.length>12?' · altri '+(reacL.length-12):'')+'</div>':'';
+    const f=card('LIVE RETENTION · '+idleN+' su '+B.length+' VIP fermi nel mese','Fermi = senza giocate né depositi in '+ml(period)+(snap.partialTo?' (mese parziale)':'')+'. Riattivati = attivi nel mese dopo almeno 1 mese fermi. Clic per filtrare.',
       buckets.map(function(b){ const v=cnt(b.f), on=curS===b.k;
         return '<div onclick="vipSetFilter(\'vip-f-state\',\''+b.k+'\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:2px 4px;border-radius:6px;'+(on?'background:'+b.c+'22':'')+'">'+
-          '<div style="width:170px;font-size:12px;color:var(--text2)">'+b.t+'</div>'+
+          '<div style="width:170px;font-size:12px;color:var(--text2);'+(b.sub?'padding-left:14px':'')+'">'+b.t+(b.sub?' <span style="font-size:10px;color:var(--text3)">di cui</span>':'')+'</div>'+
           '<div style="flex:1;height:14px;background:rgba(148,163,184,.12);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+(v/mxB*100)+'%;background:'+b.c+'"></div></div>'+
-          '<div style="width:70px;text-align:right;font-size:12px;font-weight:700">'+v+' <span style="font-weight:400;color:var(--text3)">'+Math.round(v/n*100)+'%</span></div></div>'; }).join(''));
+          '<div style="width:70px;text-align:right;font-size:12px;font-weight:700">'+v+' <span style="font-weight:400;color:var(--text3)">'+Math.round(v/n*100)+'%</span></div></div>'; }).join('')+reacTxt);
     document.getElementById('vip-insights').innerHTML=
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px">'+a+r+f+'</div>'+
       '<div style="margin-bottom:16px">'+l+'</div>'+
-      (vipExcludeNoDep?'<div style="font-size:12px;color:#f87171;margin:0 0 10px">Esclusi da semafori e tabella '+churnRows.length+' VIP senza depositi da '+ndN+' giorni o più (vedi sezione Churn).</div>':'')+
-      ((fA||fR||fS)?'<div style="font-size:12px;color:var(--text2);margin:0 0 10px">Filtri semaforo/stato attivi: '+rows.length+' VIP su '+B.length+' · <a href="#" onclick="document.getElementById(\'vip-f-action\').value=\'\';document.getElementById(\'vip-f-risk\').value=\'\';document.getElementById(\'vip-f-state\').value=\'\';renderVip();return false;" style="color:var(--sky)">azzera</a></div>':'');
+      (vipExcludeNoDep?'<div style="font-size:12px;color:#f87171;margin:0 0 10px">Esclusi dagli alert e dalla tabella '+churnRows.length+' VIP senza depositi da '+ndN+' giorni o più (vedi sezione Churn).</div>':'')+
+      ((fA||fR||fS)?'<div style="font-size:12px;color:var(--text2);margin:0 0 10px">Filtri alert/stato attivi: '+rows.length+' VIP su '+B.length+' · <a href="#" onclick="document.getElementById(\'vip-f-action\').value=\'\';document.getElementById(\'vip-f-risk\').value=\'\';document.getElementById(\'vip-f-state\').value=\'\';renderVip();return false;" style="color:var(--sky)">azzera</a></div>':'');
   })();
 
   /* ── Churn: VIP without deposits for ≥ N days (N = 7/15/30, shared with the exclusion button) ── */
@@ -3973,7 +3985,7 @@ function renderVip(){
         '<div style="font-size:11px;color:var(--text3)">'+Math.round(C.length/totAll*100)+'% dei VIP · NGR lifetime a rischio '+fe(ltNgrTot)+' · '+(vipChurnOpen?'clic per chiudere':'clic per espandere')+'</div></div></div>'+
       '<div style="display:'+(vipChurnOpen?'block':'none')+';padding:0 18px 16px;border-top:1px solid var(--border)">'+
       '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-top:12px">'+
-        '<div style="font-size:11px;color:var(--text3)">Depositi aggiornati al '+asOfTxt+' · ordinati per NGR lifetime · clic su un VIP per lo storico. '+(vipExcludeNoDep?'Esclusi dai semafori.':'Usa "Escludi chi non deposita" per toglierli dai semafori.')+'</div>'+
+        '<div style="font-size:11px;color:var(--text3)">Depositi aggiornati al '+asOfTxt+' · ordinati per NGR lifetime · clic su un VIP per lo storico. '+(vipExcludeNoDep?'Esclusi dagli alert.':'Usa "Escludi chi non deposita" per toglierli dagli alert.')+'</div>'+
         '<div>'+pills+'</div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
         '<div style="padding:8px 12px;border-radius:8px;border:1px solid var(--border)"><div style="font-size:10px;color:var(--text3)">VIP in churn</div><div style="font-size:20px;font-weight:700;color:#f87171">'+C.length+' <span style="font-size:11px;color:var(--text3);font-weight:400">'+Math.round(C.length/totAll*100)+'%</span></div></div>'+
@@ -4014,15 +4026,15 @@ function renderVip(){
     '<tr>'+
       '<th class="sortable" onclick="vipSortBy(\'nick\')" style="'+sticky+';z-index:3">VIP'+(vipSort.col==='nick'?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'+
       '<th class="sortable" onclick="vipSortBy(\'label\')" style="background:'+G.m+';'+sep('m')+'">Etichetta</th>'+
-      shg('dep','Depositi','m')+shg('wd','Prelievi','m')+shg('cf','Cashflow','m')+shg('sGgr','GGR Sport','m')+shg('cGgr','GGR Casino','m')+shg('bon','Bonus','m')+shg('bonPct','Azione · % bonus','m')+shg('budget','Budget 20%','m')+shg('riskM','Rischio costo','m')+shg('ngr','NGR','m')+
-      shg('ltDep','Depositi','l',true)+thg('Prelievi','l',false,'text-align:right')+shg('ltCf','Cashflow','l')+shg('ltGgr','GGR','l')+shg('ltBon','Bonus','l')+shg('riskL','Rischio costo','l')+shg('ltNgr','NGR','l')+
+      shg('dep','Depositi','m')+shg('wd','Prelievi','m')+shg('cf','Cashflow','m')+shg('sGgr','GGR Sport','m')+shg('cGgr','GGR Casino','m')+shg('bon','Bonus','m')+shg('bonPct','Alert azione · % bonus','m')+shg('budget','Budget 20%','m')+shg('riskM','Alert costo','m')+shg('ngr','NGR','m')+
+      shg('ltDep','Depositi','l',true)+thg('Prelievi','l',false,'text-align:right')+shg('ltCf','Cashflow','l')+shg('ltGgr','GGR','l')+shg('ltBon','Bonus','l')+shg('riskL','Alert costo','l')+shg('ltNgr','NGR','l')+
       thg('Giorni '+ml(period),'a',true)+shg('act','Ultimi 12 mesi','a')+'<th class="sortable" onclick="vipSortBy(\'last\')">Ultimo mese attivo</th>'+
       '<th class="sortable" onclick="vipSortBy(\'reg\')" style="'+sep('i')+'">Registrazione</th><th class="sortable" onclick="vipSortBy(\'fd\')">Primo deposito</th>'+shg('lim','Limite deposito','i')+'<th class="sortable" onclick="vipSortBy(\'cons\')">Consensi marketing</th><th class="sortable" onclick="vipSortBy(\'selfex\')">Autoesclusione</th>'+
     '</tr></thead><tbody>'+rows.map(function(r){
       const pr=prevMap[r.id]; const n=r.m.sNgr+r.m.cNgr; const lt=vipLtOf(r); const ltN=(lt.sNgr||0)+(lt.cNgr||0);
       const inf=vipInfoOf(r.id);
       return '<tr class="clickable-row" onclick="openVipPopup(\''+r.id+'\')" style="cursor:pointer">'+
-        '<td style="'+sticky+'"><div class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</div><div style="font-size:10px;color:var(--text3)">#'+r.id+'</div></td>'+
+        '<td style="'+sticky+'"><div class="aff-code" style="color:var(--sky)">'+vipEsc(r.nick)+'</div><div style="font-size:10px;color:var(--text3)">#'+r.id+(r._reac>0?' · <span style="color:#38bdf8;font-weight:600" title="Attivo nel mese dopo '+r._reac+' '+(r._reac===1?'mese':'mesi')+' senza giocate né depositi">↩️ riattivato dopo '+r._reac+' '+(r._reac===1?'mese':'mesi')+'</span>':'')+'</div></td>'+
         '<td style="background:'+G.m+';'+sep('m')+'"><span class="net-tag">'+vipEsc(r.label)+'</span></td>'+
         td(fe(r.m.dep)+delta(r.m.dep, pr&&prevDepSame(r.id, pr.m.dep)),'m')+
         td(fe(r.m.wd),'m')+
@@ -8471,7 +8483,7 @@ function vipRangeRender(){
   const realTo=coverTo && coverTo<to ? coverTo : to;
   el.innerHTML='<div class="chart-card" style="padding:16px 20px">'+
     '<div style="font-size:13px;font-weight:700;margin-bottom:2px">📅 Depositi e prelievi dal '+drFmt(from)+' al '+drFmt(realTo)+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">Giorno per giorno dai movimenti webanagrafica · '+ids.length+' VIP'+(lab?' «'+vipEsc(lab)+'»':'')+(q?' (ricerca)':'')+'. GGR, bonus e semafori sotto restano quelli del mese intero ('+ml(period)+'): sono solo mensili.'+
+    '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">Giorno per giorno dai movimenti webanagrafica · '+ids.length+' VIP'+(lab?' «'+vipEsc(lab)+'»':'')+(q?' (ricerca)':'')+'. GGR, bonus e alert sotto restano quelli del mese intero ('+ml(period)+'): sono solo mensili.'+
       (missing.length?' <b style="color:#f59e0b">⚠️ Nessun movimento giornaliero per '+missing.map(ml).join(', ')+'.</b>':'')+'</div>'+
     '<div class="kpi-grid" style="margin-bottom:12px">'+kc('Depositi nel periodo',fe(tot.dep))+kc('Prelievi nel periodo',fe(tot.wd))+kc('Cashflow nel periodo',fe(tot.dep-tot.wd),(tot.dep-tot.wd)<0?'color:#f87171':'')+kc('VIP che hanno depositato',tot.n+' / '+ids.length)+'</div>'+
     (top.length?'<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>VIP</th><th>Etichetta</th><th class="th-num">Depositi</th><th class="th-num">Prelievi</th><th class="th-num">Cashflow</th><th class="th-num">Giorni con deposito</th></tr></thead><tbody>'+
