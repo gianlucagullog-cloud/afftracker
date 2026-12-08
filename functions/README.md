@@ -64,3 +64,9 @@ cd afftracker
 git pull
 firebase deploy --only functions:webanagrafica
 ```
+
+## Pubblicazione automatica
+
+Ogni modifica a `functions/` salvata sul ramo `main` viene pubblicata da GitHub Actions (`.github/workflows/deploy-functions.yml`), senza usare il Terminale. Si può anche lanciare a mano da GitHub → Actions → "Pubblica funzione Firebase" → Run workflow.
+
+Serve, una volta sola, il segreto `FIREBASE_SERVICE_ACCOUNT` nel repository: la chiave JSON di un account di servizio Google Cloud (`github-deploy`) con i ruoli Cloud Functions Admin, Cloud Scheduler Admin, Secret Manager Admin, Service Account User, Artifact Registry Administrator, Firebase Admin e Service Usage Consumer.
