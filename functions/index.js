@@ -270,10 +270,11 @@ async function vipMoves(s, ids, from, to) {
 }
 
 /* VIP: mese in corso (fino a ieri), nei primi giorni del mese anche il mese chiuso, lifetime, giorni senza deposito */
-async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
+/* calcolo comune a VIP e watchlist: lifetime, movimenti, date, mesi (senza salvare) */
+async function computeFigures(s, ids, labels, oldMeta, log, what) {
   const { today, yesterday } = romeDates();
   const cur = yesterday.slice(0, 7);
-  const periods = [cur]; if (+yesterday.slice(8, 10) <= 5) periods.unshift(prevPeriod(cur));
+  what = what || 'VIP';
 
   /* Lifetime delle giocate.
      Casino: somma dei mesi dall'inizio dello storico (una ricerca su tutto il periodo impiega diversi minuti,
@@ -292,10 +293,10 @@ async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
   Object.entries(SP.rows).forEach(([id, g]) => { const o = ltG.rows[id] || (ltG.rows[id] = z()); ['sTurn', 'sWin', 'sBon', 'sGgr'].forEach((k) => { o[k] = g[k] || 0; }); });
   Object.entries(SP.nick).forEach(([id, n]) => { if (!ltG.nick[id]) ltG.nick[id] = n; });
   Object.entries(SP.reg).forEach(([id, d]) => { if (!ltG.reg[id]) ltG.reg[id] = d; });
-  log.push('giocate lifetime (casino ' + Object.keys(byMonth).length + ' mesi, sport intero periodo): ' + Object.keys(ltG.rows).length + ' VIP');
+  log.push((what === 'VIP' ? '' : what + ' · ') + 'giocate lifetime (casino ' + Object.keys(byMonth).length + ' mesi, sport intero periodo): ' + Object.keys(ltG.rows).length + ' ' + what);
   /* movimenti giornalieri su tutto lo storico (una ricerca, pochi secondi): totali, date, giorni senza deposito */
-  const mv = await vipMoves(s, ids, '2010-01-01', yesterday); log.push('movimenti lifetime: ' + Object.keys(mv).length + ' VIP');
-  if (!Object.keys(ltG.rows).length || !Object.keys(mv).length) throw new Error('VIP: webanagrafica non ha restituito dati lifetime, nessun salvataggio');
+  const mv = await vipMoves(s, ids, '2010-01-01', yesterday); log.push((what === 'VIP' ? '' : what + ' · ') + 'movimenti lifetime: ' + Object.keys(mv).length + ' ' + what);
+  if (!Object.keys(ltG.rows).length || !Object.keys(mv).length) throw new Error(what + ': webanagrafica non ha restituito dati lifetime, nessun salvataggio');
 
   const prevNick = (id) => (oldMeta.lt && oldMeta.lt[id] && oldMeta.lt[id].nick) || '';
   const lt = {}; const dep = {}; const info = {}; let since = null;
@@ -322,9 +323,8 @@ async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
     info[id] = i;
   });
 
-  /* mesi */
-  const snaps = {};
-  for (const p of periods) {
+  /* un mese: righe (mese per conto) e depositi giornalieri */
+  async function snapOf(p) {
     const b = monthBounds(p, yesterday);
     const G = byMonth[p] || await vipGames(s, ids, b.from, b.to);
     const rows = ids.map((id) => {
@@ -336,8 +336,19 @@ async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
     });
     const daily = {};
     ids.forEach((id) => { const D = mv[id] || {}; Object.keys(D).forEach((k) => { if (k >= b.from && k <= b.to && (D[k][0] || D[k][1])) (daily[id] || (daily[id] = {}))[k.slice(8, 10)] = [r2(D[k][0]), r2(D[k][1])]; }); });
-    snaps[p] = { reportDate: today, period: p, partialTo: b.partialTo, source: 'webanagrafica', rows, daily, dailyTo: b.to };
-    log.push(p + (b.partialTo ? ' (al ' + b.partialTo + ')' : ' (completo)') + ': ' + Object.keys(G.rows).length + ' VIP con giocate');
+    return { snap: { reportDate: today, period: p, partialTo: b.partialTo, source: 'webanagrafica', rows, daily, dailyTo: b.to }, nGames: Object.keys(G.rows).length, partialTo: b.partialTo };
+  }
+  return { today, yesterday, cur, lt, dep, info, since, byMonth, snapOf };
+}
+
+async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
+  const F = await computeFigures(s, ids, labels, oldMeta, log, 'VIP');
+  const { yesterday, cur, lt, dep, info, since } = F;
+  const periods = [cur]; if (+yesterday.slice(8, 10) <= 5) periods.unshift(prevPeriod(cur));
+  const snaps = {};
+  for (const p of periods) {
+    const r = await F.snapOf(p); snaps[p] = r.snap;
+    log.push(p + (r.partialTo ? ' (al ' + r.partialTo + ')' : ' (completo)') + ': ' + r.nGames + ' VIP con giocate');
   }
 
   /* controlli prima di salvare */
@@ -472,6 +483,25 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   }).sort((a, b) => b.depM - a.depM);
   await ref.set({ userId: uid, kind: 'vip-watch', asOf: yesterday, month, days, rules: WATCH, scanned: Object.keys(mtd).length, rows });
   log.push('watchlist: ' + rows.length + ' conti (su ' + Object.keys(mtd).length + ' non VIP con movimenti nel mese)');
+
+  /* stessi dati dei VIP: mesi (ultimi 12 + mese in corso), lifetime, depositi giornalieri, date, limiti, consensi.
+     Documenti separati (_vipw_…) letti dalla scheda Watchlist del Tracker. */
+  if (ids.length) {
+    const wl = {}; rows.forEach((r) => { wl[r.id] = r.why.length > 1 ? 'Ieri ≥ 300 € + media ≥ 100 €' : (r.why[0] === 'ieri' ? 'Ieri ≥ 300 €' : 'Media ≥ 100 €/giorno'); });
+    const col = fs.collection('operatorData');
+    const oldW = await col.doc(uid + '_vipw_meta').get(); const oldMeta = (oldW.exists && oldW.data().meta) || {};
+    const F = await computeFigures(s, ids, wl, oldMeta, log, 'watchlist');
+    let start = F.cur; for (let i = 0; i < 12; i++) start = prevPeriod(start);
+    const periods = []; for (let p = start; p <= F.cur; p = nextPeriod(p)) periods.push(p);
+    for (const p of periods) { const r = await F.snapOf(p); await col.doc(uid + '_vipw_' + p).set({ userId: uid, kind: 'vipw', period: p, snapshot: r.snap }); }
+    await col.doc(uid + '_vipw_index').set({ userId: uid, kind: 'vipw-index', periods, updatedAt: new Date().toISOString() });
+    let lim = { rows: {} }; try { lim = await fetchLimits(s, ids); } catch (e) { log.push('watchlist limiti: ' + e.message); }
+    const sinceMap = {}; rows.forEach((r) => { sinceMap[r.id] = r.since; });
+    await col.doc(uid + '_vipw_meta').set({ userId: uid, kind: 'vipw-meta', meta: {
+      asOf: yesterday, labels: wl, lt: F.lt, dep: { asOf: yesterday, since: F.since || MOV_HISTORY_FROM, rows: F.dep }, info: F.info,
+      lim: { asOf: yesterday, rows: lim.rows }, cons: { asOf: yesterday, rows: cons.rows }, watch: { rules: WATCH, days, since: sinceMap } } });
+    log.push('watchlist: dati completi per ' + ids.length + ' conti (' + periods.length + ' mesi)');
+  }
   return { asOf: yesterday, n: rows.length };
 }
 
