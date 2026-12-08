@@ -432,7 +432,7 @@ async function syncLabels(s, metaRef, labels, log) {
   return { labels: next, added, removed, changed, exVip };
 }
 
-/* ── WATCHLIST: conti NON etichettati VIP (né EX VIP) che ieri hanno depositato almeno 300 €
+/* ── WATCHLIST: conti NON etichettati VIP (né EX VIP), esclusa la rete PVR, che ieri hanno depositato almeno 300 €
    oppure hanno una media giornaliera di depositi nel mese (dal 1 a ieri) di almeno 100 € ── */
 async function syncWatchlist(s, uid, labels, exVip, log) {
   const { yesterday } = romeDates();
@@ -448,7 +448,9 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   }); return o; };
   const mtd = agg(await runStat(s, 'movimenti', { da_data: ymd(from), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO }, 300000));
   const yd = agg(await runStat(s, 'movimenti', { da_data: ymd(yesterday), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO }, 180000));
-  const ids = Object.keys(mtd).filter((id) => (yd[id] && yd[id].dep >= WATCH.dep1) || mtd[id].dep / days >= WATCH.avg);
+  /* esclusi i conti della rete PVR (skin marathonbet_pvr-skin) */
+  const isPvr = (id) => /pvr/i.test((mtd[id] && mtd[id].skin) || (yd[id] && yd[id].skin) || '');
+  const ids = Object.keys(mtd).filter((id) => !isPvr(id) && ((yd[id] && yd[id].dep >= WATCH.dep1) || mtd[id].dep / days >= WATCH.avg));
   /* giocate del mese e consensi/autoesclusioni solo per i conti in watchlist */
   let games = { rows: {} }; let cons = { rows: {} };
   if (ids.length) {

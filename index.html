@@ -4355,11 +4355,12 @@ function vipWatchRender(){
   const el=document.getElementById('vip-watch'); if(!el) return;
   const W=vipWatch;
   if(!W||!W.rows){
-    el.innerHTML='<div class="chart-card" style="padding:18px 20px"><div style="font-size:14px;font-weight:700;margin-bottom:6px">👀 Watchlist</div><div style="font-size:12px;color:var(--text3)">Ancora vuota: si riempie con l\'aggiornamento automatico delle 5:00, oppure subito con "↻ Aggiorna ora" nella scheda ⭐ VIP.<br>Contiene i conti <b>senza etichetta VIP</b> (né EX VIP) che ieri hanno depositato almeno <b>300 €</b> oppure hanno una media giornaliera di depositi nel mese di almeno <b>100 €</b>.</div></div>';
+    el.innerHTML='<div class="chart-card" style="padding:18px 20px"><div style="font-size:14px;font-weight:700;margin-bottom:6px">👀 Watchlist</div><div style="font-size:12px;color:var(--text3)">Ancora vuota: si riempie con l\'aggiornamento automatico delle 5:00, oppure subito con "↻ Aggiorna ora" nella scheda ⭐ VIP.<br>Contiene i conti <b>senza etichetta VIP</b> (né EX VIP), esclusa la rete PVR, che ieri hanno depositato almeno <b>300 €</b> oppure hanno una media giornaliera di depositi nel mese di almeno <b>100 €</b>.</div></div>';
     return;
   }
   const q=(document.getElementById('vw-q')||{}).value||'', fWhy=(document.getElementById('vw-why')||{}).value||'', fSe=(document.getElementById('vw-se')||{}).value||'';
   let rows=W.rows.filter(function(r){
+    if(/pvr/i.test(r.skin||'')) return false; /* rete PVR esclusa */
     if(q && (String(r.nick||'')+' '+r.id+' '+(r.padre||'')).toLowerCase().indexOf(q.toLowerCase())<0) return false;
     if(fWhy==='ieri' && r.why.indexOf('ieri')<0) return false;
     if(fWhy==='media' && r.why.indexOf('media')<0) return false;
@@ -4384,7 +4385,7 @@ function vipWatchRender(){
         '<div><label class="field-label">Motivo</label><select class="tbl-select" id="vw-why" onchange="vipWatchRender()"><option value="">Tutti</option><option value="ieri"'+(fWhy==='ieri'?' selected':'')+'>Ieri ≥ 300 €</option><option value="media"'+(fWhy==='media'?' selected':'')+'>Media giornaliera ≥ 100 €</option><option value="both"'+(fWhy==='both'?' selected':'')+'>Entrambi</option><option value="new"'+(fWhy==='new'?' selected':'')+'>🆕 Entrati ieri</option></select></div>'+
         '<div><label class="field-label">Autoesclusi</label><select class="tbl-select" id="vw-se" onchange="vipWatchRender()"><option value="">Mostra</option><option value="hide"'+(fSe==='hide'?' selected':'')+'>Nascondi</option><option value="only"'+(fSe==='only'?' selected':'')+'>Solo autoesclusi</option></select></div>'+
         '<div><label class="field-label">Cerca</label><input class="field-input" id="vw-q" value="'+vipEsc(q)+'" placeholder="Account, nickname o promoter" oninput="vipWatchRender()" style="min-width:220px"></div>'+
-        '<div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center;text-align:right">Conti <b>senza etichetta VIP</b> (né EX VIP) · depositi di ieri ≥ '+fe(W.rules.dep1)+' oppure media giornaliera nel mese ≥ '+fe(W.rules.avg)+'<br>Dati webanagrafica al '+d(W.asOf)+' ('+W.days+' giorni di '+ml(W.month)+') · '+fn(W.scanned)+' conti non VIP con movimenti nel mese</div>'+
+        '<div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center;text-align:right">Conti <b>senza etichetta VIP</b> (né EX VIP), <b>esclusa la rete PVR</b> · depositi di ieri ≥ '+fe(W.rules.dep1)+' oppure media giornaliera nel mese ≥ '+fe(W.rules.avg)+'<br>Dati webanagrafica al '+d(W.asOf)+' ('+W.days+' giorni di '+ml(W.month)+') · '+fn(W.scanned)+' conti non VIP con movimenti nel mese</div>'+
       '</div></div>'+
     '<div class="kpi-grid" style="margin-bottom:16px">'+
       kpi('In watchlist', fn(rows.length)+(rows.length!==W.rows.length?' <span style="font-size:13px;color:var(--text3)">/ '+W.rows.length+'</span>':''), nNew+' entrati ieri')+
