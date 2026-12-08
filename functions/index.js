@@ -70,7 +70,7 @@ const AFF_NETWORKS = { TANGO_PVR_NETWORK: 'TANGO_PVR_NETWORK', TANGO_WEB_NETWORK
 const AGG_CONTO_PIATTAFORMA = 21, AGG_PADRE_CATEGORIA = 24, AGG_MOV_CONTO_DATA = 3, AGG_MOV_CONTO = 1;
 const EX_VIP_LABEL_ID = 11; /* EX VIP: clienti VIP con conto chiuso o autoesclusi */
 /* watchlist: conti senza etichetta VIP con depositi rilevanti */
-const WATCH = { dep1: 300, avg: 100 };
+const WATCH = { dep1: 300, avg: 100, keepAvg: 20 }; /* entra con ieri ≥ 300 € o media ≥ 100 €/g; resta finché la media giornaliera non scende sotto 20 € */
 /* lo storico di webanagrafica (movimenti e giocate) parte da qui: prima non ci sono dati */
 const MOV_HISTORY_FROM = '2025-03-24';
 /* il lifetime delle giocate si calcola mese per mese da qui: una ricerca su tutto il periodo
@@ -461,12 +461,39 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   const yd = agg(await runStat(s, 'movimenti', { da_data: ymd(yesterday), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO }, 180000));
   /* esclusi i conti della rete PVR (skin marathonbet_pvr-skin) */
   const isPvr = (id) => /pvr/i.test((mtd[id] && mtd[id].skin) || (yd[id] && yd[id].skin) || '');
-  const ids = Object.keys(mtd).filter((id) => !isPvr(id) && ((yd[id] && yd[id].dep >= WATCH.dep1) || mtd[id].dep / days >= WATCH.avg));
+  const entry = (id) => (yd[id] && yd[id].dep >= WATCH.dep1) || (mtd[id] && mtd[id].dep / days >= WATCH.avg);
+  /* conti tolti a mano dalla watchlist (scheda Watchlist del Tracker): non rientrano più */
+  const col = fs.collection('operatorData');
+  const exclDoc = await col.doc(uid + '_vip_watch_excl').get(); const excl = (exclDoc.exists && exclDoc.data().ids) || {};
+  /* chi era già in lista resta finché la media giornaliera dei depositi non scende sotto 20 €.
+     Nei primi 6 giorni del mese la media del mese è troppo corta: si usa la media degli ultimi 30 giorni. */
+  const prevDoc = await col.doc(uid + '_vip_watch').get(); const prevRows = (prevDoc.exists && prevDoc.data().rows) || [];
+  const prevIds = prevRows.map((r) => String(r.id)).filter((id) => !skip.has(id));
+  let keepAvg = (id) => (mtd[id] ? mtd[id].dep / days : 0);
+  if (days < 7 && prevIds.length) {
+    const d30 = new Date(yesterday + 'T12:00:00Z'); d30.setUTCDate(d30.getUTCDate() - 29);
+    const r30 = {}; (await runStat(s, 'movimenti', { da_data: ymd(d30.toISOString().slice(0, 10)), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO, v_conti: prevIds.join(',') }, 180000))
+      .forEach((x) => { if (String(x.tipo) === '27') r30[String(x.id_conto)] = (r30[String(x.id_conto)] || 0) + eur(x.importo); });
+    keepAvg = (id) => (r30[id] || 0) / 30;
+  }
+  const kept = prevIds.filter((id) => !entry(id) && keepAvg(id) >= WATCH.keepAvg);
+  const prevById = {}; prevRows.forEach((r) => { prevById[String(r.id)] = r; });
+  kept.forEach((id) => { if (!mtd[id]) { const p = prevById[id] || {}; mtd[id] = { dep: 0, wd: 0, n: 0, nick: p.nick || '', skin: p.skin || '', padre: p.padre || '', reg: p.reg || '', stato: p.stato || '' }; } });
+  const dropped = prevIds.filter((id) => !entry(id) && keepAvg(id) < WATCH.keepAvg).length;
+  const ids = Array.from(new Set(Object.keys(mtd).filter((id) => entry(id)).concat(kept))).filter((id) => !isPvr(id) && !excl[id] && !skip.has(id));
   /* giocate del mese e consensi/autoesclusioni solo per i conti in watchlist */
   let games = { rows: {} }; let cons = { rows: {} };
   if (ids.length) {
     try { games = await vipGames(s, ids, from, yesterday); } catch (e) { log.push('watchlist giocate: ' + e.message); }
     if (ids.length <= 1000) { try { cons = await fetchConsents(s, ids); } catch (e) { log.push('watchlist consensi: ' + e.message); } }
+  }
+  /* GGR negli ultimi 7, 30 e 90 giorni (filtro GGR della Watchlist) */
+  const gw = {};
+  for (const n of [7, 30, 90]) {
+    if (!ids.length) break;
+    const f = new Date(yesterday + 'T12:00:00Z'); f.setUTCDate(f.getUTCDate() - (n - 1));
+    try { const G = await vipGames(s, ids, f.toISOString().slice(0, 10), yesterday); Object.entries(G.rows).forEach(([id, g]) => { (gw[id] || (gw[id] = {}))['g' + n] = r2((g.sGgr || 0) + (g.cGgr || 0)); }); }
+    catch (e) { log.push('watchlist GGR ' + n + ' giorni: ' + e.message); }
   }
   /* da quando è in watchlist: si conserva dal documento precedente */
   const ref = fs.collection('operatorData').doc(uid + '_vip_watch');
@@ -474,21 +501,21 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   ((prev.exists && prev.data().rows) || []).forEach((r) => { if (r.since) since[r.id] = r.since; });
   const rows = ids.map((id) => {
     const m = mtd[id], d = yd[id] || { dep: 0, wd: 0 }, g = games.rows[id] || {};
-    const why = []; if (d.dep >= WATCH.dep1) why.push('ieri'); if (m.dep / days >= WATCH.avg) why.push('media');
+    const why = []; if (d.dep >= WATCH.dep1) why.push('ieri'); if (m.dep / days >= WATCH.avg) why.push('media'); if (!why.length) why.push('resta');
     const r = { id, nick: m.nick, skin: m.skin, padre: m.padre, reg: m.reg, stato: m.stato, why,
       dep1: r2(d.dep), wd1: r2(d.wd), depM: r2(m.dep), wdM: r2(m.wd), nDepM: m.n, avg: r2(m.dep / days),
-      sGgr: g.sGgr || 0, cGgr: g.cGgr || 0, sBon: g.sBon || 0, cBon: g.cBon || 0, since: since[id] || yesterday };
+      sGgr: g.sGgr || 0, cGgr: g.cGgr || 0, sBon: g.sBon || 0, cBon: g.cBon || 0, since: since[id] || yesterday,
+      g7: (gw[id] && gw[id].g7) || 0, g30: (gw[id] && gw[id].g30) || 0, g90: (gw[id] && gw[id].g90) || 0 };
     if (cons.rows[id]) r.cons = cons.rows[id];
     return r;
   }).sort((a, b) => b.depM - a.depM);
   await ref.set({ userId: uid, kind: 'vip-watch', asOf: yesterday, month, days, rules: WATCH, scanned: Object.keys(mtd).length, rows });
-  log.push('watchlist: ' + rows.length + ' conti (su ' + Object.keys(mtd).length + ' non VIP con movimenti nel mese)');
+  log.push('watchlist: ' + rows.length + ' conti (' + kept.length + ' restano con media ≥ ' + WATCH.keepAvg + ' €, ' + dropped + ' usciti sotto ' + WATCH.keepAvg + ' €, ' + Object.keys(excl).length + ' tolti a mano)');
 
   /* stessi dati dei VIP: mesi (ultimi 12 + mese in corso), lifetime, depositi giornalieri, date, limiti, consensi.
      Documenti separati (_vipw_…) letti dalla scheda Watchlist del Tracker. */
   if (ids.length) {
-    const wl = {}; rows.forEach((r) => { wl[r.id] = r.why.length > 1 ? 'Ieri ≥ 300 € + media ≥ 100 €' : (r.why[0] === 'ieri' ? 'Ieri ≥ 300 €' : 'Media ≥ 100 €/giorno'); });
-    const col = fs.collection('operatorData');
+    const wl = {}; rows.forEach((r) => { wl[r.id] = r.why.length > 1 ? 'Ieri ≥ 300 € + media ≥ 100 €' : (r.why[0] === 'ieri' ? 'Ieri ≥ 300 €' : (r.why[0] === 'media' ? 'Media ≥ 100 €/giorno' : 'In lista (media ≥ 20 €/giorno)')); });
     const oldW = await col.doc(uid + '_vipw_meta').get(); const oldMeta = (oldW.exists && oldW.data().meta) || {};
     const F = await computeFigures(s, ids, wl, oldMeta, log, 'watchlist');
     let start = F.cur; for (let i = 0; i < 12; i++) start = prevPeriod(start);
