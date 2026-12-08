@@ -98,9 +98,11 @@ async function login(log) {
     const code = authenticator.generate(secret);
     const r2 = await s.api('api/operatori/checkLogin2PA', { auth: parseInt(code, 10) || 0 }, 'accesso2step.jsp');
     /* forma della risposta (solo tipi e valori brevi, per la diagnosi) */
-    const shape = Array.isArray(r2) ? '[' + r2.slice(0, 4).map((v) => (typeof v === 'string' ? JSON.stringify(v.slice(0, 60)) : JSON.stringify(v))).join(',') + ']' : JSON.stringify(r2).slice(0, 120);
+    const shape = Array.isArray(r2) ? '[' + r2.slice(0, 4).map((v) => (typeof v === 'string' ? JSON.stringify(v.slice(0, 60)) : JSON.stringify(v))).join(',') + ']' : (r2 && typeof r2 === 'object' && 'loginOK' in r2 ? 'loginOK=' + r2.loginOK : JSON.stringify(r2).slice(0, 120));
     log.push('2FA → ' + shape);
-    const okFlag = Array.isArray(r2) ? r2[0] : (r2 && (r2.esito !== undefined ? r2.esito : r2));
+    /* risposta reale: {loginOK:true|false, operatore:{username, idUser, …}, …} */
+    const okFlag = Array.isArray(r2) ? r2[0] : (r2 && typeof r2 === 'object' && 'loginOK' in r2 ? r2.loginOK : r2);
+    if (r2 && r2.operatore && r2.operatore.username) log.push('utente ' + r2.operatore.username);
     if (okFlag === false || okFlag === 0 || okFlag === '0' || (typeof okFlag === 'number' && okFlag < 0)) throw new Error('Codice 2FA rifiutato ' + shape + ' — controlla WA_TOTP_SECRET e che l\'utente tecnico abbia attivato il Google Authenticator con quel codice');
     await s.get('index.jsp'); /* come goHome() nel browser */
   }
