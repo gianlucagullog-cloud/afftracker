@@ -2779,7 +2779,13 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "Sincronizzato":"Synced",
 "Errore":"Error",
 "Accedi":"Log in",
-"✕ esci":"✕ log out"};
+"✕ esci":"✕ log out",
+"o più":"or more",
+"virtuali":"virtual",
+"carte":"cards",
+"lotterie":"lotteries",
+"ippica":"horse racing",
+"scommesse virtuali":"virtual betting"};
 /* parole brevi o ambigue: tradotte solo quando sono l'intero testo di un elemento */
 const AUTO_EN_EXACT = {'Per':'For','di':'of','al':'to','su':'of','no':'no','No':'No','Dal':'From','Al':'To','dal':'from','media':'average','Media':'Average','il':'the','e':'and','o':'or'};
 /* parole che possono essere anche nomi o cognomi: solo testo intero */
@@ -2790,7 +2796,15 @@ const AUTO_EN_PRE = [
   [/(\d+) conto tolto dalla watchlist/, '$1 account removed from the watchlist'],
   [/(\d+) conti tolti dalla watchlist/, '$1 accounts removed from the watchlist']
 ];
+const AUTO_EN_MON={Gen:'Jan',Mag:'May',Giu:'Jun',Lug:'Jul',Ago:'Aug',Set:'Sep',Ott:'Oct',Dic:'Dec'};
 const AUTO_EN_POST = [
+  [/(^|[^A-Za-zÀ-ÿ])(Gen|Mag|Giu|Lug|Ago|Set|Ott|Dic)(?=\s*(?:\d|$|[,·)–-]))/g, function(m,a,b){ return a+AUTO_EN_MON[b]; }],
+  [/(\d) su (\d)/g, '$1 of $2'],
+  [/^oltre (?=\d)/, 'over '],
+  [/^sotto (?=\d)/, 'under '],
+  [/^al (?=\d)/, 'as of '],
+  [/^il (?=\d)/, 'on '],
+  [/^dal (?=\d)/, 'from '],
   [/(\d)\s?gg(?![A-Za-zÀ-ÿ])/g, '$1 days'],
   [/^Per (?=\S)/, 'For ']
 ];
