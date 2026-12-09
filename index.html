@@ -2043,6 +2043,10 @@ function afCmpTable(selCat, selNet, q){
   const dd=function(c,p){ return p?(c-p)/Math.abs(p):null; };
   let list=[...new Set(Object.keys(aggA).concat(Object.keys(aggB)))].map(function(a){ const x=aggA[a]||{g:0,r:0,k:0}, y=aggB[a]||{g:0,r:0,k:0};
     return {aff:a, padre:x.p||y.p||'', network:x.n||y.n||'', rA:x.r, rB:y.r, gA:x.g, gB:y.g, kA:x.k, kB:y.k, inA:!!aggA[a], inB:!!aggB[a], dR:dd(x.r,y.r), dG:dd(x.g,y.g), dK:dd(x.k,y.k)}; });
+  /* esclusi i punti piccoli: meno di 5 conti attivi in entrambi i periodi, oppure meno di 500 € di giocato in entrambi */
+  const nAll=list.length;
+  list=list.filter(function(a){ return !((a.kA<5&&a.kB<5) || (a.gA<500&&a.gB<500)); });
+  const nSmall=nAll-list.length;
   if(q) list=list.filter(function(a){ return a.aff.toLowerCase().includes(q)||a.padre.toLowerCase().includes(q); });
   const hi=document.getElementById('af-hide-inactive'); if(hi&&hi.checked) list=list.filter(function(a){ return a.rA>0; });
   const mg=parseFloat((document.getElementById('af-min-giocato')||{}).value)||0; if(mg>0) list=list.filter(function(a){ return a.gA>=mg||a.gB>=mg; });
@@ -2057,7 +2061,7 @@ function afCmpTable(selCat, selNet, q){
   const neg=function(v){ return v<0?'color:#f87171':''; };
   const sep='border-left:1px solid var(--border);';
   box.innerHTML='<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
-      '<span>⇄ Confronto affiliati</span><span style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--text3)">clic su un punto: storico 12 mesi</span><span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">'+afFmtR(A)+' ('+afDays(A.from,A.to)+' gg) vs '+bTxt+'</span>'+
+      '<span>⇄ Confronto affiliati</span><span style="text-transform:none;letter-spacing:0;font-weight:500;color:var(--text3)">clic su un punto: storico 12 mesi'+(nSmall?' · esclusi '+nSmall+' punti con meno di 5 conti o 500 € di giocato in entrambi i periodi':'')+'</span><span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">'+afFmtR(A)+' ('+afDays(A.from,A.to)+' gg) vs '+bTxt+'</span>'+
       '<span style="margin-left:auto;text-transform:none;letter-spacing:0"><a href="#" onclick="afCmp.open=true;afCmpPanel();return false" style="color:var(--sky)">modifica</a> · <a href="#" onclick="afCmpOff();return false" style="color:var(--sky)">togli confronto</a></span></div>'+
     '<div class="kpi-grid" style="padding:14px 18px 0">'+
       [['Rake',T.rA,T.rB,false],['Giocato',T.gA,T.gB,false],['Conti attivi (somma per affiliato)',T.kA,T.kB,true]].map(function(k){
