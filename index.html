@@ -1655,8 +1655,8 @@ function homeSoon(){ clearTimeout(homeT); homeT=setTimeout(function(){ const a=d
 function homeTabOk(k){ if(isAdminUser||!userPerms) return true; const A=userPerms.allowedTabs||[]; return A.includes(k)||(k==='affiliati'&&A.includes('trend')); }
 function homeGo(k){ const b=document.querySelector(".tabs .tab[onclick*=\"switchTab('"+k+"'\"]"); if(b) b.click(); window.scrollTo(0,0); }
 function homeGoAff(sub){ afSub=sub; homeGo('affiliati'); }
-function homeVar(c,p){ if(p===null||p===undefined||!isFinite(p)||p===0||c===null||c===undefined) return '<span style="color:var(--text3)">—</span>'; const v=(c-p)/Math.abs(p)*100;
-  return '<span style="font-weight:700;color:'+(v>=0?'#4ade80':'#f87171')+'">'+(v>=0?'▲ +':'▼ ')+Math.abs(v).toFixed(1).replace('.',',')+'%</span>'; }
+function homeVar(c,p,inv){ if(p===null||p===undefined||!isFinite(p)||p===0||c===null||c===undefined) return '<span style="color:var(--text3)">—</span>'; const v=(c-p)/Math.abs(p)*100;
+  return '<span style="font-weight:700;color:'+((inv?v<=0:v>=0)?'#4ade80':'#f87171')+'">'+(v>=0?'▲ +':'▼ ')+Math.abs(v).toFixed(1).replace('.',',')+'%</span>'; }
 function homeCard(key, icon, title, sub, body, go){
   return '<div class="chart-card" style="padding:16px 18px;min-width:0;display:flex;flex-direction:column;gap:12px">'+
     '<div style="display:flex;align-items:center;gap:10px"><div style="font-size:14px;font-weight:800;letter-spacing:.04em">'+icon+' '+title+'</div>'+
@@ -1714,7 +1714,7 @@ function homePnl(){
   const inc=ggr?Math.abs(bon||0)/ggr*100:null;
   const vsF=function(a,f){ if(a===null||f===null||!f) return ''; return 'forecast '+fe(f)+' · '+homeVar(a,f); };
   const rowsL=['Turnover','GGR/Rake','BONUS COST','NGR 1st Level','Marketing','EBITDA'].map(function(l){ const a=v(l), p=pm?v(l,'actuals',pm):null; if(a===null) return '';
-    return '<tr><td>'+l+'</td><td class="td-num" style="'+(a<0?'color:#f87171':'')+'">'+fe(a)+'</td><td class="td-num" style="width:90px">'+(p!==null?homeVar(a,p):'')+'</td></tr>'; }).filter(Boolean);
+    return '<tr><td>'+l+'</td><td class="td-num" style="'+(a<0?'color:#f87171':'')+'">'+fe(a)+'</td><td class="td-num" style="width:90px">'+(p!==null?homeVar(a,p,l==='BONUS COST'||l==='Marketing'):'')+'</td></tr>'; }).filter(Boolean);
   return homeCard('pnl','💰','P&L','Ultimo mese con consuntivo: '+ml(m)+(pm?' · variazione vs '+ml(pm):''),
     homeStats([homeStat('GGR',fe(ggr),vsF(ggr,fG)),homeStat('EBITDA',fe(ebitda),vsF(ebitda,fE),ebitda<0?'color:#f87171':''),homeStat('Bonus su GGR',inc===null?'—':inc.toFixed(1).replace('.',',')+'%','')])+
     homeList('Voci principali',rowsL));
