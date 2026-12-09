@@ -801,7 +801,7 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
           if (Array.isArray(r) && r.length) break;
         }
         const txt = JSON.stringify(r); out.steps.push({ api: st.api, err, ms: Date.now() - t0, type: Array.isArray(r) ? 'array' : typeof r, len: txt ? txt.length : 0,
-          first: Array.isArray(r) ? (Array.isArray(r[0]) ? r[0].slice(0, 2) : r.slice(0, 2)) : (txt || '').slice(0, 1500) });
+          first: Array.isArray(r) ? (Array.isArray(r[0]) ? r[0].slice(0, 2) : r.slice(0, 2)) : (txt || '').slice(0, 1500), raw: (txt || '').slice(0, 1500) });
       }
       return out;
     }
