@@ -9181,7 +9181,12 @@ let pnlSim={open:false, base:'', ch:'TOTAL', win:6, inp:null, ov:{}, mode:{}};
 function pnlSimGroups(){ /* struttura: righe di costo con i figli, o la riga stessa */
   return [['BONUS COST',null],['Gaming Taxes',null],['Direct Costs','Direct Costs'],['Partners Direct Costs','Partner Costs'],['Marketing','Marketing'],['FIX COST','Fixed Costs']].map(function(x){
     const g=x[1]?PNL_ROWS.find(function(r){ return r.label===x[1]; }):null; return {label:x[0], children:g?g.children:null}; }); }
-function pnlSimV(m,l){ const v=pnlVal(m,pnlSim.ch,'TOTAL','actuals',l); return v===null||v===undefined||!isFinite(+v)?null:+v; }
+const PNL_SIM_EXCL=['Contribution NGR - Direct Costs']; /* righe informative, non sommate nel totale del gruppo */
+function pnlSimV(m,l){
+  if(l.indexOf('__res:')===0){ /* parte del totale del gruppo non coperta dalle voci di dettaglio */
+    const g=pnlSimGroups().find(function(x){ return x.label===l.slice(6); }); const tot=pnlSimV(m,g.label); if(tot===null) return null;
+    return tot-(g.children||[]).filter(function(c){ return PNL_SIM_EXCL.indexOf(c)<0; }).reduce(function(a,c){ return a+(pnlSimV(m,c)||0); },0); }
+  const v=pnlVal(m,pnlSim.ch,'TOTAL','actuals',l); return v===null||v===undefined||!isFinite(+v)?null:+v; }
 function pnlSimWin(){ const ms=pnlMonths().filter(function(m){ return pnlSimV(m,'GGR/Rake')!==null; }); const i=ms.indexOf(pnlSim.base); return i<0?[]:ms.slice(Math.max(0,i-pnlSim.win+1),i+1); }
 function pnlSimDrivers(m){ const g=pnlSimV(m,'GGR/Rake')||0, b=pnlSimV(m,'BONUS COST')||0, t=pnlSimV(m,'Gaming Taxes')||0;
   return {ggr:g, ngr1:pnlSimV(m,'NGR 1st Level')!==null?pnlSimV(m,'NGR 1st Level'):g-b-t, dep:pnlSimV(m,'Deposits')||0, to:pnlSimV(m,'Turnover')||0, ftd:pnlSimV(m,'FTD')||0}; }
@@ -9195,8 +9200,11 @@ function pnlSimHist(l, drv, W){
 }
 function pnlSimLines(){ /* elenco voci elementari da modellare */
   const out=[]; pnlSimGroups().forEach(function(g){
-    const kids=(g.children||[]).filter(function(c){ return pnlSimWin().some(function(m){ return pnlSimV(m,c)!==null&&pnlSimV(m,c)!==0; }); });
-    if(kids.length) kids.forEach(function(c){ out.push({l:c, grp:g.label}); }); else out.push({l:g.label, grp:g.label, self:true}); });
+    const W=pnlSimWin();
+    const kids=(g.children||[]).filter(function(c){ return PNL_SIM_EXCL.indexOf(c)<0 && W.some(function(m){ return pnlSimV(m,c)!==null&&pnlSimV(m,c)!==0; }); });
+    if(kids.length){ kids.forEach(function(c){ out.push({l:c, grp:g.label}); });
+      if(W.some(function(m){ return Math.abs(pnlSimV(m,'__res:'+g.label)||0)>=10; })) out.push({l:'__res:'+g.label, grp:g.label, res:true}); }
+    else out.push({l:g.label, grp:g.label, self:true}); });
   return out; }
 function pnlSimCompute(){
   const W=pnlSimWin(), I=pnlSim.inp; const ggr=I.to*I.margin/100;
@@ -9220,7 +9228,7 @@ function pnlSimReset(keepOv){
   if(!b||ms.indexOf(b)<0) pnlSim.base=ms[ms.length-1]||'';
   const m=pnlSim.base; if(!m){ pnlSim.inp=null; return; }
   const to=pnlSimV(m,'Turnover')||0, g=pnlSimV(m,'GGR/Rake')||0;
-  pnlSim.inp={to:to, margin:to?Math.round(g/to*10000)/100:0, dep:pnlSimV(m,'Deposits')||0, ftd:pnlSimV(m,'FTD')||0};
+  pnlSim.inp={to:to, margin:to?Math.round(g/to*1e6)/1e4:0, dep:pnlSimV(m,'Deposits')||0, ftd:pnlSimV(m,'FTD')||0};
   if(!keepOv){ pnlSim.ov={}; pnlSim.mode={}; }
 }
 function pnlSimSet(k,v){ if(k==='base'||k==='ch'||k==='win'){ pnlSim[k]=k==='win'?+v:v; pnlSimReset(k==='win'); } else { pnlSim.inp[k]=parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0; } pnlSimRender(); }
@@ -9257,7 +9265,7 @@ function pnlSimRender(){
   const costTbl='<table style="width:100%;font-size:12px"><thead><tr><th>Voce di costo</th><th>Segue</th><th class="th-num">Storico ('+C.W.length+' mesi)</th><th class="th-num">Valore usato</th><th class="th-num">'+ml(B)+'</th><th class="th-num">Simulato</th></tr></thead><tbody>'+
     C.lines.map(function(x){ const gh=x.grp!==lastG?'<tr><td colspan="6" style="font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--text3);text-transform:uppercase;padding-top:10px">'+x.grp+'</td></tr>':''; lastG=x.grp;
       const isPct=x.drv!=='fix'&&x.drv!=='ftd'; const ov=pnlSim.ov[x.l]!==undefined;
-      return gh+'<tr><td style="padding-left:14px">'+vipEsc(x.l)+'</td><td>'+drvOpts(x.l,x.drv)+'</td>'+
+      return gh+'<tr><td style="padding-left:14px">'+(x.res?'<i style="color:var(--text3)">Altri (non dettagliati)</i>':vipEsc(x.l))+'</td><td>'+drvOpts(x.l,x.drv)+'</td>'+
         '<td class="td-num" style="color:var(--text3)">'+(isPct?x.hist.toFixed(2).replace('.',',')+'%':fe(x.hist))+(x.n<C.W.length?' <span title="mesi con dato">('+x.n+')</span>':'')+'</td>'+
         '<td class="td-num"><input type="number" step="any" class="tbl-search" style="width:96px;text-align:right;padding:3px 6px;font-size:11.5px'+(ov?';border-color:#f59e0b':'')+'" value="'+(Math.round(x.r*100)/100)+'" onchange="pnlSimOv(\''+x.l.replace(/'/g,"\\'")+'\',this.value)"> '+(isPct?'%':'€')+(ov?' <a href="#" title="torna allo storico" onclick="pnlSimOv(\''+x.l.replace(/'/g,"\\'")+'\',\'\');return false" style="color:var(--sky)">↺</a>':'')+'</td>'+
         '<td class="td-num" style="color:var(--text2)">'+(x.base===null?'—':fe(x.base))+'</td><td class="td-num">'+fe(x.sim)+'</td></tr>'; }).join('')+'</tbody></table>';
