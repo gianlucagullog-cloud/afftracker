@@ -11206,7 +11206,7 @@ function pnlChatHtml(hasKey){
     '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Claude riceve il riepilogo dell\'analisi, il P&L mese per mese (actual e forecast principali), il dettaglio PSP per metodo e i dati affiliati aggregati per rete e prodotto. Es.: "Quanto avrei risparmiato se i depositi PayPal di ottobre fossero passati su Nuvei?"</div>'+
     (log?'<div id="pnl-chat-log" style="display:flex;flex-direction:column;gap:10px;max-height:520px;overflow:auto;margin-bottom:10px;padding-right:4px">'+log+'</div>':'')+
     (hasKey
-      ?'<div style="display:flex;gap:8px;align-items:flex-end"><textarea id="pnl-chat-q" rows="2" class="tbl-search" style="flex:1;resize:vertical;min-height:44px;font-family:inherit;font-size:13px;padding:8px 10px" placeholder="Scrivi una domanda… (Invio per inviare, Maiusc+Invio per andare a capo)" onkeydown="pnlChatKey(event)" oninput="pnlChat.draft=this.value"'+(busy?' disabled':'')+'>'+vipEsc(C.draft||'')+'</textarea>'+
+      ?'<div style="display:flex;gap:8px;align-items:flex-end"><textarea id="pnl-chat-q" rows="2" class="tbl-search" style="flex:1;resize:vertical;min-height:44px;font-family:inherit;font-size:13px;padding:8px 10px" placeholder="'+(currentLang==='en'?'Type a question… (Enter to send, Shift+Enter for a new line)':'Scrivi una domanda… (Invio per inviare, Maiusc+Invio per andare a capo)')+'" onkeydown="pnlChatKey(event)" oninput="pnlChat.draft=this.value"'+(busy?' disabled':'')+'>'+vipEsc(C.draft||'')+'</textarea>'+
         '<button type="button" class="header-btn" onclick="pnlChatSend()"'+(busy?' disabled':'')+'>Invia</button></div>'
       :'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+
   '</div>';
