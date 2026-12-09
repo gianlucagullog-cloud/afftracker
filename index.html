@@ -394,7 +394,6 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   <button class="tab active" onclick="switchTab('overview',this)" data-i18n="tabOverview">📊 Overview</button>
   <button class="tab" onclick="switchTab('affiliati',this)" data-i18n="tabAffiliati">👥 Affiliati</button>
   <button class="tab" onclick="switchTab('categorie',this)" data-i18n="tabCategorie">🎰 Categorie</button>
-  <button class="tab" onclick="switchTab('trend',this)" data-i18n="tabPerformance">📈 Performance</button>
   <button class="tab" onclick="switchTab('operatori',this)" data-i18n="tabOperatori">🏆 Operatori</button>
   <button class="tab" onclick="switchTab('pnl',this)" data-i18n="tabPnl">💰 P&L</button>
   <button class="tab" onclick="switchTab('investimenti',this)" data-i18n="tabInvestimenti">🏗️ Investimenti</button>
@@ -406,6 +405,49 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
   <!-- OVERVIEW -->
   <div id="tab-overview" class="panel active">
+    <div id="home"></div>
+  </div>
+
+  <!-- AFFILIATI -->
+  <div id="tab-affiliati" class="panel">
+    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
+    <div id="af-subtabs" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <button type="button" class="header-btn" id="af-st-rank" onclick="afSubTab('rank')" style="font-weight:700;padding:8px 16px">👥 Ranking e confronto</button>
+      <button type="button" class="header-btn" id="af-st-pan" onclick="afSubTab('pan')" style="font-weight:700;padding:8px 16px">📊 Panoramica</button>
+      <button type="button" class="header-btn" id="af-st-perf" onclick="afSubTab('perf')" style="font-weight:700;padding:8px 16px">📈 Performance</button>
+    </div>
+    <div id="af-sub-rank">
+    <div id="aff-ai" style="margin-bottom:16px"></div>
+    <div class="table-wrap" style="margin-bottom:20px">
+      <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
+        <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div><label class="field-label" data-i18n="daMese">Da mese</label>
+            <select class="tbl-select" id="af-from" onchange="renderAffiliati()"><option value="" data-i18n="inizio">Inizio</option></select></div>
+          <div><label class="field-label" data-i18n="aMese">A mese</label>
+            <select class="tbl-select" id="af-to" onchange="renderAffiliati()"><option value="" data-i18n="fine">Fine</option></select></div>
+          <div><label class="field-label" data-i18n="prodotto">Prodotto</label>
+            <select class="tbl-select" id="af-cat-filter" onchange="renderAffiliati()"><option value="" data-i18n="allProducts">Tutti i prodotti</option></select></div>
+          <div><label class="field-label" data-i18n="allNetworks">Rete</label>
+            <select class="tbl-select" id="af-net-filter" onchange="renderAffiliati()"><option value="" data-i18n="allNetworks">Tutte le reti</option></select></div>
+          <div><label class="field-label">Confronta</label>
+            <button type="button" class="header-btn" id="af-cmp-btn" onclick="afCmpOpen()" style="white-space:nowrap">⇄ Confronta periodi</button></div>
+          <div><label class="field-label" data-i18n="cercaAffiliato">Cerca affiliato</label>
+            <input class="tbl-search" id="af-search" placeholder="🔍 Cerca affiliato..." data-i18n-placeholder="searchAffiliate" oninput="renderAffiliati()" style="width:220px"></div>
+          <div><label class="field-label">&nbsp;</label>
+            <label class="hide-inactive-toggle" style="height:38px;box-sizing:border-box">
+              <input type="checkbox" id="af-hide-inactive" onchange="renderAffiliati()">
+              <span data-i18n="nascondiInattivi">Nascondi inattivi</span>
+            </label></div>
+          <div><label class="field-label" data-i18n="minGiocato">Min. giocato €</label>
+            <input type="number" class="tbl-search" id="af-min-giocato" placeholder="es. 500" oninput="renderAffiliati()" style="width:130px;text-align:right" min="0" step="100"></div>
+        </div>
+        <div id="af-cmp-panel" style="display:none"></div>
+      </div>
+    </div>
+    <div class="table-wrap"><div id="tbl-affiliati"></div></div>
+    </div>
+    <div id="af-sub-pan" style="display:none">
 
     <!-- FILTRI OVERVIEW -->
     <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:16px">
@@ -470,82 +512,8 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     </div>
     <div class="section-label">Ranking affiliati — mese selezionato</div>
     <div class="table-wrap"><div id="tbl-overview"></div></div>
-  </div>
-
-  <!-- AFFILIATI -->
-  <div id="tab-affiliati" class="panel">
-    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
-    <div id="aff-ai" style="margin-bottom:16px"></div>
-    <div class="table-wrap" style="margin-bottom:20px">
-      <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
-        <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-          <div><label class="field-label" data-i18n="daMese">Da mese</label>
-            <select class="tbl-select" id="af-from" onchange="renderAffiliati()"><option value="" data-i18n="inizio">Inizio</option></select></div>
-          <div><label class="field-label" data-i18n="aMese">A mese</label>
-            <select class="tbl-select" id="af-to" onchange="renderAffiliati()"><option value="" data-i18n="fine">Fine</option></select></div>
-          <div><label class="field-label" data-i18n="prodotto">Prodotto</label>
-            <select class="tbl-select" id="af-cat-filter" onchange="renderAffiliati()"><option value="" data-i18n="allProducts">Tutti i prodotti</option></select></div>
-          <div><label class="field-label" data-i18n="allNetworks">Rete</label>
-            <select class="tbl-select" id="af-net-filter" onchange="renderAffiliati()"><option value="" data-i18n="allNetworks">Tutte le reti</option></select></div>
-          <div><label class="field-label">Confronta</label>
-            <button type="button" class="header-btn" id="af-cmp-btn" onclick="afCmpOpen()" style="white-space:nowrap">⇄ Confronta periodi</button></div>
-          <div><label class="field-label" data-i18n="cercaAffiliato">Cerca affiliato</label>
-            <input class="tbl-search" id="af-search" placeholder="🔍 Cerca affiliato..." data-i18n-placeholder="searchAffiliate" oninput="renderAffiliati()" style="width:220px"></div>
-          <div><label class="field-label">&nbsp;</label>
-            <label class="hide-inactive-toggle" style="height:38px;box-sizing:border-box">
-              <input type="checkbox" id="af-hide-inactive" onchange="renderAffiliati()">
-              <span data-i18n="nascondiInattivi">Nascondi inattivi</span>
-            </label></div>
-          <div><label class="field-label" data-i18n="minGiocato">Min. giocato €</label>
-            <input type="number" class="tbl-search" id="af-min-giocato" placeholder="es. 500" oninput="renderAffiliati()" style="width:130px;text-align:right" min="0" step="100"></div>
-        </div>
-        <div id="af-cmp-panel" style="display:none"></div>
-      </div>
     </div>
-    <div class="table-wrap"><div id="tbl-affiliati"></div></div>
-  </div>
-
-  <!-- CATEGORIE -->
-  <div id="tab-categorie" class="panel">
-    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
-    <!-- SELEZIONE MESI -->
-    <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:16px">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
-        <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase" data-i18n="selezionaPeriodo">Seleziona periodo</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <select class="tbl-select" id="cat-range-from" onchange="onCatRangeChange()"><option value="" data-i18n="from">Da...</option></select>
-          <span style="color:var(--text3);font-size:12px">→</span>
-          <select class="tbl-select" id="cat-range-to" onchange="onCatRangeChange()"><option value="" data-i18n="to">A...</option></select>
-          <button class="metric-toggle" onclick="catSelectAll()" style="font-size:11px" data-i18n="tutti">Tutti</button>
-          <button class="metric-toggle" onclick="catSelectNone()" style="font-size:11px" data-i18n="none">Nessuno</button>
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
-        <label class="hide-inactive-toggle">
-          <input type="checkbox" id="cat-hide-inactive" onchange="renderCategorie()">
-          <span data-i18n="nascondiInattivi">Nascondi inattivi</span>
-        </label>
-        <input type="number" class="tbl-search" id="cat-min-giocato" placeholder="Min. giocato €" data-i18n-placeholder="minGiocato" oninput="renderCategorie()" style="width:130px;text-align:right" min="0" step="100">
-      </div>
-      <div id="pills-cat" class="month-pills" style="margin-bottom:0"></div>
-    </div>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-title" data-i18n="ggrPerCategoria">GGR per categoria</div>
-        <div style="position:relative;height:260px"><canvas id="chart-cat-bar" role="img" aria-label="GGR per categoria"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-card-title" data-i18n="payoutMedioCategoria">Payout % medio per categoria</div>
-        <div style="position:relative;height:260px"><canvas id="chart-cat-payout" role="img" aria-label="Payout percentuale per categoria"></canvas></div>
-      </div>
-    </div>
-    <div class="table-wrap"><div id="tbl-cat"></div></div>
-  </div>
-
-  <!-- GRAFICO AFFILIATI -->
-  <div id="tab-trend" class="panel">
-    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
+    <div id="af-sub-perf" style="display:none">
 
     <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin-bottom:16px">
       <div style="font-size:10px;font-weight:700;color:var(--slate3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
@@ -599,6 +567,47 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div id="g-pivot" style="overflow-x:auto"></div>
     </div>
 
+    </div>
+  </div>
+
+  <!-- CATEGORIE -->
+  <div id="tab-categorie" class="panel">
+    <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
+    <!-- SELEZIONE MESI -->
+    <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase" data-i18n="selezionaPeriodo">Seleziona periodo</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <select class="tbl-select" id="cat-range-from" onchange="onCatRangeChange()"><option value="" data-i18n="from">Da...</option></select>
+          <span style="color:var(--text3);font-size:12px">→</span>
+          <select class="tbl-select" id="cat-range-to" onchange="onCatRangeChange()"><option value="" data-i18n="to">A...</option></select>
+          <button class="metric-toggle" onclick="catSelectAll()" style="font-size:11px" data-i18n="tutti">Tutti</button>
+          <button class="metric-toggle" onclick="catSelectNone()" style="font-size:11px" data-i18n="none">Nessuno</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
+        <label class="hide-inactive-toggle">
+          <input type="checkbox" id="cat-hide-inactive" onchange="renderCategorie()">
+          <span data-i18n="nascondiInattivi">Nascondi inattivi</span>
+        </label>
+        <input type="number" class="tbl-search" id="cat-min-giocato" placeholder="Min. giocato €" data-i18n-placeholder="minGiocato" oninput="renderCategorie()" style="width:130px;text-align:right" min="0" step="100">
+        <button type="button" class="header-btn" id="cat-cmp-btn" onclick="catCmpOpen()" style="white-space:nowrap;margin-left:auto">⇄ Confronta periodi</button>
+      </div>
+      <div id="cat-cmp-panel" style="display:none"></div>
+      <div id="pills-cat" class="month-pills" style="margin-bottom:0"></div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-card-title" data-i18n="ggrPerCategoria">GGR per categoria</div>
+        <div style="position:relative;height:260px"><canvas id="chart-cat-bar" role="img" aria-label="GGR per categoria"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title" data-i18n="payoutMedioCategoria">Payout % medio per categoria</div>
+        <div style="position:relative;height:260px"><canvas id="chart-cat-payout" role="img" aria-label="Payout percentuale per categoria"></canvas></div>
+      </div>
+    </div>
+    <div id="cat-cmp-out" style="display:none;margin-bottom:16px"></div>
+    <div class="table-wrap"><div id="tbl-cat"></div></div>
   </div>
 
   <!-- OPERATORI -->
@@ -1055,7 +1064,7 @@ const I18N = {
     exportExcelShort: '⬇ Excel',
     admConcession: 'ADM concessione',
     footerInfo: 'Performance Tracker — uso interno',
-    tabOverview: '📊 Overview',
+    tabOverview: '🏠 Overview',
     tabAffiliati: '👥 Affiliati',
     tabCategorie: '🎰 Categorie',
     tabPerformance: '📈 Performance',
@@ -1277,7 +1286,7 @@ const I18N = {
     exportExcelShort: '⬇ Excel',
     admConcession: 'ADM license',
     footerInfo: 'Performance Tracker — internal use',
-    tabOverview: '📊 Overview',
+    tabOverview: '🏠 Overview',
     tabAffiliati: '👥 Affiliates',
     tabCategorie: '🎰 Categories',
     tabPerformance: '📈 Performance',
@@ -1619,17 +1628,148 @@ function byCat(rows){
   return Object.values(m).sort((a,b)=>b.ggr-a.ggr);
 }
 
+/* ── Affiliati: sotto-schede (Ranking e confronto · Panoramica · Performance) ── */
+let afSub='rank';
+function afSubAllowed(k){
+  if(isAdminUser||!userPerms) return true; const A=userPerms.allowedTabs||[];
+  if(k==='perf') return A.includes('affiliati')||A.includes('trend');
+  return A.includes('affiliati')||A.includes('overview');
+}
+function afSubTab(k){
+  const keys=['rank','pan','perf'];
+  if(!afSubAllowed(k)) k=keys.find(afSubAllowed)||'rank';
+  afSub=k;
+  keys.forEach(function(x){
+    const p=document.getElementById('af-sub-'+x), b=document.getElementById('af-st-'+x);
+    if(p) p.style.display=x===k?'':'none';
+    if(b){ b.style.display=afSubAllowed(x)?'':'none'; b.style.borderColor=x===k?'var(--sky)':''; b.style.background=x===k?'rgba(56,189,248,.15)':''; }
+  });
+  if(k==='rank') renderAffiliati();
+  if(k==='pan') renderOverview();
+  if(k==='perf') renderTrend();
+}
+
+/* ═════════ HOME (Overview): tutte le sezioni a colpo d'occhio, tranne Investimenti ═════════ */
+let homeT=null, homeTries=0;
+function homeSoon(){ clearTimeout(homeT); homeT=setTimeout(function(){ const a=document.querySelector('.panel.active'); if(a&&a.id==='tab-overview') renderHome(); }, 250); }
+function homeTabOk(k){ if(isAdminUser||!userPerms) return true; const A=userPerms.allowedTabs||[]; return A.includes(k)||(k==='affiliati'&&A.includes('trend')); }
+function homeGo(k){ const b=document.querySelector(".tabs .tab[onclick*=\"switchTab('"+k+"'\"]"); if(b) b.click(); window.scrollTo(0,0); }
+function homeGoAff(sub){ afSub=sub; homeGo('affiliati'); }
+function homeVar(c,p){ if(p===null||p===undefined||!isFinite(p)||p===0||c===null||c===undefined) return '<span style="color:var(--text3)">—</span>'; const v=(c-p)/Math.abs(p)*100;
+  return '<span style="font-weight:700;color:'+(v>=0?'#4ade80':'#f87171')+'">'+(v>=0?'▲ +':'▼ ')+Math.abs(v).toFixed(1).replace('.',',')+'%</span>'; }
+function homeCard(key, icon, title, sub, body, go){
+  return '<div class="chart-card" style="padding:16px 18px;min-width:0;display:flex;flex-direction:column;gap:12px">'+
+    '<div style="display:flex;align-items:center;gap:10px"><div style="font-size:14px;font-weight:800;letter-spacing:.04em">'+icon+' '+title+'</div>'+
+      '<button type="button" class="header-btn" style="margin-left:auto;padding:4px 12px;font-size:11px" onclick="'+(go||"homeGo('"+key+"')")+'">Apri ›</button></div>'+
+    (sub?'<div style="font-size:11px;color:var(--text3);margin-top:-6px">'+sub+'</div>':'')+body+'</div>'; }
+function homeStat(lbl, val, sub, st){ return '<div style="padding:10px 12px;border-radius:10px;background:rgba(148,163,184,.06);border:1px solid var(--border);min-width:0"><div style="font-size:10.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+lbl+'</div><div style="font-size:20px;font-weight:800;margin-top:2px;'+(st||'')+'">'+val+'</div>'+(sub?'<div style="font-size:10.5px;color:var(--text3);margin-top:2px">'+sub+'</div>':'')+'</div>'; }
+function homeStats(arr){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'+arr.join('')+'</div>'; }
+function homeList(head, rows){ return rows.length?'<div><div style="font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">'+head+'</div><table style="width:100%;font-size:12px"><tbody>'+rows.join('')+'</tbody></table></div>':''; }
+function homeEmpty(t){ return '<div style="font-size:12px;color:var(--text3);padding:10px 0">'+t+'</div>'; }
+
+function homeAff(){
+  const ms=months(); if(!ms.length) return homeCard('affiliati','👥','AFFILIATI','',homeEmpty('Nessun dato affiliati caricato.'),"homeGoAff('rank')");
+  const cur=ms[ms.length-1], pt=affSync[cur]&&affSync[cur].partialTo;
+  const A={}; let T={r:0,g:0,k:0};
+  (db[cur]||[]).forEach(function(r){ const x=A[r.aff]||(A[r.aff]={aff:r.aff,padre:r.padre,r:0,g:0,k:0}); x.r+=+r.rake||0; x.g+=+r.giocato||0; x.k=Math.max(x.k,+r.conti||0); });
+  Object.values(A).forEach(function(x){ T.r+=x.r; T.g+=x.g; T.k+=x.k; });
+  /* riferimento: stessi giorni del mese precedente (sync 5:00), altrimenti mese precedente intero */
+  let R=null, rLbl='';
+  if(pt && affSD.idx && affSD.idx.cur===cur){ const ref=affSDRef('p1','',''); if(ref){ R={}; Object.keys(ref.by).forEach(function(a){ R[a]=ref.by[a]; }); rLbl='vs 1–'+ref.day+' '+ml(ref.months[0]); } }
+  else if(!pt && ms.length>1){ const pm=ms[ms.length-2]; R={}; (db[pm]||[]).forEach(function(r){ const x=R[r.aff]||(R[r.aff]={r:0,g:0,k:0}); x.r+=+r.rake||0; x.g+=+r.giocato||0; x.k=Math.max(x.k,+r.conti||0); }); rLbl='vs '+ml(pm); }
+  if(pt && !affSD.loaded) affSDLoad().then(homeSoon);
+  const RT={r:0,g:0,k:0}; if(R) Object.values(R).forEach(function(x){ RT.r+=x.r; RT.g+=x.g; RT.k+=x.k; });
+  const list=Object.values(A).sort(function(a,b){ return b.r-a.r; });
+  const top=list.slice(0,5).map(function(x){ const y=R&&R[x.aff]; return '<tr><td><span class="aff-code" style="color:var(--sky)">'+vipEsc(x.aff)+'</span></td><td class="td-num">'+fe(x.r)+'</td><td class="td-num" style="width:90px">'+(R?homeVar(x.r,y?y.r:null):'')+'</td></tr>'; });
+  const drops=R?list.filter(function(x){ const y=R[x.aff]; return y&&y.r>=1000&&x.r<y.r*0.7; }).sort(function(a,b){ return (a.r-R[a.aff].r)-(b.r-R[b.aff].r); }).slice(0,3)
+    .map(function(x){ return '<tr><td><span class="aff-code" style="color:var(--sky)">'+vipEsc(x.aff)+'</span></td><td class="td-num">'+fe(x.r)+'</td><td class="td-num" style="width:90px">'+homeVar(x.r,R[x.aff].r)+'</td></tr>'; }):[];
+  const sub=ml(cur)+(pt?' · dal 1 al '+pt+' (mese in corso)':'')+(rLbl?' · confronto '+rLbl:'');
+  return homeCard('affiliati','👥','AFFILIATI',sub,
+    homeStats([homeStat('Rake',fe(T.r),R?homeVar(T.r,RT.r):''),homeStat('Giocato',fe(T.g),R?homeVar(T.g,RT.g):''),homeStat('Conti attivi',fn(T.k),R?homeVar(T.k,RT.k):''),homeStat('Affiliati attivi',fn(list.filter(function(x){ return x.r>0; }).length),'')])+
+    homeList('Top 5 per rake',top)+homeList('In calo (oltre −30%, rake di riferimento ≥ 1.000 €)',drops)+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="metric-toggle" style="font-size:11px" onclick="homeGoAff(\'rank\')">Ranking e confronto</button><button type="button" class="metric-toggle" style="font-size:11px" onclick="homeGoAff(\'pan\')">Panoramica</button><button type="button" class="metric-toggle" style="font-size:11px" onclick="homeGoAff(\'perf\')">Performance</button></div>',
+    "homeGoAff('rank')");
+}
+function homeCat(){
+  const ms=months(); if(!ms.length) return homeCard('categorie','🎰','CATEGORIE','',homeEmpty('Nessun dato caricato.'));
+  const cur=ms[ms.length-1], pt=affSync[cur]&&affSync[cur].partialTo;
+  const C=byCat(db[cur]||[]); const tot=C.reduce(function(s,c){ return s+c.ggr; },0);
+  let R=null, rLbl='';
+  if(pt && affSD.idx && affSD.idx.cur===cur){ const I=affSD.idx; const pm=(I.months||[]).filter(function(m){ return m!==I.yoy; }).sort().reverse()[0];
+    if(pm&&affSD.months[pm]){ R={}; affSD.months[pm].rows.forEach(function(r){ if(!afNetOk(r.n)) return; R[r.c]=(R[r.c]||0)+(+r.gg||0); }); rLbl='vs 1–'+I.day+' '+ml(pm); } }
+  else if(!pt && ms.length>1){ const pm=ms[ms.length-2]; R={}; byCat(db[pm]||[]).forEach(function(c){ R[c.cat]=c.ggr; }); rLbl='vs '+ml(pm); }
+  const rows=C.slice(0,7).map(function(c){ const sh=tot>0?c.ggr/tot*100:0;
+    return '<tr><td style="white-space:nowrap">'+vipEsc(c.cat||'—')+'</td><td style="width:38%"><div style="height:7px;border-radius:4px;background:rgba(148,163,184,.12);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,sh))+'%;background:#38bdf8"></div></div></td><td class="td-num">'+fe(c.ggr)+'</td><td class="td-num" style="width:90px">'+(R?homeVar(c.ggr,R[c.cat]):'')+'</td></tr>'; });
+  const rt=R?Object.values(R).reduce(function(s,v){ return s+v; },0):null;
+  return homeCard('categorie','🎰','CATEGORIE',ml(cur)+(pt?' · dal 1 al '+pt:'')+(rLbl?' · confronto '+rLbl:''),
+    homeStats([homeStat('GGR totale',fe(tot),R?homeVar(tot,rt):''),homeStat('Categorie attive',fn(C.filter(function(c){ return c.ggr>0; }).length),''),homeStat('Prima categoria',vipEsc((C[0]&&C[0].cat)||'—'),C[0]&&tot>0?Math.round(C[0].ggr/tot*100)+'% del GGR':'','font-size:16px')])+
+    homeList('GGR per categoria',rows));
+}
+function homePnl(){
+  const ms=pnlMonths().filter(function(m){ return pnlVal(m,'TOTAL','TOTAL','actuals','GGR/Rake')!==null; });
+  if(!ms.length) return homeCard('pnl','💰','P&L','',homeEmpty('Nessun P&L caricato.'));
+  const m=ms[ms.length-1], pm=ms.length>1?ms[ms.length-2]:null;
+  const v=function(lbl,met,mm){ return pnlVal(mm||m,'TOTAL','TOTAL',met||'actuals',lbl); };
+  const ggr=v('GGR/Rake'), bon=v('BONUS COST'), ebitda=v('EBITDA'), fE=v('EBITDA','fcst'), fG=v('GGR/Rake','fcst');
+  const inc=ggr?Math.abs(bon||0)/ggr*100:null;
+  const vsF=function(a,f){ if(a===null||f===null||!f) return ''; return 'forecast '+fe(f)+' · '+homeVar(a,f); };
+  const rowsL=['Turnover','GGR/Rake','BONUS COST','NGR 1st Level','Marketing','EBITDA'].map(function(l){ const a=v(l), p=pm?v(l,'actuals',pm):null; if(a===null) return '';
+    return '<tr><td>'+l+'</td><td class="td-num" style="'+(a<0?'color:#f87171':'')+'">'+fe(a)+'</td><td class="td-num" style="width:90px">'+(p!==null?homeVar(a,p):'')+'</td></tr>'; }).filter(Boolean);
+  return homeCard('pnl','💰','P&L','Ultimo mese con consuntivo: '+ml(m)+(pm?' · variazione vs '+ml(pm):''),
+    homeStats([homeStat('GGR',fe(ggr),vsF(ggr,fG)),homeStat('EBITDA',fe(ebitda),vsF(ebitda,fE),ebitda<0?'color:#f87171':''),homeStat('Bonus su GGR',inc===null?'—':inc.toFixed(1).replace('.',',')+'%','')])+
+    homeList('Voci principali',rowsL));
+}
+function homeOp(){
+  const ms=opMonths(); if(!ms.length) return homeCard('operatori','🏆','OPERATORI','',homeEmpty('Nessun dato operatori caricato.'));
+  const m=ms[ms.length-1]; let R=null; try{ R=opAnalyze(m,'tot'); }catch(e){}
+  if(!R) return homeCard('operatori','🏆','OPERATORI',ml(m),homeEmpty('Dati non leggibili.'));
+  const M=R.mbt, sh=function(x){ return (x*100).toFixed(2).replace('.',',')+'%'; };
+  const near=(R.near||[]).map(function(a){ return '<tr style="'+(a.mbt?'font-weight:700;background:rgba(56,189,248,.08)':'')+'"><td style="width:34px">#'+a.rank+'</td><td>'+vipEsc(a.brand)+'</td><td class="td-num">'+fe(a.ggr)+'</td><td class="td-num">'+sh(a.share)+'</td></tr>'; });
+  return homeCard('operatori','🏆','OPERATORI','Mercato ADM · '+ml(m)+(R.prevM?' · variazione vs '+ml(R.prevM):''),
+    homeStats([homeStat('Posizione Marathonbet',M?'#'+M.rank:'—',M&&M.pRank?'era #'+M.pRank:''),homeStat('Quota di mercato',M?sh(M.share):'—',M&&M.pShare!==null&&M.pShare!==undefined?((M.share-M.pShare)>=0?'+':'−')+Math.abs((M.share-M.pShare)*100).toFixed(2).replace('.',',')+' pt':''),
+      homeStat('GGR Marathonbet',M?fe(M.ggr):'—',M?homeVar(M.ggr,M.pGgr):''),homeStat('GGR mercato',fe(R.tot),homeVar(R.tot,R.prevTot))])+
+    homeList('Vicini in classifica',near)+
+    ((R.overBy||[]).length||(R.overtook||[]).length?'<div style="font-size:11.5px;color:var(--text2)">'+((R.overBy||[]).length?'<span style="color:#f87171">ci hanno superato: '+R.overBy.map(function(x){ return vipEsc(x.brand); }).join(', ')+'</span> ':'')+((R.overtook||[]).length?'<span style="color:#4ade80">superati: '+R.overtook.map(function(x){ return vipEsc(x.brand); }).join(', ')+'</span>':'')+'</div>':''));
+}
+function homeVip(){
+  const ps=Object.keys(vipDb).sort(); if(!ps.length) return homeCard('vip','⭐','VIP','',homeEmpty('Dati VIP non ancora caricati.'));
+  const p=ps[ps.length-1], snap=vipDb[p], rows=snap.rows||[];
+  const prevP=ps.length>1?ps[ps.length-2]:null;
+  let dep=0, ngr=0, act=0, red=0, redC=0, idle3=0, nodep=0, pDep=null;
+  rows.forEach(function(r){ dep+=r.m.dep||0; ngr+=(r.m.sNgr||0)+(r.m.cNgr||0);
+    try{ r._act=vipActivity(r.id,p); const i=vipIdleMonths(r,p); if(i===0) act++; if(i===null||i>3) idle3++; }catch(e){}
+    try{ if(vipActionLight(r.m).c==='red') red++; if(vipRiskLight(vipBonOf(r.m),vipGgrOf(r.m)).c==='red') redC++; }catch(e){}
+    try{ const d=vipDepInfo(r.id); if(d&&!d.noData&&(d.days===null||d.days>=30)) nodep++; }catch(e){} });
+  if(prevP&&snap.partialTo){ /* stessi giorni del mese prima dai movimenti giornalieri */
+    const ps2=vipDb[prevP]; if(ps2&&ps2.daily){ pDep=0; const lim=String(snap.partialTo).padStart(2,'0'); Object.keys(ps2.daily).forEach(function(id){ const D=ps2.daily[id]; Object.keys(D).forEach(function(dd){ if(dd<=lim) pDep+=D[dd][0]||0; }); }); } }
+  else if(prevP){ pDep=(vipDb[prevP].rows||[]).reduce(function(s,r){ return s+(r.m.dep||0); },0); }
+  return homeCard('vip','⭐','VIP',ml(p)+(snap.partialTo?' · fino al '+snap.partialTo+' (mese in corso)':'')+' · '+rows.length+' VIP',
+    homeStats([homeStat('Depositi',fe(dep),pDep!==null?homeVar(dep,pDep)+(snap.partialTo?' stessi giorni':''):''),homeStat('NGR',fe(ngr),'',ngr<0?'color:#f87171':''),homeStat('Attivi nel mese',act+' / '+rows.length,Math.round(act/(rows.length||1)*100)+'%')])+
+    homeStats([homeStat('🔴 Poco incentivati',red,'bonus < 5% del GGR','color:#ef4444'),homeStat('🔴 Costo alto nel mese',redC,'bonus > 35% del GGR','color:#ef4444'),homeStat('Senza deposito da 30 gg',nodep,'churn','color:#f59e0b'),homeStat('Fermi da oltre 3 mesi',idle3,'','color:#f87171')]));
+}
+function renderHome(){
+  const el=document.getElementById('home'); if(!el) return;
+  const ys=new Date(); ys.setDate(ys.getDate()-1);
+  const cards=[];
+  [['affiliati',homeAff],['categorie',homeCat],['vip',homeVip],['pnl',homePnl],['operatori',homeOp]].forEach(function(x){ if(homeTabOk(x[0])){ try{ cards.push(x[1]()); }catch(e){ console.warn('[home]',x[0],e); } } });
+  el.innerHTML='<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px"><div style="font-size:18px;font-weight:800">🏠 Situazione a colpo d\'occhio</div><div style="font-size:12px;color:var(--text3)">dati fino a ieri, '+ys.toLocaleDateString('it-IT')+' · clic su «Apri» per la sezione completa</div></div>'+
+    (cards.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px">'+cards.join('')+'</div>':homeEmpty('Nessuna sezione disponibile per questo account.'));
+  /* i dati arrivano in momenti diversi: ridisegna finché non ci sono tutti (max ~30 s) */
+  const missing=(homeTabOk('vip')&&!Object.keys(vipDb).length)||(homeTabOk('pnl')&&!pnlMonths().length)||(homeTabOk('operatori')&&!opMonths().length)||!months().length;
+  if(missing && homeTries<10){ homeTries++; setTimeout(homeSoon,3000); }
+}
+
 function switchTab(name,btn){
+  if(name==='trend'){ afSub='perf'; name='affiliati'; btn=document.querySelector(".tabs .tab[onclick*=\"switchTab('affiliati'\"]")||btn; }
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('tab-'+name).classList.add('active');
   btn.classList.add('active');
-  if(name==='overview')renderOverview();
-  if(name==='affiliati'){ affAiOpen=false; renderAffiliati(); }
+  if(name==='overview')renderHome();
+  if(name==='affiliati'){ affAiOpen=false; afSubTab(afSub); }
   if(name==='categorie')renderCategorie();
   if(name==='operatori')renderOperatori();
   if(name==='pnl')renderPnl();
-  if(name==='trend')renderTrend();
   if(name==='upload')renderMonthsList();
   if(name==='vip'){ vipChurnOpen=false; vipAiOpen=false; renderVip(); }
 }
@@ -1660,6 +1800,7 @@ function catSelectAll(){selCatMonths=new Set(months());renderCategorie();}
 function catSelectNone(){selCatMonths=new Set();renderCategorie();}
 
 function renderOverview(){
+  try{ homeSoon(); }catch(e){}
   const ms=months();
   if(!ms.length){
     document.getElementById('kpi-overview').innerHTML='';
@@ -1941,9 +2082,9 @@ function afShift(iso, k){ const a=iso.split('-').map(Number); let y=a[0], m=a[1]
   const last=afLastDay(y,m), wasLast=a[2]===afLastDay(a[0],a[1]); return y+'-'+String(m).padStart(2,'0')+'-'+String(wasLast?last:Math.min(a[2],last)).padStart(2,'0'); }
 function afDays(f,t){ return Math.round((new Date(t+'T12:00:00')-new Date(f+'T12:00:00'))/864e5)+1; }
 function afFmtR(r){ return drFmt(r.from)+' – '+drFmt(r.to); }
-function afBRanges(){
-  const A={from:afCmp.aFrom, to:afCmp.aTo}, m=afCmp.mode;
-  if(m==='custom') return afCmp.bFrom&&afCmp.bTo?[{from:afCmp.bFrom<=afCmp.bTo?afCmp.bFrom:afCmp.bTo, to:afCmp.bFrom<=afCmp.bTo?afCmp.bTo:afCmp.bFrom}]:[];
+function afBRanges(st){
+  const C=st||afCmp; const A={from:C.aFrom, to:C.aTo}, m=C.mode;
+  if(m==='custom') return C.bFrom&&C.bTo?[{from:C.bFrom<=C.bTo?C.bFrom:C.bTo, to:C.bFrom<=C.bTo?C.bTo:C.bFrom}]:[];
   const ks=m==='p1'?[1]:m==='a3'?[1,2,3]:m==='a6'?[1,2,3,4,5,6]:[12];
   return ks.map(function(k){ return {from:afShift(A.from,-k), to:afShift(A.to,-k)}; });
 }
@@ -1957,7 +2098,7 @@ function afLocalRange(from, to){
       return pt ? +to.slice(8)===+pt : +to.slice(8)===afLastDay(a[0],a[1]); })();
     const okMid=list.slice(0,-1).every(function(x){ return !(affSync[x]&&affSync[x].partialTo); });
     if(okEnd && okMid && list.every(function(x){ return db[x]&&db[x].length; })){
-      const rows=[]; list.forEach(function(x){ db[x].forEach(function(r){ rows.push({a:r.aff,p:r.padre,c:r.cat,n:r.network,g:+r.giocato||0,r:+r.rake||0,k:+r.conti||0}); }); });
+      const rows=[]; list.forEach(function(x){ db[x].forEach(function(r){ rows.push({a:r.aff,p:r.padre,c:r.cat,n:r.network,g:+r.giocato||0,r:+r.rake||0,gg:+r.ggr||0,k:+r.conti||0}); }); });
       return rows; }
     /* stessi giorni della sync */
     if(m0===m1 && affSD.months[m0] && +affSD.months[m0].day===+to.slice(8)) return affSD.months[m0].rows;
@@ -2146,6 +2287,100 @@ function afHistRender(){
     (past.length?'<tr style="border-top:2px solid var(--border);font-weight:700"><td>Media 12 mesi</td><td></td><td class="td-num">'+fe(avg('rk'))+'</td><td></td><td class="td-num">'+fe(avg('g'))+'</td><td></td><td class="td-num">'+fn(Math.round(avg('k')))+'</td><td></td><td></td></tr>':'')+
     '</tbody></table></div>'+
     '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">Stessi giorni del periodo analizzato in ognuno dei 12 mesi precedenti (se un mese è più corto si usa il suo ultimo giorno). Conti attivi = conti con giocate nel periodo per questo punto.</div>';
+}
+
+/* ════ CATEGORIE · CONFRONTO TRA PERIODI (stesso motore degli Affiliati) ════ */
+let catCmp={open:false, active:false, aFrom:'', aTo:'', mode:'p1', bFrom:'', bTo:'', busy:false, err:'', A:null, B:null};
+function catCmpOpen(){
+  if(!catCmp.aFrom){ const ys=afYesterday(); catCmp.aFrom=ys.slice(0,8)+'01'; catCmp.aTo=ys; }
+  catCmp.open=!catCmp.open; catCmpPanel();
+}
+function catCmpSet(k,v){ catCmp[k]=v; catCmpPanel(); }
+function catCmpQuick(w){ const ys=afYesterday(), d=new Date();
+  if(w==='cur'){ catCmp.aFrom=ys.slice(0,8)+'01'; catCmp.aTo=ys; }
+  if(w==='prev'){ const p=afShift(ys.slice(0,8)+'01',-1); catCmp.aFrom=p; catCmp.aTo=p.slice(0,8)+String(afLastDay(+p.slice(0,4),+p.slice(5,7))).padStart(2,'0'); }
+  if(w==='7'){ const f=new Date(d); f.setDate(f.getDate()-7); catCmp.aFrom=afIso(f); catCmp.aTo=ys; }
+  if(w==='30'){ const f=new Date(d); f.setDate(f.getDate()-30); catCmp.aFrom=afIso(f); catCmp.aTo=ys; }
+  catCmpPanel(); }
+function catCmpOff(){ catCmp.active=false; catCmp.open=false; catCmp.err=''; catCmpPanel(); renderCategorie(); }
+async function catCmpRun(){
+  if(catCmp.busy) return; const ys=afYesterday();
+  if(!catCmp.aFrom||!catCmp.aTo){ catCmp.err='Scegli il periodo da analizzare (dal – al).'; catCmpPanel(); return; }
+  if(catCmp.aFrom>catCmp.aTo){ const t=catCmp.aFrom; catCmp.aFrom=catCmp.aTo; catCmp.aTo=t; }
+  if(catCmp.aTo>ys) catCmp.aTo=ys;
+  const B=afBRanges(catCmp); if(!B.length){ catCmp.err='Scegli il periodo di confronto (dal – al).'; catCmpPanel(); return; }
+  const all=[{from:catCmp.aFrom,to:catCmp.aTo}].concat(B);
+  catCmp.err=''; catCmp.busy=true; catCmpPanel();
+  try{
+    if(!affSD.loaded) await affSDLoad();
+    const need=[];
+    all.forEach(function(r){ const k=r.from+'_'+r.to; if(afRngCache[k]) return; const loc=afLocalRange(r.from,r.to); if(loc) afRngCache[k]=loc; else if(!need.find(function(x){ return x.from===r.from&&x.to===r.to; })) need.push(r); });
+    if(need.length){
+      const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
+      let res; try{ res=(await fnc({ranges:need})).data||{}; }catch(e1){ await new Promise(function(r){ setTimeout(r,4000); }); res=(await fnc({ranges:need})).data||{}; }
+      Object.keys(res.ranges||{}).forEach(function(k){ afRngCache[k]=res.ranges[k].rows; });
+      if(!res.ok) throw new Error(res.error||'errore webanagrafica');
+    }
+    const miss=all.filter(function(r){ return !afRngCache[r.from+'_'+r.to]; });
+    if(miss.length) throw new Error('nessun dato per '+miss.map(afFmtR).join(', '));
+    catCmp.A={from:catCmp.aFrom,to:catCmp.aTo}; catCmp.B=B; catCmp.active=true; catCmp.open=false;
+  }catch(e){ catCmp.err='Confronto non riuscito: '+(e.message||e); }
+  catCmp.busy=false; catCmpPanel(); renderCategorie();
+}
+function catCmpPanel(){
+  const el=document.getElementById('cat-cmp-panel'), btn=document.getElementById('cat-cmp-btn'); if(!el) return;
+  if(btn){ btn.textContent=catCmp.active?'⇄ Confronto attivo':'⇄ Confronta periodi'; btn.style.borderColor=catCmp.active?'var(--sky)':''; btn.style.background=catCmp.active?'rgba(56,189,248,.15)':''; }
+  if(!catCmp.open && !catCmp.busy && !catCmp.err){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display=''; const ys=afYesterday();
+  const di=function(k){ return '<input type="date" class="tbl-select" max="'+ys+'" value="'+(catCmp[k]||'')+'" onchange="catCmpSet(\''+k+'\',this.value)"'+(catCmp.busy?' disabled':'')+'>'; };
+  const chip=function(w,t){ return '<button type="button" class="metric-toggle" style="font-size:11px;padding:3px 9px" onclick="catCmpQuick(\''+w+'\')">'+t+'</button>'; };
+  const B=catCmp.aFrom&&catCmp.aTo?afBRanges(catCmp):[];
+  const prev=B.length?(B.length>1?'media di '+B.map(afFmtR).join(' · '):afFmtR(B[0])):'—';
+  el.innerHTML='<div style="margin-top:12px;padding:14px 16px;border:1px solid rgba(56,189,248,.35);border-radius:10px;background:rgba(56,189,248,.05)">'+
+    '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">'+
+      '<div><label class="field-label">Periodo da analizzare</label><div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--text3)">Dal</span>'+di('aFrom')+'<span style="font-size:12px;color:var(--text3)">al</span>'+di('aTo')+'</div>'+
+        '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">'+chip('cur','Mese in corso')+chip('prev','Mese scorso')+chip('7','Ultimi 7 gg')+chip('30','Ultimi 30 gg')+'</div></div>'+
+      '<div><label class="field-label">Confronta con</label><select class="tbl-select" onchange="catCmpSet(\'mode\',this.value)"'+(catCmp.busy?' disabled':'')+'>'+AF_CMP_MODES.map(function(o){ return '<option value="'+o[0]+'"'+(catCmp.mode===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'+
+        (catCmp.mode==='custom'?'<div style="display:flex;align-items:center;gap:6px;margin-top:6px"><span style="font-size:12px;color:var(--text3)">Dal</span>'+di('bFrom')+'<span style="font-size:12px;color:var(--text3)">al</span>'+di('bTo')+'</div>':'<div style="font-size:11px;color:var(--text3);margin-top:8px">'+prev+'</div>')+'</div>'+
+      '<div style="display:flex;gap:8px;margin-left:auto">'+
+        '<button type="button" class="header-btn" style="border-color:var(--sky);font-weight:700"'+(catCmp.busy?' disabled':'')+' onclick="catCmpRun()">'+(catCmp.busy?'Scarico i dati…':'Confronta')+'</button>'+
+        (catCmp.active?'<button type="button" class="header-btn" onclick="catCmpOff()">Togli confronto</button>':'<button type="button" class="header-btn" onclick="catCmp.open=false;catCmp.err=\'\';catCmpPanel()">Chiudi</button>')+'</div>'+
+    '</div>'+
+    (catCmp.busy?'<div style="font-size:11px;color:var(--text3);margin-top:8px">Per i periodi non già caricati leggo webanagrafica: può servire fino a 1–2 minuti. I periodi scaricati (anche dagli Affiliati) restano in memoria.</div>':'')+
+    (catCmp.err?'<div style="font-size:12px;color:#f87171;margin-top:8px">'+vipEsc(catCmp.err)+'</div>':'')+
+    '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">Dati fino a ieri ('+drFmt(ys)+'). Valgono Nascondi inattivi e Min. giocato.</div></div>';
+}
+function catCmpOut(){
+  const box=document.getElementById('cat-cmp-out'); if(!box) return;
+  if(!catCmp.active){ box.style.display='none'; box.innerHTML=''; return; }
+  const A=catCmp.A, B=catCmp.B;
+  const agg=function(rows){ const o={}; (rows||[]).forEach(function(r){ if(!afNetOk(r.n)) return; const c=r.c||'—'; const x=o[c]||(o[c]={g:0,r:0,gg:0,k:0}); x.g+=+r.g||0; x.r+=+r.r||0; x.gg+=+r.gg||0; x.k+=+r.k||0; }); return o; };
+  const a=agg(afRngCache[A.from+'_'+A.to]); const bs=B.map(function(r){ return agg(afRngCache[r.from+'_'+r.to]); });
+  const b={}; bs.forEach(function(o){ Object.keys(o).forEach(function(c){ const t=b[c]||(b[c]={g:0,r:0,gg:0,k:0}); ['g','r','gg','k'].forEach(function(f){ t[f]+=o[c][f]/bs.length; }); }); });
+  let list=[...new Set(Object.keys(a).concat(Object.keys(b)))].map(function(c){ const x=a[c]||{g:0,r:0,gg:0,k:0}, y=b[c]||{g:0,r:0,gg:0,k:0}; return {cat:c, A:x, B:y, inB:!!b[c]}; });
+  const hi=document.getElementById('cat-hide-inactive'); if(hi&&hi.checked) list=list.filter(function(x){ return x.A.r>0; });
+  const mg=parseFloat((document.getElementById('cat-min-giocato')||{}).value)||0; if(mg>0) list=list.filter(function(x){ return x.A.g>=mg||x.B.g>=mg; });
+  list.sort(function(p,q){ return q.A.gg-p.A.gg; });
+  const T={A:{g:0,r:0,gg:0,k:0},B:{g:0,r:0,gg:0,k:0}}; list.forEach(function(x){ ['g','r','gg','k'].forEach(function(f){ T.A[f]+=x.A[f]; T.B[f]+=x.B[f]; }); });
+  const pc=function(c,p){ return homeVar(c,p); };
+  const sep='border-left:1px solid var(--border);';
+  const bTxt=B.length>1?'media di '+B.map(afFmtR).join(' · '):afFmtR(B[0]);
+  const lb=B.length>1?'Media':'Confronto';
+  const pay=function(o){ return o.g>0?((o.g-o.gg)/o.g*100).toFixed(1).replace('.',',')+'%':'—'; };
+  const cell=function(o,f,isN){ return isN?fn(Math.round(o[f])):fe(o[f]); };
+  const grp=function(x,f,isN,first){ return '<td class="td-num" style="'+(first?sep:'')+(x.A[f]<0?'color:#f87171':'')+'">'+cell(x.A,f,isN)+'</td><td class="td-num" style="color:var(--text2)">'+(x.inB===false?'—':cell(x.B,f,isN))+'</td><td class="td-num">'+pc(x.A[f],x.B[f])+'</td>'; };
+  box.style.display='';
+  box.innerHTML='<div class="table-wrap"><div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
+      '<span>⇄ Confronto categorie</span><span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">'+afFmtR(A)+' ('+afDays(A.from,A.to)+' gg) vs '+bTxt+'</span>'+
+      '<span style="margin-left:auto;text-transform:none;letter-spacing:0"><a href="#" onclick="catCmp.open=true;catCmpPanel();return false" style="color:var(--sky)">modifica</a> · <a href="#" onclick="catCmpOff();return false" style="color:var(--sky)">togli confronto</a></span></div>'+
+    '<div class="kpi-grid" style="padding:14px 18px 0">'+[['GGR','gg'],['Rake','r'],['Giocato','g'],['Conti attivi (somma per affiliato)','k',true]].map(function(k){
+      return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value">'+cell(T.A,k[1],k[2])+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+lb.toLowerCase()+' '+cell(T.B,k[1],k[2])+' · '+pc(T.A[k[1]],T.B[k[1]])+'</div></div>'; }).join('')+'</div>'+
+    '<div style="overflow-x:auto"><table style="width:100%"><thead>'+
+      '<tr><th></th><th colspan="3" style="text-align:center;'+sep+'">GGR</th><th colspan="3" style="text-align:center;'+sep+'">Rake</th><th colspan="3" style="text-align:center;'+sep+'">Giocato</th><th colspan="3" style="text-align:center;'+sep+'">Conti attivi</th><th colspan="2" style="text-align:center;'+sep+'">Payout</th></tr>'+
+      '<tr><th>Categoria</th>'+['GGR','Rake','Giocato','Conti'].map(function(){ return '<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th><th class="th-num">Var.</th>'; }).join('')+'<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th></tr></thead><tbody>'+
+      '<tr style="font-weight:700;background:rgba(125,211,252,.06)"><td>Totale</td>'+grp({A:T.A,B:T.B},'gg',false,true)+grp({A:T.A,B:T.B},'r',false,true)+grp({A:T.A,B:T.B},'g',false,true)+grp({A:T.A,B:T.B},'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(T.A)+'</td><td class="td-num">'+pay(T.B)+'</td></tr>'+
+      list.map(function(x){ return '<tr><td><span class="badge-cat">'+vipEsc(x.cat)+'</span></td>'+grp(x,'gg',false,true)+grp(x,'r',false,true)+grp(x,'g',false,true)+grp(x,'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(x.A)+'</td><td class="td-num" style="color:var(--text2)">'+pay(x.B)+'</td></tr>'; }).join('')+
+    '</tbody></table></div></div>';
 }
 
 function affDelta(cur, ref, isNum){
@@ -5466,6 +5701,7 @@ function applyTabPermissions(){
     const onclick = btn.getAttribute('onclick')||'';
     let key = null;
     Object.keys(tabMap).forEach(function(k){ if(onclick.includes(tabMap[k])) key=k; });
+    if(key==='affiliati' && !allowed.includes('affiliati') && allowed.includes('trend')) key=null;
     if(key && !allowed.includes(key)){
       btn.style.display='none';
     }
@@ -7105,6 +7341,7 @@ function renderPnl(){
 
 
 function renderCategorie(){
+  try{ catCmpOut(); }catch(e){ console.warn('[cat cmp]',e); }
   const ms=months();
   if(!ms.length){
     document.getElementById('tbl-cat').innerHTML='<div class="empty-state"><div class="empty-icon">🎰</div><div class="empty-text">Nessun dato disponibile</div></div>';
@@ -8856,6 +9093,9 @@ function vipRangeRender(){
 }
 
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', drInit); else drInit();
+/* la home si ridisegna quando arrivano i dati delle altre sezioni */
+['loadVipFromFirestore','loadOpFromFirestore','loadPnlFromFirestore'].forEach(function(n){ const o=window[n]; if(typeof o!=='function') return;
+  window[n]=async function(){ const r=await o.apply(this, arguments); try{ homeSoon(); }catch(e){} return r; }; });
 
 /* ═════════ P&L · ANALISI AI (analista finanziario + CEO) ═════════
    Mese di riferimento = "A mese" dei filtri; rispetta Canale (Totale / Online / PVR = Tango PVR Network) e Segmento.
