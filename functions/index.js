@@ -788,6 +788,15 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
       const html = await s.getText(d.page || 'conti.jsp');
       const srcs = Array.from(html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)).map((m) => m[1]).filter((u) => !/jquery|dx\.|devextreme|cldr|globalize|heic|libheif|photoviewer|json2|base64|hashtable/i.test(u));
       let code = html; for (const u of srcs.slice(0, 25)) { try { code += '\n' + await s.getText(u.replace(/^\.?\//, '').replace(/^\/webanagrafica\//, '')); } catch (e) { /* ignore */ } }
+      if (d.keysOnly) { /* solo i nomi dei parametri (identificatori seguiti da ':') e i campi letti dal form vicino alla chiamata */
+        out.keys = []; let i = -1;
+        while ((i = code.indexOf(d.grep, i + 1)) >= 0 && out.keys.length < 4) {
+          const w = code.slice(Math.max(0, i - 3000), i + 600);
+          out.keys.push({ params: Array.from(new Set((w.match(/[A-Za-z_][A-Za-z0-9_]*\s*:/g) || []).map((x) => x.replace(/\s*:$/, '')))),
+            fields: Array.from(new Set((w.match(/#[A-Za-z_][A-Za-z0-9_\-]*/g) || []))) });
+        }
+        return out;
+      }
       out.ctx = []; let i = -1; while ((i = code.indexOf(d.grep, i + 1)) >= 0 && out.ctx.length < 4) out.ctx.push(code.slice(Math.max(0, i - 2500), i + 1200));
       return out;
     }
