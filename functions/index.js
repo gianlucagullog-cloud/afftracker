@@ -51,6 +51,8 @@ const READ_ONLY_API = new Set([
   'api/conti/loadStatisticaMovimentiAll', /*   … e ne legge il risultato */
   'api/puntivendita/getEtichetteMultiTimer', /* gestione etichette: avvia la ricerca dei conti per etichetta */
   'api/puntivendita/loadEtichetteMulti',     /*   … e ne legge il risultato */
+  'api/promozioni/ricercaVerificaContabile', /* verifica contabile bonus accreditati (BONUS_PTLF): avvia la ricerca */
+  'api/promozioni/loadVerificaContabile',    /*   … e ne legge il risultato */
 ]);
 
 /* etichette VIP in webanagrafica (gestione etichette): id → etichetta del Tracker.
