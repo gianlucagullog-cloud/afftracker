@@ -598,7 +598,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     </div>
     <div class="charts-grid">
       <div class="chart-card">
-        <div class="chart-card-title" data-i18n="ggrPerCategoria">GGR per categoria</div>
+        <div class="chart-card-title">Rake per categoria</div>
         <div style="position:relative;height:260px"><canvas id="chart-cat-bar" role="img" aria-label="GGR per categoria"></canvas></div>
       </div>
       <div class="chart-card">
@@ -1693,17 +1693,17 @@ function homeAff(){
 function homeCat(){
   const ms=months(); if(!ms.length) return homeCard('categorie','🎰','CATEGORIE','',homeEmpty('Nessun dato caricato.'));
   const cur=ms[ms.length-1], pt=affSync[cur]&&affSync[cur].partialTo;
-  const C=byCat(db[cur]||[]); const tot=C.reduce(function(s,c){ return s+c.ggr; },0);
+  const C=byCat(db[cur]||[]).sort(function(a,b){ return b.rake-a.rake; }); const tot=C.reduce(function(s,c){ return s+c.rake; },0);
   let R=null, rLbl='';
   if(pt && affSD.idx && affSD.idx.cur===cur){ const I=affSD.idx; const pm=(I.months||[]).filter(function(m){ return m!==I.yoy; }).sort().reverse()[0];
-    if(pm&&affSD.months[pm]){ R={}; affSD.months[pm].rows.forEach(function(r){ if(!afNetOk(r.n)) return; R[r.c]=(R[r.c]||0)+(+r.gg||0); }); rLbl='vs 1–'+I.day+' '+ml(pm); } }
-  else if(!pt && ms.length>1){ const pm=ms[ms.length-2]; R={}; byCat(db[pm]||[]).forEach(function(c){ R[c.cat]=c.ggr; }); rLbl='vs '+ml(pm); }
-  const rows=C.slice(0,7).map(function(c){ const sh=tot>0?c.ggr/tot*100:0;
-    return '<tr><td style="white-space:nowrap">'+vipEsc(c.cat||'—')+'</td><td style="width:38%"><div style="height:7px;border-radius:4px;background:rgba(148,163,184,.12);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,sh))+'%;background:#38bdf8"></div></div></td><td class="td-num">'+fe(c.ggr)+'</td><td class="td-num" style="width:90px">'+(R?homeVar(c.ggr,R[c.cat]):'')+'</td></tr>'; });
+    if(pm&&affSD.months[pm]){ R={}; affSD.months[pm].rows.forEach(function(r){ if(!afNetOk(r.n)) return; R[r.c]=(R[r.c]||0)+(+r.r||0); }); rLbl='vs 1–'+I.day+' '+ml(pm); } }
+  else if(!pt && ms.length>1){ const pm=ms[ms.length-2]; R={}; byCat(db[pm]||[]).forEach(function(c){ R[c.cat]=c.rake; }); rLbl='vs '+ml(pm); }
+  const rows=C.slice(0,7).map(function(c){ const sh=tot>0?c.rake/tot*100:0;
+    return '<tr><td style="white-space:nowrap">'+vipEsc(c.cat||'—')+'</td><td style="width:38%"><div style="height:7px;border-radius:4px;background:rgba(148,163,184,.12);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,sh))+'%;background:#38bdf8"></div></div></td><td class="td-num">'+fe(c.rake)+'</td><td class="td-num" style="width:90px">'+(R?homeVar(c.rake,R[c.cat]):'')+'</td></tr>'; });
   const rt=R?Object.values(R).reduce(function(s,v){ return s+v; },0):null;
   return homeCard('categorie','🎰','CATEGORIE',ml(cur)+(pt?' · dal 1 al '+pt:'')+(rLbl?' · confronto '+rLbl:''),
-    homeStats([homeStat('GGR totale',fe(tot),R?homeVar(tot,rt):''),homeStat('Categorie attive',fn(C.filter(function(c){ return c.ggr>0; }).length),''),homeStat('Prima categoria',vipEsc((C[0]&&C[0].cat)||'—'),C[0]&&tot>0?Math.round(C[0].ggr/tot*100)+'% del GGR':'','font-size:16px')])+
-    homeList('GGR per categoria',rows));
+    homeStats([homeStat('Rake totale',fe(tot),R?homeVar(tot,rt):''),homeStat('Categorie attive',fn(C.filter(function(c){ return c.rake>0; }).length),''),homeStat('Prima categoria',vipEsc((C[0]&&C[0].cat)||'—'),C[0]&&tot>0?Math.round(C[0].rake/tot*100)+'% del rake':'','font-size:16px')])+
+    homeList('Rake per categoria',rows));
 }
 function homePnl(){
   const ms=pnlMonths().filter(function(m){ return pnlVal(m,'TOTAL','TOTAL','actuals','GGR/Rake')!==null; });
@@ -2098,7 +2098,7 @@ function afLocalRange(from, to){
       return pt ? +to.slice(8)===+pt : +to.slice(8)===afLastDay(a[0],a[1]); })();
     const okMid=list.slice(0,-1).every(function(x){ return !(affSync[x]&&affSync[x].partialTo); });
     if(okEnd && okMid && list.every(function(x){ return db[x]&&db[x].length; })){
-      const rows=[]; list.forEach(function(x){ db[x].forEach(function(r){ rows.push({a:r.aff,p:r.padre,c:r.cat,n:r.network,g:+r.giocato||0,r:+r.rake||0,gg:+r.ggr||0,k:+r.conti||0}); }); });
+      const rows=[]; list.forEach(function(x){ db[x].forEach(function(r){ rows.push({a:r.aff,p:r.padre,c:r.cat,n:r.network,g:+r.giocato||0,r:+r.rake||0,gg:+r.ggr||0,k:+r.conti||0,b:+r.bonus||0}); }); });
       return rows; }
     /* stessi giorni della sync */
     if(m0===m1 && affSD.months[m0] && +affSD.months[m0].day===+to.slice(8)) return affSD.months[m0].rows;
@@ -2354,32 +2354,32 @@ function catCmpOut(){
   const box=document.getElementById('cat-cmp-out'); if(!box) return;
   if(!catCmp.active){ box.style.display='none'; box.innerHTML=''; return; }
   const A=catCmp.A, B=catCmp.B;
-  const agg=function(rows){ const o={}; (rows||[]).forEach(function(r){ if(!afNetOk(r.n)) return; const c=r.c||'—'; const x=o[c]||(o[c]={g:0,r:0,gg:0,k:0}); x.g+=+r.g||0; x.r+=+r.r||0; x.gg+=+r.gg||0; x.k+=+r.k||0; }); return o; };
+  const agg=function(rows){ const o={}; (rows||[]).forEach(function(r){ if(!afNetOk(r.n)) return; const c=r.c||'—'; const x=o[c]||(o[c]={g:0,r:0,gg:0,k:0,b:0}); x.g+=+r.g||0; x.r+=+r.r||0; x.gg+=+r.gg||0; x.k+=+r.k||0; x.b+=+r.b||0; }); return o; };
   const a=agg(afRngCache[A.from+'_'+A.to]); const bs=B.map(function(r){ return agg(afRngCache[r.from+'_'+r.to]); });
-  const b={}; bs.forEach(function(o){ Object.keys(o).forEach(function(c){ const t=b[c]||(b[c]={g:0,r:0,gg:0,k:0}); ['g','r','gg','k'].forEach(function(f){ t[f]+=o[c][f]/bs.length; }); }); });
-  let list=[...new Set(Object.keys(a).concat(Object.keys(b)))].map(function(c){ const x=a[c]||{g:0,r:0,gg:0,k:0}, y=b[c]||{g:0,r:0,gg:0,k:0}; return {cat:c, A:x, B:y, inB:!!b[c]}; });
+  const b={}; bs.forEach(function(o){ Object.keys(o).forEach(function(c){ const t=b[c]||(b[c]={g:0,r:0,gg:0,k:0,b:0}); ['g','r','gg','k','b'].forEach(function(f){ t[f]+=o[c][f]/bs.length; }); }); });
+  let list=[...new Set(Object.keys(a).concat(Object.keys(b)))].map(function(c){ const x=a[c]||{g:0,r:0,gg:0,k:0,b:0}, y=b[c]||{g:0,r:0,gg:0,k:0,b:0}; return {cat:c, A:x, B:y, inB:!!b[c]}; });
   const hi=document.getElementById('cat-hide-inactive'); if(hi&&hi.checked) list=list.filter(function(x){ return x.A.r>0; });
   const mg=parseFloat((document.getElementById('cat-min-giocato')||{}).value)||0; if(mg>0) list=list.filter(function(x){ return x.A.g>=mg||x.B.g>=mg; });
-  list.sort(function(p,q){ return q.A.gg-p.A.gg; });
-  const T={A:{g:0,r:0,gg:0,k:0},B:{g:0,r:0,gg:0,k:0}}; list.forEach(function(x){ ['g','r','gg','k'].forEach(function(f){ T.A[f]+=x.A[f]; T.B[f]+=x.B[f]; }); });
+  list.sort(function(p,q){ return q.A.r-p.A.r; });
+  const T={A:{g:0,r:0,gg:0,k:0,b:0},B:{g:0,r:0,gg:0,k:0,b:0}}; list.forEach(function(x){ ['g','r','gg','k','b'].forEach(function(f){ T.A[f]+=x.A[f]; T.B[f]+=x.B[f]; }); });
   const pc=function(c,p){ return homeVar(c,p); };
   const sep='border-left:1px solid var(--border);';
   const bTxt=B.length>1?'media di '+B.map(afFmtR).join(' · '):afFmtR(B[0]);
   const lb=B.length>1?'Media':'Confronto';
   const pay=function(o){ return o.g>0?((o.g-o.gg)/o.g*100).toFixed(1).replace('.',',')+'%':'—'; };
   const cell=function(o,f,isN){ return isN?fn(Math.round(o[f])):fe(o[f]); };
-  const grp=function(x,f,isN,first){ return '<td class="td-num" style="'+(first?sep:'')+(x.A[f]<0?'color:#f87171':'')+'">'+cell(x.A,f,isN)+'</td><td class="td-num" style="color:var(--text2)">'+(x.inB===false?'—':cell(x.B,f,isN))+'</td><td class="td-num">'+pc(x.A[f],x.B[f])+'</td>'; };
+  const grp=function(x,f,isN,first){ const inv=f==='b'; return '<td class="td-num" style="'+(first?sep:'')+(x.A[f]<0?'color:#f87171':(inv?'color:#fbbf24':''))+'">'+cell(x.A,f,isN)+'</td><td class="td-num" style="color:var(--text2)">'+(x.inB===false?'—':cell(x.B,f,isN))+'</td><td class="td-num">'+homeVar(x.A[f],x.B[f],inv)+'</td>'; };
   box.style.display='';
   box.innerHTML='<div class="table-wrap"><div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
       '<span>⇄ Confronto categorie</span><span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">'+afFmtR(A)+' ('+afDays(A.from,A.to)+' gg) vs '+bTxt+'</span>'+
       '<span style="margin-left:auto;text-transform:none;letter-spacing:0"><a href="#" onclick="catCmp.open=true;catCmpPanel();return false" style="color:var(--sky)">modifica</a> · <a href="#" onclick="catCmpOff();return false" style="color:var(--sky)">togli confronto</a></span></div>'+
-    '<div class="kpi-grid" style="padding:14px 18px 0">'+[['GGR','gg'],['Rake','r'],['Giocato','g'],['Conti attivi (somma per affiliato)','k',true]].map(function(k){
-      return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value">'+cell(T.A,k[1],k[2])+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+lb.toLowerCase()+' '+cell(T.B,k[1],k[2])+' · '+pc(T.A[k[1]],T.B[k[1]])+'</div></div>'; }).join('')+'</div>'+
+    '<div class="kpi-grid" style="padding:14px 18px 0">'+[['Rake','r'],['Giocato','g'],['Spesa bonus','b',false,true],['Conti attivi (somma per affiliato)','k',true]].map(function(k){
+      return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value" style="'+(k[3]?'color:#fbbf24':'')+'">'+cell(T.A,k[1],k[2])+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+lb.toLowerCase()+' '+cell(T.B,k[1],k[2])+' · '+homeVar(T.A[k[1]],T.B[k[1]],k[3])+(k[3]&&T.A.r?' · '+(T.A.b/T.A.r*100).toFixed(1).replace('.',',')+'% del rake':'')+'</div></div>'; }).join('')+'</div>'+
     '<div style="overflow-x:auto"><table style="width:100%"><thead>'+
-      '<tr><th></th><th colspan="3" style="text-align:center;'+sep+'">GGR</th><th colspan="3" style="text-align:center;'+sep+'">Rake</th><th colspan="3" style="text-align:center;'+sep+'">Giocato</th><th colspan="3" style="text-align:center;'+sep+'">Conti attivi</th><th colspan="2" style="text-align:center;'+sep+'">Payout</th></tr>'+
-      '<tr><th>Categoria</th>'+['GGR','Rake','Giocato','Conti'].map(function(){ return '<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th><th class="th-num">Var.</th>'; }).join('')+'<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th></tr></thead><tbody>'+
-      '<tr style="font-weight:700;background:rgba(125,211,252,.06)"><td>Totale</td>'+grp({A:T.A,B:T.B},'gg',false,true)+grp({A:T.A,B:T.B},'r',false,true)+grp({A:T.A,B:T.B},'g',false,true)+grp({A:T.A,B:T.B},'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(T.A)+'</td><td class="td-num">'+pay(T.B)+'</td></tr>'+
-      list.map(function(x){ return '<tr><td><span class="badge-cat">'+vipEsc(x.cat)+'</span></td>'+grp(x,'gg',false,true)+grp(x,'r',false,true)+grp(x,'g',false,true)+grp(x,'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(x.A)+'</td><td class="td-num" style="color:var(--text2)">'+pay(x.B)+'</td></tr>'; }).join('')+
+      '<tr><th></th><th colspan="3" style="text-align:center;'+sep+'">Rake</th><th colspan="3" style="text-align:center;'+sep+'">Giocato</th><th colspan="3" style="text-align:center;'+sep+'">Spesa bonus</th><th colspan="3" style="text-align:center;'+sep+'">Conti attivi</th><th colspan="2" style="text-align:center;'+sep+'">Payout</th></tr>'+
+      '<tr><th>Categoria</th>'+['Rake','Giocato','Bonus','Conti'].map(function(){ return '<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th><th class="th-num">Var.</th>'; }).join('')+'<th class="th-num" style="'+sep+'">Periodo</th><th class="th-num">'+lb+'</th></tr></thead><tbody>'+
+      '<tr style="font-weight:700;background:rgba(125,211,252,.06)"><td>Totale</td>'+grp({A:T.A,B:T.B},'r',false,true)+grp({A:T.A,B:T.B},'g',false,true)+grp({A:T.A,B:T.B},'b',false,true)+grp({A:T.A,B:T.B},'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(T.A)+'</td><td class="td-num">'+pay(T.B)+'</td></tr>'+
+      list.map(function(x){ return '<tr><td><span class="badge-cat">'+vipEsc(x.cat)+'</span></td>'+grp(x,'r',false,true)+grp(x,'g',false,true)+grp(x,'b',false,true)+grp(x,'k',true,true)+'<td class="td-num" style="'+sep+'">'+pay(x.A)+'</td><td class="td-num" style="color:var(--text2)">'+pay(x.B)+'</td></tr>'; }).join('')+
     '</tbody></table></div></div>';
 }
 
@@ -7388,12 +7388,12 @@ function renderCategorie(){
   if(cCatBar) cCatBar.destroy();
   cCatBar=new Chart(document.getElementById('chart-cat-bar'),{
     type:'bar',
-    data:{labels:data.map(c=>c.cat),datasets:[{
-      label:'GGR',data:data.map(c=>+c.ggr.toFixed(0)),
-      backgroundColor:data.map(c=>CAT_COLORS[c.cat]||'#64748b'),borderRadius:5
+    data:{labels:data.slice().sort((a,b)=>b.rake-a.rake).map(c=>c.cat),datasets:[{
+      label:'Rake',data:data.slice().sort((a,b)=>b.rake-a.rake).map(c=>+c.rake.toFixed(0)),
+      backgroundColor:data.slice().sort((a,b)=>b.rake-a.rake).map(c=>CAT_COLORS[c.cat]||'#64748b'),borderRadius:5
     }]},
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},title:{display:true,text:'GGR per categoria — '+periodLabel,color:'var(--text2)',font:{size:11}}},
+      plugins:{legend:{display:false},title:{display:true,text:'Rake per categoria — '+periodLabel,color:'var(--text2)',font:{size:11}}},
       scales:{
         x:{ticks:{color:'#94a3b8',callback:v=>'€'+fn(v)},grid:{color:'rgba(128,128,128,0.1)'}},
         y:{ticks:{color:'#94a3b8',font:{size:11}},grid:{display:false}}
@@ -7455,6 +7455,9 @@ function renderCategorie(){
     <th class="sortable" onclick="sortBy('cat','conti')">${t('thContiAttivi')} ${si('cat','conti')}</th>
     <th>${t('thTop3Affiliati')}</th>
   </tr></thead><tbody>
+  ${(function(){ const T=filteredData.reduce(function(t,c){ ['rake','giocato','vinto','bonus','tickets','conti'].forEach(function(f){ t[f]+=+c[f]||0; }); return t; },{rake:0,giocato:0,vinto:0,bonus:0,tickets:0,conti:0});
+    const py=T.giocato>0?(T.vinto/T.giocato*100):0;
+    return '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>Totale · '+periodLabel+'</td><td>'+fe(T.rake)+'</td><td>'+fe(T.giocato)+'</td><td>'+fe(T.vinto)+'</td><td style="color:#fbbf24">'+fe(T.bonus)+'</td><td><span class="'+(py<85?'badge-pos':py>100?'badge-neg':'badge-cat')+'">'+fp(py)+'</span></td><td>'+fn(T.tickets)+'</td><td>'+fn(T.conti)+'</td><td style="font-size:11px;color:var(--text3);font-weight:500">'+filteredData.length+' categorie</td></tr>'; })()}
   ${filteredData.map(cat=>{
     const py=cat.giocato>0?(cat.vinto/cat.giocato*100):0;
     const top3=top3ByCat[cat.cat]||[];
