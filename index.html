@@ -488,10 +488,8 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <select class="tbl-select" id="af-cat-filter" onchange="renderAffiliati()"><option value="" data-i18n="allProducts">Tutti i prodotti</option></select></div>
           <div><label class="field-label" data-i18n="allNetworks">Rete</label>
             <select class="tbl-select" id="af-net-filter" onchange="renderAffiliati()"><option value="" data-i18n="allNetworks">Tutte le reti</option></select></div>
-          <div><label class="field-label">Confronta (stessi giorni)</label>
-            <select class="tbl-select" id="af-cmp" onchange="renderAffiliati()" title="Confronta il mese in corso (dal 1 a ieri) con gli stessi giorni dei mesi passati">
-              <option value="">Nessuno</option><option value="p1">Mese precedente</option><option value="a3">Media ultimi 3 mesi</option><option value="a6">Media ultimi 6 mesi</option><option value="yoy">Stesso mese anno prec.</option>
-            </select></div>
+          <div><label class="field-label">Confronta</label>
+            <button type="button" class="header-btn" id="af-cmp-btn" onclick="afCmpOpen()" style="white-space:nowrap">⇄ Confronta periodi</button></div>
           <div><label class="field-label" data-i18n="cercaAffiliato">Cerca affiliato</label>
             <input class="tbl-search" id="af-search" placeholder="🔍 Cerca affiliato..." data-i18n-placeholder="searchAffiliate" oninput="renderAffiliati()" style="width:220px"></div>
           <div><label class="field-label">&nbsp;</label>
@@ -502,6 +500,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
           <div><label class="field-label" data-i18n="minGiocato">Min. giocato €</label>
             <input type="number" class="tbl-search" id="af-min-giocato" placeholder="es. 500" oninput="renderAffiliati()" style="width:130px;text-align:right" min="0" step="100"></div>
         </div>
+        <div id="af-cmp-panel" style="display:none"></div>
       </div>
     </div>
     <div class="table-wrap"><div id="tbl-affiliati"></div></div>
@@ -1929,6 +1928,154 @@ function affSDRef(mode, selCat, selNet){
   Object.keys(agg).forEach(function(a){ agg[a].g/=have.length; agg[a].r/=have.length; agg[a].k/=have.length; });
   return {by:agg, months:have, day:I.day, cur:I.cur};
 }
+/* ════ CONFRONTO TRA PERIODI (dal–al) ════
+   Periodo A e periodo B (o media di più periodi). Fonti, in ordine: dati mensili già caricati (mesi interi o mese in corso fino a ieri),
+   dati "stessi giorni" della sync delle 5:00, altrimenti funzione Firebase waAffRange (webanagrafica su richiesta, con cache). */
+const AF_CMP_MODES=[['p1','Stessi giorni del mese precedente'],['a3','Media stessi giorni ultimi 3 mesi'],['a6','Media stessi giorni ultimi 6 mesi'],['yoy','Stessi giorni dell\'anno precedente'],['custom','Periodo personalizzato…']];
+let afCmp={open:false, active:false, aFrom:'', aTo:'', mode:'p1', bFrom:'', bTo:'', busy:false, err:'', A:null, B:null};
+const afRngCache={};
+function afIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function afYesterday(){ const d=new Date(); d.setDate(d.getDate()-1); return afIso(d); }
+function afLastDay(y,m){ return new Date(y,m,0).getDate(); }
+function afShift(iso, k){ const a=iso.split('-').map(Number); let y=a[0], m=a[1]+k; while(m<1){ m+=12; y--; } while(m>12){ m-=12; y++; }
+  const last=afLastDay(y,m), wasLast=a[2]===afLastDay(a[0],a[1]); return y+'-'+String(m).padStart(2,'0')+'-'+String(wasLast?last:Math.min(a[2],last)).padStart(2,'0'); }
+function afDays(f,t){ return Math.round((new Date(t+'T12:00:00')-new Date(f+'T12:00:00'))/864e5)+1; }
+function afFmtR(r){ return drFmt(r.from)+' – '+drFmt(r.to); }
+function afBRanges(){
+  const A={from:afCmp.aFrom, to:afCmp.aTo}, m=afCmp.mode;
+  if(m==='custom') return afCmp.bFrom&&afCmp.bTo?[{from:afCmp.bFrom<=afCmp.bTo?afCmp.bFrom:afCmp.bTo, to:afCmp.bFrom<=afCmp.bTo?afCmp.bTo:afCmp.bFrom}]:[];
+  const ks=m==='p1'?[1]:m==='a3'?[1,2,3]:m==='a6'?[1,2,3,4,5,6]:[12];
+  return ks.map(function(k){ return {from:afShift(A.from,-k), to:afShift(A.to,-k)}; });
+}
+/* righe {a,p,c,n,g,r,k} di un intervallo da dati già nel Tracker, o null */
+function afLocalRange(from, to){
+  const m0=from.slice(0,7), m1=to.slice(0,7);
+  if(from.slice(8)==='01'){
+    /* dati mensili caricati */
+    const list=[]; let m=m0; while(m<=m1){ list.push(m); m=afShift(m+'-01',1).slice(0,7); }
+    const okEnd=(function(){ const sync=affSync[m1]; const a=m1.split('-').map(Number); const pt=sync&&sync.partialTo;
+      return pt ? +to.slice(8)===+pt : +to.slice(8)===afLastDay(a[0],a[1]); })();
+    const okMid=list.slice(0,-1).every(function(x){ return !(affSync[x]&&affSync[x].partialTo); });
+    if(okEnd && okMid && list.every(function(x){ return db[x]&&db[x].length; })){
+      const rows=[]; list.forEach(function(x){ db[x].forEach(function(r){ rows.push({a:r.aff,p:r.padre,c:r.cat,n:r.network,g:+r.giocato||0,r:+r.rake||0,k:+r.conti||0}); }); });
+      return rows; }
+    /* stessi giorni della sync */
+    if(m0===m1 && affSD.months[m0] && +affSD.months[m0].day===+to.slice(8)) return affSD.months[m0].rows;
+  }
+  return null;
+}
+function afNetOk(n){ if(isAdminUser||!userPerms||!userPerms.allowedNetworks||!userPerms.allowedNetworks.length) return true; return !!n && userPerms.allowedNetworks.map(function(x){ return x.toLowerCase(); }).includes(String(n).toLowerCase()); }
+function afAgg(rows, selCat, selNet){ const o={};
+  (rows||[]).forEach(function(r){ if(selCat&&r.c!==selCat) return; if(selNet&&r.n!==selNet) return; if(!afNetOk(r.n)) return;
+    const x=o[r.a]||(o[r.a]={g:0,r:0,k:0,p:'',n:''}); x.g+=+r.g||0; x.r+=+r.r||0; x.k=Math.max(x.k,+r.k||0); if(r.p) x.p=r.p; if(r.n) x.n=r.n; });
+  return o; }
+async function afCmpRun(){
+  if(afCmp.busy) return;
+  const ys=afYesterday();
+  if(!afCmp.aFrom||!afCmp.aTo){ afCmp.err='Scegli il periodo da analizzare (dal – al).'; afCmpPanel(); return; }
+  if(afCmp.aFrom>afCmp.aTo){ const t=afCmp.aFrom; afCmp.aFrom=afCmp.aTo; afCmp.aTo=t; }
+  if(afCmp.aTo>ys) afCmp.aTo=ys;
+  const B=afBRanges(); if(!B.length){ afCmp.err='Scegli il periodo di confronto (dal – al).'; afCmpPanel(); return; }
+  const all=[{from:afCmp.aFrom,to:afCmp.aTo}].concat(B);
+  afCmp.err=''; afCmp.busy=true; afCmpPanel();
+  try{
+    if(!affSD.loaded) await affSDLoad();
+    const need=[];
+    all.forEach(function(r){ const k=r.from+'_'+r.to; if(afRngCache[k]) return; const loc=afLocalRange(r.from,r.to); if(loc) afRngCache[k]=loc; else if(!need.find(function(x){ return x.from===r.from&&x.to===r.to; })) need.push(r); });
+    if(need.length){
+      const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
+      const res=(await fnc({ranges:need})).data||{};
+      Object.keys(res.ranges||{}).forEach(function(k){ afRngCache[k]=res.ranges[k].rows; });
+      if(!res.ok) throw new Error(res.error||'errore webanagrafica');
+    }
+    const miss=all.filter(function(r){ return !afRngCache[r.from+'_'+r.to]; });
+    if(miss.length) throw new Error('nessun dato per '+miss.map(afFmtR).join(', '));
+    afCmp.A={from:afCmp.aFrom,to:afCmp.aTo}; afCmp.B=B; afCmp.active=true; afCmp.open=false;
+  }catch(e){ afCmp.err='Confronto non riuscito: '+(e.message||e); }
+  afCmp.busy=false; afCmpPanel(); renderAffiliati();
+}
+function afCmpOpen(){
+  if(!afCmp.aFrom){ const dv=(typeof drVal==='function')?drVal('affiliati'):{}; const ys=afYesterday();
+    afCmp.aFrom=dv.from||(ys.slice(0,8)+'01'); afCmp.aTo=dv.to&&dv.to<=ys?dv.to:ys; }
+  afCmp.open=!afCmp.open; afCmpPanel();
+}
+function afCmpOff(){ afCmp.active=false; afCmp.open=false; afCmp.err=''; afCmpPanel(); renderAffiliati(); }
+function afCmpSet(k,v){ afCmp[k]=v; afCmpPanel(); }
+function afCmpQuick(w){ const ys=afYesterday(); const d=new Date();
+  if(w==='cur'){ afCmp.aFrom=ys.slice(0,8)+'01'; afCmp.aTo=ys; }
+  if(w==='prev'){ const p=afShift(ys.slice(0,8)+'01',-1); afCmp.aFrom=p; afCmp.aTo=p.slice(0,8)+String(afLastDay(+p.slice(0,4),+p.slice(5,7))).padStart(2,'0'); }
+  if(w==='7'){ const f=new Date(d); f.setDate(f.getDate()-7); afCmp.aFrom=afIso(f); afCmp.aTo=ys; }
+  if(w==='30'){ const f=new Date(d); f.setDate(f.getDate()-30); afCmp.aFrom=afIso(f); afCmp.aTo=ys; }
+  afCmpPanel(); }
+function afCmpPanel(){
+  const el=document.getElementById('af-cmp-panel'), btn=document.getElementById('af-cmp-btn'); if(!el) return;
+  if(btn){ btn.textContent=afCmp.active?'⇄ Confronto attivo':'⇄ Confronta periodi'; btn.style.borderColor=afCmp.active?'var(--sky)':''; btn.style.background=afCmp.active?'rgba(56,189,248,.15)':''; }
+  if(!afCmp.open && !afCmp.busy && !afCmp.err){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='';
+  const ys=afYesterday();
+  const di=function(k){ return '<input type="date" class="tbl-select" max="'+ys+'" value="'+(afCmp[k]||'')+'" onchange="afCmpSet(\''+k+'\',this.value)"'+(afCmp.busy?' disabled':'')+'>'; };
+  const chip=function(w,t){ return '<button type="button" class="metric-toggle" style="font-size:11px;padding:3px 9px" onclick="afCmpQuick(\''+w+'\')">'+t+'</button>'; };
+  const B=afCmp.aFrom&&afCmp.aTo?afBRanges():[];
+  const prev=B.length?(B.length>1?'media di '+B.map(afFmtR).join(' · '):afFmtR(B[0])):'—';
+  const dA=afCmp.aFrom&&afCmp.aTo?afDays(afCmp.aFrom<=afCmp.aTo?afCmp.aFrom:afCmp.aTo, afCmp.aFrom<=afCmp.aTo?afCmp.aTo:afCmp.aFrom):0;
+  const dB=B.length?afDays(B[0].from,B[0].to):0;
+  el.innerHTML='<div style="margin-top:14px;padding:14px 16px;border:1px solid rgba(56,189,248,.35);border-radius:10px;background:rgba(56,189,248,.05)">'+
+    '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">'+
+      '<div><label class="field-label">Periodo da analizzare</label><div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--text3)">Dal</span>'+di('aFrom')+'<span style="font-size:12px;color:var(--text3)">al</span>'+di('aTo')+'</div>'+
+        '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">'+chip('cur','Mese in corso')+chip('prev','Mese scorso')+chip('7','Ultimi 7 gg')+chip('30','Ultimi 30 gg')+'</div></div>'+
+      '<div><label class="field-label">Confronta con</label><select class="tbl-select" onchange="afCmpSet(\'mode\',this.value)"'+(afCmp.busy?' disabled':'')+'>'+AF_CMP_MODES.map(function(o){ return '<option value="'+o[0]+'"'+(afCmp.mode===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'+
+        (afCmp.mode==='custom'?'<div style="display:flex;align-items:center;gap:6px;margin-top:6px"><span style="font-size:12px;color:var(--text3)">Dal</span>'+di('bFrom')+'<span style="font-size:12px;color:var(--text3)">al</span>'+di('bTo')+'</div>':'<div style="font-size:11px;color:var(--text3);margin-top:8px">'+prev+'</div>')+'</div>'+
+      '<div style="display:flex;gap:8px;margin-left:auto">'+
+        '<button type="button" class="header-btn" style="border-color:var(--sky);font-weight:700"'+(afCmp.busy?' disabled':'')+' onclick="afCmpRun()">'+(afCmp.busy?'Scarico i dati…':'Confronta')+'</button>'+
+        (afCmp.active?'<button type="button" class="header-btn" onclick="afCmpOff()">Togli confronto</button>':'<button type="button" class="header-btn" onclick="afCmp.open=false;afCmp.err=\'\';afCmpPanel()">Chiudi</button>')+'</div>'+
+    '</div>'+
+    (dA&&dB&&dA!==dB&&afCmp.mode==='custom'?'<div style="font-size:11px;color:#fbbf24;margin-top:8px">⚠️ I due periodi hanno lunghezze diverse ('+dA+' e '+dB+' giorni): il confronto è sui totali.</div>':'')+
+    (afCmp.busy?'<div style="font-size:11px;color:var(--text3);margin-top:8px">Per i periodi non già caricati leggo webanagrafica: può servire 1–3 minuti. I periodi già scaricati restano in memoria e la volta dopo sono immediati.</div>':'')+
+    (afCmp.err?'<div style="font-size:12px;color:#f87171;margin-top:8px">'+vipEsc(afCmp.err)+'</div>':'')+
+    '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">Dati fino a ieri ('+drFmt(ys)+'). Rispetta i filtri Prodotto, Rete, Cerca, Nascondi inattivi e Min. giocato.</div>'+
+  '</div>';
+}
+function afCmpTable(selCat, selNet, q){
+  const A=afCmp.A, B=afCmp.B; const box=document.getElementById('tbl-affiliati');
+  const aggA=afAgg(afRngCache[A.from+'_'+A.to], selCat, selNet);
+  const bs=B.map(function(r){ return afAgg(afRngCache[r.from+'_'+r.to], selCat, selNet); });
+  const aggB={}; bs.forEach(function(o){ Object.keys(o).forEach(function(a){ const t=aggB[a]||(aggB[a]={g:0,r:0,k:0,p:o[a].p,n:o[a].n}); t.g+=o[a].g/bs.length; t.r+=o[a].r/bs.length; t.k+=o[a].k/bs.length; }); });
+  const dd=function(c,p){ return p?(c-p)/Math.abs(p):null; };
+  let list=[...new Set(Object.keys(aggA).concat(Object.keys(aggB)))].map(function(a){ const x=aggA[a]||{g:0,r:0,k:0}, y=aggB[a]||{g:0,r:0,k:0};
+    return {aff:a, padre:x.p||y.p||'', network:x.n||y.n||'', rA:x.r, rB:y.r, gA:x.g, gB:y.g, kA:x.k, kB:y.k, inA:!!aggA[a], inB:!!aggB[a], dR:dd(x.r,y.r), dG:dd(x.g,y.g), dK:dd(x.k,y.k)}; });
+  if(q) list=list.filter(function(a){ return a.aff.toLowerCase().includes(q)||a.padre.toLowerCase().includes(q); });
+  const hi=document.getElementById('af-hide-inactive'); if(hi&&hi.checked) list=list.filter(function(a){ return a.rA>0; });
+  const mg=parseFloat((document.getElementById('af-min-giocato')||{}).value)||0; if(mg>0) list=list.filter(function(a){ return a.gA>=mg||a.gB>=mg; });
+  const s=tblSort.affiliati; const col=['aff','rA','rB','dR','gA','gB','dG','kA','kB','dK'].includes(s.col)?s.col:'rA', dir=['aff','rA','rB','dR','gA','gB','dG','kA','kB','dK'].includes(s.col)?s.dir:1;
+  list.sort(function(a,b){ if(col==='aff') return a.aff.localeCompare(b.aff)*dir; const v=function(x){ const z=x[col]; return z===null||z===undefined?-1e12:z; }; return (v(b)-v(a))*dir; });
+  const T=list.reduce(function(t,a){ t.rA+=a.rA; t.rB+=a.rB; t.gA+=a.gA; t.gB+=a.gB; t.kA+=a.kA; t.kB+=a.kB; return t; },{rA:0,rB:0,gA:0,gB:0,kA:0,kB:0});
+  const pc=function(v){ if(v===null||v===undefined) return '<span style="color:var(--text3)">—</span>'; const p=v*100; return '<b style="color:'+(p>=0?'#4ade80':'#f87171')+'">'+(p>=0?'▲ +':'▼ ')+(Math.abs(p)>=1000?Math.round(p):p.toFixed(1)).toString().replace('.',',')+'%</b>'; };
+  const th=function(c,t,st){ return '<th class="sortable" style="text-align:right;'+(st||'')+'" onclick="sortBy(\'affiliati\',\''+c+'\')">'+t+' '+si('affiliati',c)+'</th>'; };
+  const bLbl=B.length>1?'Media '+B.length+' periodi':'Confronto';
+  const bTxt=B.length>1?'media di '+B.map(afFmtR).join(' · '):afFmtR(B[0]);
+  const neg=function(v){ return v<0?'color:#f87171':''; };
+  const sep='border-left:1px solid var(--border);';
+  box.innerHTML='<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
+      '<span>⇄ Confronto affiliati</span><span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">'+afFmtR(A)+' ('+afDays(A.from,A.to)+' gg) vs '+bTxt+'</span>'+
+      '<span style="margin-left:auto;text-transform:none;letter-spacing:0"><a href="#" onclick="afCmp.open=true;afCmpPanel();return false" style="color:var(--sky)">modifica</a> · <a href="#" onclick="afCmpOff();return false" style="color:var(--sky)">togli confronto</a></span></div>'+
+    '<div class="kpi-grid" style="padding:14px 18px 0">'+
+      [['Rake',T.rA,T.rB,false],['Giocato',T.gA,T.gB,false],['Conti attivi (somma per affiliato)',T.kA,T.kB,true]].map(function(k){
+        return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value" style="'+neg(k[1])+'">'+(k[3]?fn(Math.round(k[1])):fe(k[1]))+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+bLbl.toLowerCase()+' '+(k[3]?fn(Math.round(k[2])):fe(k[2]))+' · '+pc(dd(k[1],k[2]))+'</div></div>'; }).join('')+
+      '<div class="kpi-card"><div class="kpi-label">Affiliati</div><div class="kpi-value">'+list.filter(function(a){ return a.inA; }).length+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+list.filter(function(a){ return a.inA&&!a.inB; }).length+' nuovi · '+list.filter(function(a){ return !a.inA&&a.inB; }).length+' assenti nel periodo</div></div>'+
+    '</div>'+
+    '<div style="overflow-x:auto"><table style="width:100%"><thead>'+
+      '<tr><th colspan="3"></th><th colspan="3" style="text-align:center;'+sep+'">Rake</th><th colspan="3" style="text-align:center;'+sep+'">Giocato</th><th colspan="3" style="text-align:center;'+sep+'">Conti attivi</th></tr>'+
+      '<tr><th style="width:40px">#</th><th class="sortable" onclick="sortBy(\'affiliati\',\'aff\')">Affiliato '+si('affiliati','aff')+'</th><th>Rete</th>'+
+      th('rA','Periodo',sep)+th('rB',B.length>1?'Media':'Confronto')+th('dR','Var.')+th('gA','Periodo',sep)+th('gB',B.length>1?'Media':'Confronto')+th('dG','Var.')+th('kA','Periodo',sep)+th('kB',B.length>1?'Media':'Confronto')+th('dK','Var.')+'</tr></thead><tbody>'+
+      '<tr style="font-weight:700;background:rgba(125,211,252,.06)"><td></td><td>Totale ('+list.length+')</td><td></td><td class="td-num" style="'+sep+neg(T.rA)+'">'+fe(T.rA)+'</td><td class="td-num">'+fe(T.rB)+'</td><td class="td-num">'+pc(dd(T.rA,T.rB))+'</td><td class="td-num" style="'+sep+'">'+fe(T.gA)+'</td><td class="td-num">'+fe(T.gB)+'</td><td class="td-num">'+pc(dd(T.gA,T.gB))+'</td><td class="td-num" style="'+sep+'">'+fn(Math.round(T.kA))+'</td><td class="td-num">'+fn(Math.round(T.kB))+'</td><td class="td-num">'+pc(dd(T.kA,T.kB))+'</td></tr>'+
+      list.map(function(a,i){ return '<tr><td><span class="rank">'+(i+1)+'</span></td><td><div class="aff-code" style="color:var(--sky)">'+vipEsc(a.aff)+'</div>'+(a.padre?'<div style="font-size:10px;color:var(--text3);max-width:200px;overflow:hidden;text-overflow:ellipsis">'+vipEsc(a.padre)+'</div>':'')+'</td><td><span class="net-tag">'+vipEsc(a.network||'—')+'</span></td>'+
+        '<td class="td-num" style="'+sep+neg(a.rA)+'">'+fe(a.rA)+'</td><td class="td-num" style="color:var(--text2)">'+(a.inB?fe(a.rB):'<span style="font-size:10px;color:#4ade80">nuovo</span>')+'</td><td class="td-num">'+(a.inA?pc(a.dR):'<span style="font-size:10px;color:#f87171">assente</span>')+'</td>'+
+        '<td class="td-num" style="'+sep+'">'+fe(a.gA)+'</td><td class="td-num" style="color:var(--text2)">'+(a.inB?fe(a.gB):'—')+'</td><td class="td-num">'+pc(a.dG)+'</td>'+
+        '<td class="td-num" style="'+sep+'">'+fn(Math.round(a.kA))+'</td><td class="td-num" style="color:var(--text2)">'+(a.inB?fn(Math.round(a.kB)):'—')+'</td><td class="td-num">'+pc(a.dK)+'</td></tr>'; }).join('')+
+    '</tbody></table></div>'+
+    (list.length?'':'<div class="empty-state"><div class="empty-text">Nessun affiliato con questi filtri nei due periodi.</div></div>');
+}
+
 function affDelta(cur, ref, isNum){
   if(ref===undefined||ref===null) return '<div style="font-size:10px;color:var(--text3)">nuovo</div>';
   if(!ref) return cur? '<div style="font-size:10px;color:#4ade80">nuovo</div>' : '';
@@ -1983,6 +2130,7 @@ function renderAffiliati(){
   if(fi>ti){ const tmp=fi; fi=ti; ti=tmp; }
   const filtMs=ms.slice(fi,ti+1);
   affAiRender(ms[ti], selCat, selNet);
+  if(afCmp.active){ afCmpTable(selCat, selNet, q); return; }
 
   if(!filtMs.length){
     document.getElementById('tbl-affiliati').innerHTML='<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">'+t('nessunMesePeriodo')+'</div></div>';
@@ -2011,17 +2159,7 @@ function renderAffiliati(){
       affData=affData.filter(function(a){return a.giocato>=minGiocatoVal;});
     }
 
-    /* confronto stessi giorni (solo per il mese in corso) */
-    const cmpMode=(document.getElementById('af-cmp')||{}).value||'';
-    let REF=null, cmpNote='';
-    if(cmpMode){
-      if(!affSD.loaded){ affSDLoad(); cmpNote='Carico i dati per il confronto…'; }
-      else if(!affSD.idx){ cmpNote='Dati per il confronto non ancora disponibili: arrivano con l\'aggiornamento automatico delle 5:00.'; }
-      else if(m!==affSD.idx.cur){ cmpNote='Il confronto per stessi giorni vale per il mese in corso ('+ml(affSD.idx.cur)+'): selezionalo in "A mese".'; }
-      else { REF=affSDRef(cmpMode, selCat, selNet);
-        cmpNote = REF ? 'Confronto: 1–'+REF.day+' '+ml(m)+' vs 1–'+REF.day+' di '+(REF.months.length>1?'media '+REF.months.map(ml).join(', '):ml(REF.months[0])) : 'Nessun mese di riferimento disponibile.'; }
-    }
-    if(REF) affData.forEach(function(a){ a.ref=REF.by[a.aff]||null; a.dR=a.ref&&a.ref.r?(a.rake-a.ref.r)/Math.abs(a.ref.r):null; a.dG=a.ref&&a.ref.g?(a.giocato-a.ref.g)/Math.abs(a.ref.g):null; });
+    const REF=null, cmpNote='';
 
     const s=tblSort.affiliati;
     if(s.col){

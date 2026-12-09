@@ -727,5 +727,53 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
 
+/* ── AFFILIATI · CONFRONTO TRA PERIODI LIBERI (dal–al) ──
+   Il Tracker chiede uno o più intervalli; per ognuno si scarica la statistica giochi per padre e categoria
+   sulle tre skin (come la sync). Cache: operatorData/<ADMIN_UID>_affrng_<from>_<to> {rows:[{a,p,c,n,g,r,gg,k,b}]}.
+   Un intervallo che arriva fino a ieri si riscarica se la cache è di un giorno precedente. */
+async function affRangeAllowed(uid) {
+  if (uid === ADMIN_UID.value()) return true;
+  const d = await fs.collection('userPermissions').doc(uid).get();
+  if (!d.exists) return false; const p = d.data();
+  return p.ownerUid === ADMIN_UID.value() && (!Array.isArray(p.allowedTabs) || !p.allowedTabs.length || p.allowedTabs.includes('affiliati'));
+}
+exports.waAffRange = onCall({ ...OPTS, timeoutSeconds: 900, memory: '512MiB' }, async (req) => {
+  if (!req.auth || !(await affRangeAllowed(req.auth.uid))) throw new HttpsError('permission-denied', 'Accesso non consentito');
+  const { today, yesterday } = romeDates();
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  const list = ((req.data && req.data.ranges) || []).slice(0, 8).map((x) => ({ from: String(x.from || ''), to: String(x.to || '') }))
+    .filter((x) => re.test(x.from) && re.test(x.to) && x.from >= '2020-01-01')
+    .map((x) => { let { from, to } = x; if (from > to) [from, to] = [to, from]; if (to > yesterday) to = yesterday; return { from, to }; })
+    .filter((x) => x.from <= x.to);
+  if (!list.length) throw new HttpsError('invalid-argument', 'Nessun periodo valido (le date devono essere fino a ieri)');
+  const uid = ADMIN_UID.value(); const col = fs.collection('operatorData');
+  const out = {}; const todo = []; const log = [];
+  for (const r of list) {
+    const key = r.from + '_' + r.to; if (out[key] || todo.find((t) => t.key === key)) continue;
+    const d = await col.doc(uid + '_affrng_' + key).get();
+    if (d.exists && !(r.to >= yesterday && (d.data().asOf || '') < today)) { out[key] = { from: r.from, to: r.to, rows: d.data().rows || [], cached: true }; continue; }
+    todo.push({ ...r, key });
+  }
+  let s = null;
+  try {
+    if (todo.length) s = await login(log);
+    for (const r of todo) {
+      const rows = [];
+      for (const sk of AFF_SKINS) {
+        const res = await runStat(s, 'giochi', { da_data: ymd(r.from), a_data: ymd(r.to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
+        res.filter((x) => x.cod_punto).forEach((x) => { const a = affRow(x, sk); rows.push({ a: a.aff, p: a.padre, c: a.cat, n: a.network, g: r2(a.giocato), r: r2(a.rake), gg: a.ggr, k: a.conti, b: r2(a.bonus) }); });
+      }
+      await col.doc(uid + '_affrng_' + r.key).set({ userId: uid, kind: 'aff-range', from: r.from, to: r.to, asOf: today, rows });
+      out[r.key] = { from: r.from, to: r.to, rows, cached: false };
+    }
+    return { ok: true, yesterday, ranges: out };
+  } catch (e) {
+    logger.error('aff range', e);
+    return { ok: false, error: String(e.message || e), yesterday, ranges: out };
+  } finally {
+    if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } }
+  }
+});
+
 /* solo per le prove locali (node), mai in produzione */
 if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { syncVipFigures, syncAffiliates, runStat };
