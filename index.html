@@ -2685,6 +2685,16 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "Simulato":"Simulated",
 "simulato":"simulated",
 "% sul GGR":"% of GGR",
+"% sul rake":"% of rake",
+"% del rake":"% of rake",
+"Rake simulato":"Simulated rake",
+"(rake positivo)":"(positive rake)",
+"(somma dei rake positivi)":"(sum of positive rakes)",
+"PVR: commissioni ÷ rake della rete negli ultimi":"PVR: commissions ÷ network rake over the last",
+"non ha ancora il P&L: turnover e rake arrivano dai dati affiliati":"has no P&L yet: turnover and rake come from affiliate data",
+"Margine (rake / turnover)":"Margin (rake / turnover)",
+"Turnover, rake e bonus reali dai dati affiliati":"Actual turnover, rake and bonus from affiliate data",
+"Rake al giorno":"Rake as of day",
 "Voce di costo":"Cost item",
 "Segue":"Follows",
 "Storico (":"History (",
@@ -10572,7 +10582,7 @@ const PNL_AI_CH={TOTAL:'Totale', ONLINE:'Online', PVR:'PVR · Tango PVR Network'
    Ogni costo segue il suo comportamento negli N mesi di P&L PRECEDENTI al mese scelto: % del GGR, % dell'NGR 1° livello,
    % dei depositi, % del turnover, € per FTD, costo fisso (media), oppure — per i costi di affiliazione —
    un tasso per rete imparato dallo storico (PVR, MARATHONBET, principali codici interni, altri affiliati). */
-const PNL_SIM_DRV={ggr:'% GGR', ngr1:'% NGR 1° liv.', dep:'% depositi', to:'% turnover', ftd:'€ per FTD', fix:'fisso (media €)', rakeNs:'% rake giochi (no scommesse)', rakeSp:'% rake scommesse', real:'dato reale', net:'tassi per rete'};
+const PNL_SIM_DRV={ggr:'% rake', ngr1:'% NGR 1° liv.', dep:'% depositi', to:'% turnover', ftd:'€ per FTD', fix:'fisso (media €)', rakeNs:'% rake giochi (no scommesse)', rakeSp:'% rake scommesse', real:'dato reale', net:'tassi per rete'};
 const PNL_SIM_DEF={'BONUS COST':'real','Gaming Taxes':'ggr','Exalogic direct cost':'ggr','Trading Feeds':'rakeSp','Concession fee':'ggr','RG Contribution':'ggr','PSP Processing fees':'dep','Game Providers':'rakeNs',
   'Affiliates revenue share':'net','PVR Agent Comission':'net','Turnover Fee':'to','CPA':'ftd'};
 const PNL_SIM_EXCL=['Contribution NGR - Direct Costs']; /* righe informative, non sommate nel totale del gruppo */
@@ -10598,15 +10608,15 @@ function pnlSimHasPnl(m){ return pnlSimPnlMs().indexOf(m)>=0; }
 function pnlSimWin(){ const ms=pnlSimPnlMs().filter(function(m){ return m<pnlSim.base; }); return ms.slice(Math.max(0,ms.length-pnlSim.win)); }
 /* ── dati affiliati per rete ── */
 let pnlSimTopCache=null;
-function pnlSimTop(){ /* i 3 codici non PVR con più GGR: si stima un tasso a parte per ciascuno */
+function pnlSimTop(){ /* i 3 codici non PVR con più rake: si stima un tasso a parte per ciascuno */
   if(pnlSimTopCache) return pnlSimTopCache; const T={};
-  months().forEach(function(m){ (db[m]||[]).forEach(function(r){ if(/PVR/i.test(r.network||'')) return; T[r.aff]=(T[r.aff]||0)+(+r.ggr||0); }); });
+  months().forEach(function(m){ (db[m]||[]).forEach(function(r){ if(/PVR/i.test(r.network||'')) return; T[r.aff]=(T[r.aff]||0)+(+r.rake||0); }); });
   pnlSimTopCache=Object.keys(T).sort(function(a,b){ return T[b]-T[a]; }).slice(0,3); return pnlSimTopCache; }
 function pnlSimNet(m){
   const rows=db[m]; if(!rows||!rows.length) return null;
   const top=pnlSimTop(); const A={}, o={pvr:0, pvrTo:0, onTo:0, onGgr:0, g:{}, altri:0, sp:0, ns:0, bon:0, rake:0};
   const ch=pnlSim.ch;
-  rows.forEach(function(r){ const g=+r.ggr||0, t=+r.giocato||0, isP=/PVR/i.test(r.network||'');
+  rows.forEach(function(r){ const g=+r.rake||0, t=+r.giocato||0, isP=/PVR/i.test(r.network||''); /* P&L e simulatore usano il rake (= riga GGR/Rake del P&L), non il GGR */
     if((ch==='PVR'&&isP)||(ch==='ONLINE'&&!isP)||ch==='TOTAL'){ const rk=+r.rake||0; o.rake+=rk; o.bon+=+r.bonus||0; if(String(r.cat||'').toLowerCase()==='scommesse') o.sp+=rk; else o.ns+=rk; }
     if(isP){ o.pvr+=g; o.pvrTo+=t; return; }
     o.onGgr+=g; o.onTo+=t; A[r.aff]=(A[r.aff]||0)+g; });
@@ -10732,7 +10742,7 @@ function pnlSimRender(){
   const base=function(l){ return REF?pnlSimV(REF,l):null; };
   const refLbl=REF?(own?ml(REF)+' (consuntivo)':ml(REF)+' (ultimo P&L)'):'—';
   const ROWS=[['Turnover',0],['Margin',2],['GGR/Rake',1],['BONUS COST',3],['Gaming Taxes',3],['NGR 1st Level',1],['Direct Costs',3],['NGR 2nd Level',1],['Partners Direct Costs',3],['Marketing',3],['Gross Profit after Marketing',1],['FIX COST',3],['EBITDA',1]];
-  const sumTbl='<table style="width:100%;font-size:12.5px"><thead><tr><th>Voce</th><th class="th-num">'+refLbl+'</th><th class="th-num">Simulato '+ml(B)+'</th><th class="th-num">Differenza</th><th class="th-num">Var.</th><th class="th-num">% sul GGR</th></tr></thead><tbody>'+
+  const sumTbl='<table style="width:100%;font-size:12.5px"><thead><tr><th>Voce</th><th class="th-num">'+refLbl+'</th><th class="th-num">Simulato '+ml(B)+'</th><th class="th-num">Differenza</th><th class="th-num">Var.</th><th class="th-num">% sul rake</th></tr></thead><tbody>'+
     ROWS.map(function(x){ const l=x[0], kind=x[1]; let b=base(l); const v=R[l]; const isRes=kind===1, isCost=kind===3;
       if(l==='Margin'){ const bt=base('Turnover'), bg=base('GGR/Rake'); b=bt?bg/bt*100:null; }
       const st=(isRes?'font-weight:700;background:rgba(125,211,252,.05);':'')+(l==='EBITDA'?'font-size:13.5px;':'');
@@ -10748,7 +10758,7 @@ function pnlSimRender(){
   const costTbl='<table style="width:100%;font-size:12px"><thead><tr><th>Voce di costo</th><th>Segue</th><th class="th-num">Storico ('+C.W.length+' '+(C.W.length===1?'mese':'mesi')+')</th><th class="th-num">Valore usato</th><th class="th-num">'+(REF?ml(REF):'')+'</th><th class="th-num">Simulato</th></tr></thead><tbody>'+
     C.lines.map(function(x){ const gh=x.grp!==lastG?'<tr><td colspan="6" style="font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--text3);text-transform:uppercase;padding-top:10px">'+x.grp+'</td></tr>':''; lastG=x.grp;
       const isPct=x.drv!=='fix'&&x.drv!=='ftd'&&x.drv!=='net'&&x.drv!=='real'; const ov=pnlSim.ov[x.l]!==undefined;
-      const usedCell=x.drv==='real'?'<span style="font-size:11px;color:#7dd3fc">'+(I.src==='aff'?'scheda Affiliati':'consuntivo P&L')+(R['GGR/Rake']?' · '+(R['BONUS COST']/R['GGR/Rake']*100).toFixed(1).replace('.',',')+'% GGR':'')+'</span>':x.drv==='net'?'<span style="font-size:11px;color:#7dd3fc">'+(x.l==='PVR Agent Comission'?RT.pvr.toFixed(1).replace('.',',')+'% GGR PVR':'per rete ↓')+'</span>'
+      const usedCell=x.drv==='real'?'<span style="font-size:11px;color:#7dd3fc">'+(I.src==='aff'?'scheda Affiliati':'consuntivo P&L')+(R['GGR/Rake']?' · '+(R['BONUS COST']/R['GGR/Rake']*100).toFixed(1).replace('.',',')+'% rake':'')+'</span>':x.drv==='net'?'<span style="font-size:11px;color:#7dd3fc">'+(x.l==='PVR Agent Comission'?RT.pvr.toFixed(1).replace('.',',')+'% rake PVR':'per rete ↓')+'</span>'
         :'<input type="number" step="any" class="tbl-search" style="width:96px;text-align:right;padding:3px 6px;font-size:11.5px'+(ov?';border-color:#f59e0b':'')+'" value="'+(Math.round(x.r*100)/100)+'" onchange="pnlSimOv(\''+esc(x.l)+'\',this.value)"> '+(isPct?'%':'€')+(ov?' <a href="#" title="torna allo storico" onclick="pnlSimOv(\''+esc(x.l)+'\',\'\');return false" style="color:var(--sky)">↺</a>':'');
       return gh+'<tr><td style="padding-left:14px">'+(x.res?'<i style="color:var(--text3)">Altri (non dettagliati)</i>':vipEsc(x.l))+'</td><td>'+drvOpts(x)+'</td>'+
         '<td class="td-num" style="color:var(--text3)">'+(isPct||x.drv==='real'?x.hist.toFixed(2).replace('.',',')+'%':fe(x.hist))+(x.n<C.W.length?' <span title="mesi con dato">('+x.n+')</span>':'')+'</td>'+
@@ -10758,14 +10768,14 @@ function pnlSimRender(){
   const netOn=pnlSim.ch==='TOTAL'&&C.NS&&C.lines.some(function(x){ return x.drv==='net'; });
   const rateRow=function(k,lbl,ggr){ const ov=pnlSim.rov[k]!==undefined; return '<tr><td>'+lbl+'</td><td class="td-num">'+fe(ggr)+'</td><td class="td-num"><input type="number" step="any" class="tbl-search" style="width:80px;text-align:right;padding:3px 6px;font-size:11.5px'+(ov?';border-color:#f59e0b':'')+'" value="'+(Math.round(RT[k]*10)/10)+'" onchange="pnlSimRov(\''+esc(k)+'\',this.value)"> %'+(ov?' <a href="#" onclick="pnlSimRov(\''+esc(k)+'\',\'\');return false" style="color:var(--sky)">↺</a>':'')+'</td><td class="td-num">'+fe(RT[k]/100*ggr)+'</td></tr>'; };
   const netTbl=netOn?'<div style="margin-top:14px"><div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--text3);margin-bottom:6px">COSTO DI AFFILIAZIONE PER RETE (imparato dallo storico)</div>'+
-    '<table style="width:100%;font-size:12px"><thead><tr><th>Rete / gruppo</th><th class="th-num">GGR simulato</th><th class="th-num">Tasso</th><th class="th-num">Costo</th></tr></thead><tbody>'+
+    '<table style="width:100%;font-size:12px"><thead><tr><th>Rete / gruppo</th><th class="th-num">Rake simulato</th><th class="th-num">Tasso</th><th class="th-num">Costo</th></tr></thead><tbody>'+
       rateRow('pvr','PVR · Tango PVR Network → commissioni agenti',C.NS.pvr)+
-      pnlSimTop().map(function(a){ return rateRow(a,vipEsc(a)+' <span style="font-size:10px;color:var(--text3)">(GGR positivo)</span>',C.NS.g[a]||0); }).join('')+
-      rateRow('altri','Altri affiliati online <span style="font-size:10px;color:var(--text3)">(somma dei GGR positivi)</span>',C.NS.altri)+
-    '</tbody></table><div style="font-size:10.5px;color:var(--text3);margin-top:6px">PVR: commissioni ÷ GGR della rete negli ultimi '+RT.nPvr+' mesi. Affiliati online: un tasso per gruppo stimato sulla revenue share di '+RT.nAff+' mesi di P&L partendo da MARATHONBET 0% e altri affiliati 31,5%, poi corretti dai dati (regressione con tassi non negativi). Puoi correggere i tassi a mano.</div></div>':'';
+      pnlSimTop().map(function(a){ return rateRow(a,vipEsc(a)+' <span style="font-size:10px;color:var(--text3)">(rake positivo)</span>',C.NS.g[a]||0); }).join('')+
+      rateRow('altri','Altri affiliati online <span style="font-size:10px;color:var(--text3)">(somma dei rake positivi)</span>',C.NS.altri)+
+    '</tbody></table><div style="font-size:10.5px;color:var(--text3);margin-top:6px">PVR: commissioni ÷ rake della rete negli ultimi '+RT.nPvr+' mesi. Affiliati online: un tasso per gruppo stimato sulla revenue share di '+RT.nAff+' mesi di P&L partendo da MARATHONBET 0% e altri affiliati 31,5%, poi corretti dai dati (regressione con tassi non negativi). Puoi correggere i tassi a mano.</div></div>':'';
   const ebB=base('EBITDA'), ebS=R['EBITDA'];
   const allMs=pnlSimAllMs();
-  const srcNote=I.src==='aff'?'<div style="font-size:11px;color:#fbbf24;margin-top:8px">'+ml(B)+' non ha ancora il P&L: turnover e GGR arrivano dai dati affiliati'+(I.partialTo?' ('+(pnlSim.proj?'dal 1 al '+I.partialTo+', proiettati al mese intero':'solo dal 1 al '+I.partialTo)+')':'')+', bonus reali dalla scheda Affiliati'+(I.ptlf?' meno '+fe(I.ptlf)+' di BONUS_PTLF':'')+', depositi e FTD dallo storico. Confronto con '+(REF?ml(REF):'—')+'.</div>':'';
+  const srcNote=I.src==='aff'?'<div style="font-size:11px;color:#fbbf24;margin-top:8px">'+ml(B)+' non ha ancora il P&L: turnover e rake arrivano dai dati affiliati'+(I.partialTo?' ('+(pnlSim.proj?'dal 1 al '+I.partialTo+', proiettati al mese intero':'solo dal 1 al '+I.partialTo)+')':'')+', bonus reali dalla scheda Affiliati'+(I.ptlf?' meno '+fe(I.ptlf)+' di BONUS_PTLF':'')+', depositi e FTD dallo storico. Confronto con '+(REF?ml(REF):'—')+'.</div>':'';
   el.innerHTML='<div class="chart-card" style="padding:14px 18px">'+head+
     '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:14px">'+
       '<div><label class="field-label">Mese da simulare</label><select class="tbl-select" onchange="pnlSimSet(\'base\',this.value)">'+allMs.slice().reverse().map(function(m){ return '<option value="'+m+'"'+(m===B?' selected':'')+'>'+ml(m)+(pnlSimHasPnl(m)?'':' · senza P&L')+'</option>'; }).join('')+'</select></div>'+
@@ -10776,13 +10786,13 @@ function pnlSimRender(){
     '</div>'+srcNote+
     '<div style="margin-top:14px;padding:12px 14px;border:1px solid rgba(56,189,248,.3);border-radius:10px;background:rgba(56,189,248,.05)">'+
       '<div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--text3);margin-bottom:8px">DRIVER DEL MESE SIMULATO</div>'+
-      '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">'+num('to','Turnover','€')+num('margin','Margine (GGR / turnover)','%','0.01')+num('dep','Depositi','€')+num('ftd','FTD','n.','1')+num('bon',I.src==='aff'?'Bonus (reale, al netto PTLF)':'Bonus (dato reale)','€')+
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">'+num('to','Turnover','€')+num('margin','Margine (rake / turnover)','%','0.01')+num('dep','Depositi','€')+num('ftd','FTD','n.','1')+num('bon',I.src==='aff'?'Bonus (reale, al netto PTLF)':'Bonus (dato reale)','€')+
         (I.src==='aff'?'<div><label class="field-label">BONUS_PTLF da togliere</label><div style="display:flex;align-items:center;gap:4px"><input type="number" step="any" min="0" class="tbl-search" style="width:120px;text-align:right'+(I.ptlf?';border-color:#f59e0b':'')+'" value="'+(I.ptlf||0)+'"'+(isAdminUser?'':' disabled')+' onchange="pnlSimPtlfSet(this.value)"><span style="font-size:11px;color:var(--text3)">€ · lordo '+fe(I.bonGross)+'</span></div></div>':'')+
         '<div><label class="field-label">Volumi (turnover, depositi, FTD, bonus)</label><div style="display:flex;gap:5px">'+[0.8,0.9,1.1,1.2].map(function(f){ return '<button type="button" class="metric-toggle" style="font-size:11px" onclick="pnlSimScale('+f+')">'+(f>1?'+':'−')+Math.round(Math.abs(f-1)*100)+'%</button>'; }).join('')+'<button type="button" class="metric-toggle" style="font-size:11px" onclick="pnlSimReset(true);pnlSimRender()">↺ '+ml(B)+'</button></div></div>'+
       '</div></div>'+
     '<div class="kpi-grid" style="margin-top:14px">'+
-      [['GGR',R['GGR/Rake'],base('GGR/Rake')],['NGR 1° livello',R['NGR 1st Level'],base('NGR 1st Level')],['Gross profit dopo marketing',R['Gross Profit after Marketing'],base('Gross Profit after Marketing')],['EBITDA',ebS,ebB]].map(function(k){
-        return '<div class="kpi-card"><div class="kpi-label">'+k[0]+' simulato</div><div class="kpi-value" style="'+(k[1]<0?'color:#f87171':'')+'">'+fe(k[1])+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+(REF?ml(REF):'')+' '+(k[2]===null?'—':fe(k[2]))+' · '+homeVar(k[1],k[2])+(k[0]==='EBITDA'&&R['GGR/Rake']?' · '+(ebS/R['GGR/Rake']*100).toFixed(1).replace('.',',')+'% del GGR':'')+'</div></div>'; }).join('')+'</div>'+
+      [['Rake',R['GGR/Rake'],base('GGR/Rake')],['NGR 1° livello',R['NGR 1st Level'],base('NGR 1st Level')],['Gross profit dopo marketing',R['Gross Profit after Marketing'],base('Gross Profit after Marketing')],['EBITDA',ebS,ebB]].map(function(k){
+        return '<div class="kpi-card"><div class="kpi-label">'+k[0]+' simulato</div><div class="kpi-value" style="'+(k[1]<0?'color:#f87171':'')+'">'+fe(k[1])+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">'+(REF?ml(REF):'')+' '+(k[2]===null?'—':fe(k[2]))+' · '+homeVar(k[1],k[2])+(k[0]==='EBITDA'&&R['GGR/Rake']?' · '+(ebS/R['GGR/Rake']*100).toFixed(1).replace('.',',')+'% del rake':'')+'</div></div>'; }).join('')+'</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px;margin-top:14px">'+
       '<div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--text3);margin-bottom:6px">P&L SIMULATO</div><div style="overflow-x:auto">'+sumTbl+'</div>'+netTbl+'</div>'+
       '<div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--text3);margin-bottom:6px">COME SI COMPORTANO I COSTI</div><div style="overflow:auto;max-height:620px">'+costTbl+'</div>'+
@@ -11048,13 +11058,13 @@ function pnlAiRender(filtMs, ch, seg){
     else{
       const K=CU.k; const pv=function(l){ return l==='Margin'?(K[l].proj===null?'—':fp(K[l].proj*100)):v('',K[l].proj); };
       const cmpc=function(l,key,cost){ const o=K[l]; if(l==='Margin') return o[key]===null?'—':fp(o[key]*100); return o[key]===null?'—':v('',o[key])+' <span style="font-size:10.5px">'+sgn(o.proj,o[key],cost)+'</span>'; };
-      const lbls=[['Turnover','Turnover'],['GGR/Rake','GGR'],['Margin','Margin'],['BONUS COST','Bonus (al netto PTLF)'],['NGR 1st Level','NGR 1st Level'],['NGR 2nd Level','NGR 2nd Level'],['Partners Direct Costs','Partners Direct Costs'],['Marketing','Marketing'],['Gross Profit after Marketing','Gross Profit after Marketing'],['FIX COST','FIX COST'],['EBITDA','EBITDA (stimato)']];
+      const lbls=[['Turnover','Turnover'],['GGR/Rake','Rake'],['Margin','Margin'],['BONUS COST','Bonus (al netto PTLF)'],['NGR 1st Level','NGR 1st Level'],['NGR 2nd Level','NGR 2nd Level'],['Partners Direct Costs','Partners Direct Costs'],['Marketing','Marketing'],['Gross Profit after Marketing','Gross Profit after Marketing'],['FIX COST','FIX COST'],['EBITDA','EBITDA (stimato)']];
       const ctbl='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Proiezione '+ml(CU.m)+' · '+PNL_AI_CH[R.ch]+(CU.segIgnored?' <span style="font-size:11px;font-weight:400;color:var(--text3)">(totale segmenti)</span>':'')+'</div><div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">'+(CU.partial?'Proiezione fine mese':'Stima mese')+'</th><th class="th-num">'+(CU.lastP?ml(CU.lastP):'Ultimo P&L')+'</th><th class="th-num">'+(CU.ly?ml(CU.ly):'Anno prec.')+'</th><th class="th-num">Forecast</th></tr></thead><tbody>'+
         lbls.map(function(x){ const l=x[0]; const cost=PNL_AI_COSTS.includes(l)||l==='Partners Direct Costs'; const bold=['GGR/Rake','EBITDA','Gross Profit after Marketing'].includes(l);
           return '<tr'+(bold?' style="font-weight:700"':'')+'><td>'+x[1]+'</td><td class="td-num"'+(l==='EBITDA'&&K[l].proj<0?' style="color:#f87171"':'')+'>'+pv(l)+'</td><td class="td-num">'+cmpc(l,'last',cost)+'</td><td class="td-num">'+cmpc(l,'ly',cost)+'</td><td class="td-num">'+cmpc(l,'fc',cost)+'</td></tr>'; }).join('')+
-        '</tbody></table></div><div style="font-size:10.5px;color:var(--text3);margin-top:6px">Turnover, GGR e bonus reali dai dati affiliati'+(CU.partial?' dal 1 al '+CU.day+' (su '+CU.dim+' giorni), proiettati al mese intero':'')+'; gli altri costi seguono lo storico degli ultimi '+CU.W.length+' P&L come nel simulatore. Le percentuali confrontano la proiezione con ogni colonna.</div></div>';
+        '</tbody></table></div><div style="font-size:10.5px;color:var(--text3);margin-top:6px">Turnover, rake e bonus reali dai dati affiliati'+(CU.partial?' dal 1 al '+CU.day+' (su '+CU.dim+' giorni), proiettati al mese intero':'')+'; gli altri costi seguono lo storico degli ultimi '+CU.W.length+' P&L come nel simulatore. Le percentuali confrontano la proiezione con ogni colonna.</div></div>';
       const T=CU.toDate;
-      const kpi='<div class="kpi-grid" style="margin-bottom:14px">'+[['GGR '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.ggr)],['Turnover '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.to)],['Bonus '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.bon)+(CU.bonPct!==null?' · '+fp(CU.bonPct*100):'')],['EBITDA stimato a fine mese',fe(K['EBITDA'].proj)]].map(function(k){ return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value" style="font-size:18px">'+k[1]+'</div></div>'; }).join('')+'</div>';
+      const kpi='<div class="kpi-grid" style="margin-bottom:14px">'+[['Rake '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.ggr)],['Turnover '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.to)],['Bonus '+(CU.partial?'al giorno '+CU.day:'del mese'),fe(T.bon)+(CU.bonPct!==null?' · '+fp(CU.bonPct*100):'')],['EBITDA stimato a fine mese',fe(K['EBITDA'].proj)]].map(function(k){ return '<div class="kpi-card"><div class="kpi-label">'+k[0]+'</div><div class="kpi-value" style="font-size:18px">'+k[1]+'</div></div>'; }).join('')+'</div>';
       body=kpi+sigBox(CU.partial?'Segnali del mese in corso':'Segnali del mese (stima: il P&L non è ancora caricato)',CU.signals)+ctbl;
     }
   } else if(pnlAiSec==='hist'){
