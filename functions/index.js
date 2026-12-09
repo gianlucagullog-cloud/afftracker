@@ -459,6 +459,43 @@ async function syncAffiliates(s, uid, log) {
   return { periods: done, asOf: yesterday };
 }
 
+/* ── COPIA CONDIVISA (shared/) ──
+   Copia in sola lettura per la dashboard di un collega: solo affiliati aggregati, nessun dato dei giocatori.
+   Parte dai mesi già salvati in uploads/<uid>_<mese> (sync e caricamenti manuali), un documento per mese:
+     shared/affiliates_<YYYY-MM> {month, partialTo, rows:[{affiliate, parent, network, skin, category,
+       turnover, won, ggr, rake, bonus, activeAccounts, tickets}]}
+     shared/index {asOf, months, updatedAt}
+   Le regole di Firestore danno al collega la sola lettura di shared/; la funzione scrive con l'Admin SDK. */
+const SHARED_MONTHS_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function sharedMonthKey(k) {
+  const t = String(k || '').replace(/^undefined\s*/, '').trim();
+  if (/^\d{4}-\d{2}$/.test(t)) return t;
+  const m = t.match(/^([A-Za-zÀ-ú]+)\s+(\d{4})$/);
+  if (m) { const w = m[1].toLowerCase(); const i = SHARED_MONTHS_IT.findIndex((x) => x === w || x.slice(0, 3) === w); if (i >= 0) return m[2] + '-' + String(i + 1).padStart(2, '0'); }
+  return null;
+}
+async function syncShared(uid, log) {
+  const { yesterday } = romeDates();
+  const snap = await fs.collection('uploads').where('userId', '==', uid).get();
+  const months = []; let skipped = 0;
+  for (const d of snap.docs) {
+    const x = d.data(); const month = sharedMonthKey(x.monthKey);
+    if (!month || !Array.isArray(x.data)) { skipped++; continue; }
+    const rows = x.data.map((r) => ({
+      affiliate: String(r.aff || ''), parent: String(r.padre || ''), network: String(r.network || ''), skin: String(r.skin || 'pvr'),
+      category: String(r.cat || ''), turnover: r2(+r.giocato || 0), won: r2(+r.vinto || 0), ggr: r2(+r.ggr || 0), rake: r2(+r.rake || 0),
+      bonus: r2(+r.bonus || 0), activeAccounts: +r.conti || 0, tickets: +r.tickets || 0,
+    }));
+    await fs.collection('shared').doc('affiliates_' + month).set({ month, partialTo: x.partialTo || '', rows, updatedAt: new Date().toISOString() });
+    months.push(month);
+  }
+  if (!months.length) throw new Error('nessun mese affiliati da copiare');
+  months.sort();
+  await fs.collection('shared').doc('index').set({ asOf: yesterday, months, updatedAt: new Date().toISOString() });
+  log.push('copia condivisa: ' + months.length + ' mesi' + (skipped ? ' (' + skipped + ' documenti saltati)' : ''));
+  return { months: months.length, skipped };
+}
+
 /* Esecuzione completa con una sola sessione (l'utente tecnico non può avere due sessioni aperte).
    Ogni parte ha il suo esito: se una fallisce, le altre vengono comunque salvate. */
 /* ── elenco VIP: conti con etichetta VIP in webanagrafica ──
@@ -696,6 +733,10 @@ async function runSync(trigger) {
     /* 3. Affiliati */
     try { parts.aff = { ok: true, ...(await syncAffiliates(s, uid, log)) }; }
     catch (e) { logger.error('affiliates', e); parts.aff = { ok: false, error: String(e.message || e) }; errors.push('affiliati: ' + parts.aff.error); }
+
+    /* 6. Copia condivisa per la dashboard del collega (shared/): solo affiliati aggregati */
+    try { parts.shared = { ok: true, ...(await syncShared(uid, log)) }; }
+    catch (e) { logger.error('shared copy', e); parts.shared = { ok: false, error: String(e.message || e) }; errors.push('copia condivisa: ' + parts.shared.error); }
 
     const ok = !errors.length;
     const res = { userId: uid, kind: 'wa-status', ok, trigger, at: new Date().toISOString(), ms: Date.now() - t0, vip: ids.length, selfEx, parts, log };

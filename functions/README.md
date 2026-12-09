@@ -14,6 +14,9 @@ Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica 
 **Affiliati** (schede Affiliati, Categorie, Performance, Overview)
 - mese in corso (e nei primi 5 giorni il mese chiuso) per i tre promoter: marathonbet_pvr-skin, marathonbet-skin, marathonbettipster-skin, con raggruppamento padre + categoria (come il file `export_grid_stat_all`)
 
+**Copia condivisa** (collezione `shared/`)
+- alla fine di ogni esecuzione copia i mesi degli affiliati, aggregati e senza dati dei giocatori, in `shared/affiliates_<YYYY-MM>` e `shared/index`, per la dashboard in sola lettura di un collega (accesso dato dalle regole di Firestore)
+
 Si può lanciare anche dal Tracker (scheda VIP → "↻ Aggiorna ora"). Un'esecuzione completa dura alcuni minuti.
 
 La funzione può chiamare solo gli endpoint di lettura elencati in `READ_ONLY_API` (`index.js`): qualsiasi altro endpoint viene bloccato prima della chiamata. Da webanagrafica escono solo importi, nickname, date e i campi elencati sopra, nessun altro dato anagrafico.
