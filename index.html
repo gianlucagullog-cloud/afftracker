@@ -9209,8 +9209,11 @@ function pnlSimNet(m){
   o.partialTo=affSync[m]&&affSync[m].partialTo||null; return o; }
 function pnlSimNetKeys(){ return pnlSimTop().concat(['altri']); }
 function pnlSimNetVec(n){ return pnlSimNetKeys().map(function(k){ return k==='altri'?n.altri:n.g[k]; }); }
-function pnlSimNnls(X,y){ const p=X[0].length; const b=new Array(p).fill(0.2);
-  for(let t=0;t<3000;t++){ for(let j=0;j<p;j++){ let num=0,den=0; for(let i=0;i<X.length;i++){ let r=y[i]; for(let k=0;k<p;k++) if(k!==j) r-=X[i][k]*b[k]; num+=X[i][j]*r; den+=X[i][j]*X[i][j]; } b[j]=den>0?Math.max(0,num/den):0; } }
+/* regressione con tassi non negativi, "tirati" verso il tasso medio comune (stabile anche con pochi mesi) */
+function pnlSimNnls(X,y){ const p=X[0].length; const sy=y.reduce(function(a,b){ return a+b; },0), sx=X.reduce(function(a,x){ return a+x.reduce(function(s,v){ return s+v; },0); },0);
+  const p0=sx?sy/sx:0.3; const ss=[]; for(let j=0;j<p;j++) ss.push(X.reduce(function(a,x){ return a+x[j]*x[j]; },0));
+  const lam=0.05*ss.reduce(function(a,b){ return a+b; },0)/p; const b=new Array(p).fill(p0);
+  for(let t=0;t<1500;t++){ for(let j=0;j<p;j++){ let num=0; for(let i=0;i<X.length;i++){ let r=y[i]; for(let k=0;k<p;k++) if(k!==j) r-=X[i][k]*b[k]; num+=X[i][j]*r; } b[j]=Math.max(0,(num+lam*p0)/(ss[j]+lam)); } }
   return b; }
 /* tassi di affiliazione imparati: PVR = commissioni ÷ GGR rete PVR (finestra); affiliati online = regressione non negativa
    della revenue share sul GGR positivo dei gruppi, su tutti i mesi con P&L e dati affiliati prima del mese scelto */
@@ -9340,7 +9343,7 @@ function pnlSimRender(){
       rateRow('pvr','PVR · Tango PVR Network → commissioni agenti',C.NS.pvr)+
       pnlSimTop().map(function(a){ return rateRow(a,vipEsc(a)+' <span style="font-size:10px;color:var(--text3)">(GGR positivo)</span>',C.NS.g[a]||0); }).join('')+
       rateRow('altri','Altri affiliati online <span style="font-size:10px;color:var(--text3)">(somma dei GGR positivi)</span>',C.NS.altri)+
-    '</tbody></table><div style="font-size:10.5px;color:var(--text3);margin-top:6px">PVR: commissioni ÷ GGR della rete negli ultimi '+RT.nPvr+' mesi. Affiliati online: un tasso per gruppo stimato sulla revenue share di '+RT.nAff+' mesi di P&L (regressione con tassi non negativi): chi non ha costo esce a 0%. Puoi correggere i tassi a mano.</div></div>':'';
+    '</tbody></table><div style="font-size:10.5px;color:var(--text3);margin-top:6px">PVR: commissioni ÷ GGR della rete negli ultimi '+RT.nPvr+' mesi. Affiliati online: un tasso per gruppo stimato sulla revenue share di '+RT.nAff+' mesi di P&L (regressione con tassi non negativi, stabilizzata verso il tasso medio): chi non ha costo tende a 0%. Puoi correggere i tassi a mano.</div></div>':'';
   const ebB=base('EBITDA'), ebS=R['EBITDA'];
   const allMs=pnlSimAllMs();
   const srcNote=I.src==='aff'?'<div style="font-size:11px;color:#fbbf24;margin-top:8px">'+ml(B)+' non ha ancora il P&L: turnover e GGR arrivano dai dati affiliati'+(I.partialTo?' ('+(pnlSim.proj?'dal 1 al '+I.partialTo+', proiettati al mese intero':'solo dal 1 al '+I.partialTo)+')':'')+', depositi e FTD dallo storico. Confronto con '+(REF?ml(REF):'—')+'.</div>':'';
