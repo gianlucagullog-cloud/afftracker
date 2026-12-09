@@ -775,24 +775,28 @@ exports.waAffRange = onCall({ ...OPTS, timeoutSeconds: 900, memory: '512MiB' }, 
   }
 });
 
-/* diagnostica temporanea: dove compare BONUS_PTLF (movimenti dei conti) */
+/* diagnostica temporanea: dove compare BONUS_PTLF (pagine e api di webanagrafica) */
 exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
   if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
-  const { yesterday } = romeDates(); const day = (req.data && req.data.day) || yesterday;
-  const log = []; let s = null; const out = { ok: true, day };
+  const log = []; let s = null; const out = { ok: true };
+  const d = req.data || {};
   try {
     s = await login(log);
-    const meta = (await fs.collection('operatorData').doc(ADMIN_UID.value() + '_vip_meta').get()).data().meta || {};
-    const ids = Object.keys(meta.labels || {}).slice(0, 300);
-    const plat = await runStat(s, 'giochi', { da_data: ymd(day), a_data: ymd(day), aggregazione: AGG_CONTO_PIATTAFORMA, v_conti: ids.join(',') });
-    out.ptlAcc = plat.filter((x) => String(x.piattaforma) === 'CMICROPTL').map((x) => ({ id: x.id_conto, bonus: eur(x.bet_bonus), bet: eur(x.bet), buyInBonus: x.BUY_IN_BONUS }));
-    for (const [name, params] of [['agg3', { aggregazione: AGG_MOV_CONTO_DATA }], ['agg1', { aggregazione: AGG_MOV_CONTO }], ['agg3all', { aggregazione: AGG_MOV_CONTO_DATA, piattaforme: '' }]]) {
+    if (d.api) { /* chiamata diretta a un endpoint */
+      const r = await s.api(d.api, d.params || {}, d.ref || 'conti.jsp');
+      const txt = JSON.stringify(r); out.len = txt.length; out.sample = txt.slice(0, 6000);
+      const i = txt.toUpperCase().indexOf('PTLF'); out.ptlfAt = i; if (i >= 0) out.ptlfCtx = txt.slice(Math.max(0, i - 1500), i + 1500);
+      return out;
+    }
+    const pages = d.pages || ['conti.jsp', 'index.jsp', 'movimenticonto.jsp', 'bonus.jsp', 'statisticamovimenti.jsp'];
+    out.pages = {};
+    for (const pg of pages) {
       try {
-        const mv = await runStat(s, 'movimenti', { da_data: ymd(day), a_data: ymd(day), v_conti: ids.join(','), ...params }, 120000);
-        const tipi = {}; mv.forEach((x) => { const t = String(x.tipo); const o = tipi[t] || (tipi[t] = { n: 0, imp: 0, desc: {} });
-          o.n++; o.imp += eur(x.importo); Object.keys(x).forEach((k) => { if (/desc|caus|tipo|nome_mov|bonus/i.test(k) && typeof x[k] === 'string') o.desc[k] = String(x[k]).slice(0, 60); }); });
-        out[name] = { keys: mv[0] ? Object.keys(mv[0]) : [], tipi, ptlf: mv.filter((x) => JSON.stringify(x).toUpperCase().includes('PTLF')).slice(0, 3) };
-      } catch (e) { out[name] = { error: String(e.message || e) }; }
+        const html = await s.getText(pg);
+        const srcs = Array.from(html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)).map((m) => m[1]).filter((u) => !/jquery|dx\.|devextreme|cldr|globalize|heic|libheif|photoviewer|json2|base64|hashtable/i.test(u));
+        let code = html; for (const u of srcs.slice(0, 25)) { try { code += '\n' + await s.getText(u.replace(/^\.?\//, '').replace(/^\/webanagrafica\//, '')); } catch (e) { /* ignore */ } }
+        out.pages[pg] = { len: html.length, apis: Array.from(new Set(code.match(/api\/[a-z]+\/[A-Za-z0-9_]+/g) || [])), jsp: Array.from(new Set(code.match(/[a-z_]+\.jsp/g) || [])).slice(0, 80), ptlf: code.toUpperCase().includes('PTLF') };
+      } catch (e) { out.pages[pg] = { error: String(e.message || e) }; }
     }
     return out;
   } catch (e) { return { ok: false, error: String(e.message || e), log, ...out }; }
