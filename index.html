@@ -3892,7 +3892,7 @@ function vipToggleChurn(){ vipChurnOpen=!vipChurnOpen; renderVip(); }
 /* Filtri VIP combinabili: più scelte nello stesso gruppo = OR, gruppi diversi = AND */
 const VIP_FG={
   a:{t:'Alert azione', o:[['red','🔴 Rosso · bonus < 5% GGR'],['orange','🟠 Arancione · 5–15%'],['green','🟢 Verde · > 15%'],['na','⚪ GGR ≤ 0']]},
-  r:{t:'Alert costo', o:[['red-m','🔴 Rosso nel mese'],['red-lt','🔴 Rosso lifetime'],['orange-any','🟠 Arancione o rosso'],['green','🟢 Verde (mese e lifetime)']]},
+  r:{t:'Alert costo', o:[['red-m','🔴 Rosso · mese corrente'],['red-lt','🔴 Rosso · lifetime'],['orange-m','🟠 Arancione · mese corrente'],['orange-lt','🟠 Arancione · lifetime'],['green-m','🟢 Verde · mese corrente'],['green-lt','🟢 Verde · lifetime']]},
   s:{t:'Attività', o:[['active','🟢 Attivi nel mese'],['reac','↩️ Riattivati'],['idle','Fermi nel mese'],['idle1','🟡 Fermi da 1 mese'],['idle23','🟠 Fermi da 2–3 mesi'],['idle4','🔴 Fermi da oltre 3 mesi']]},
   c:{t:'Consensi', o:[['selfex','⛔ Autoesclusi'],['mkt','📧 Con consenso marketing'],['nomkt','🚫 Senza consensi marketing']]}
 };
@@ -3900,7 +3900,7 @@ let vipF={a:[],r:[],s:[],c:[]};
 function vipPred(g,k,r){
   if(g==='a') return r._aL.c===k;
   if(g==='r'){ const m=r._rM.c, l=r._rL.c;
-    if(k==='red-m') return m==='red'; if(k==='red-lt') return l==='red'; if(k==='red-any') return m==='red'||l==='red';
+    if(k==='red-m') return m==='red'; if(k==='red-lt') return l==='red'; if(k==='orange-m') return m==='orange'; if(k==='orange-lt') return l==='orange'; if(k==='green-m') return m==='green'; if(k==='green-lt') return l==='green'; if(k==='red-any') return m==='red'||l==='red';
     if(k==='orange-any') return !(m==='green'&&l==='green'); if(k==='green') return m==='green'&&l==='green'; return true; }
   if(g==='s'){ const i=r._idle;
     if(k==='active') return i===0; if(k==='reac') return r._reac>0; if(k==='idle') return i!==0;
@@ -4025,18 +4025,19 @@ function renderVip(){
       '</div></div>';
     /* 2. ALERT COSTO */
     use('r');
-    const rP={'red-m':function(r){return r._rM.c==='red';}, 'red-lt':function(r){return r._rL.c==='red';}, 'red-any':function(r){return r._rM.c==='red'||r._rL.c==='red';},
-      'orange-any':function(r){return r._rM.c!=='green'||r._rL.c!=='green';}, green:function(r){return r._rM.c==='green'&&r._rL.c==='green';}};
-    const rb=function(k,lbl){ const c3=function(c){ return cnt(function(r){ return r[k].c===c; }); };
-      return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><div style="width:62px;font-size:11px;color:var(--text2)">'+lbl+'</div><div style="flex:1">'+bar([{t:'<25%',v:c3('green'),c:AC.green},{t:'25–35%',v:c3('orange'),c:AC.orange},{t:'>35%',v:c3('red'),c:AC.red}])+'</div>'+
-        '<div style="font-size:11px;white-space:nowrap"><b style="color:'+AC.green+'">'+c3('green')+'</b> · <b style="color:'+AC.orange+'">'+c3('orange')+'</b> · <b style="color:'+AC.red+'">'+c3('red')+'</b></div></div>'; };
+    const rP={}; ['red','orange','green'].forEach(function(c){ rP[c+'-m']=function(r){ return r._rM.c===c; }; rP[c+'-lt']=function(r){ return r._rL.c===c; }; });
+    const rRow=function(c, name, range){
+      return '<div style="display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch">'+
+        '<div style="display:flex;flex-direction:column;justify-content:center;padding-left:2px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700"><span style="width:10px;height:10px;border-radius:50%;background:'+AC[c]+'"></span>'+name+'</div><div style="font-size:10.5px;color:var(--text3);margin-top:2px">'+range+'</div></div>'+
+        tileX('r',c+'-m','Mese corrente',AC[c],rP[c+'-m'],'')+
+        tileX('r',c+'-lt','Lifetime',AC[c],rP[c+'-lt'],'')+'</div>'; };
     const r='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
-      head('💸','ALERT COSTO', cnt(rP['red-m'])+' rossi nel mese', AC.red, 'Bonus sul GGR: 🟢 sotto 25% · 🟠 25–35% · 🔴 oltre 35% (o bonus con GGR ≤ 0). Clic su un riquadro: filtro sulla tabella e elenco dei conti.')+
-      '<div style="margin-bottom:12px">'+rb('_rM','Nel mese')+rb('_rL','Lifetime')+'</div>'+grid+
-        tileX('r','red-m','🔴 Rossi nel mese',AC.red,rP['red-m'],'')+
-        tileX('r','red-lt','🔴 Rossi lifetime',AC.red,rP['red-lt'],'')+
-        tileX('r','orange-any','🟠 Arancioni o rossi',AC.orange,rP['orange-any'],'')+
-        tileX('r','green','🟢 Verdi mese e lifetime',AC.green,rP.green,'')+
+      head('💸','ALERT COSTO', cnt(rP['red-m'])+' rossi nel mese · '+cnt(rP['red-lt'])+' lifetime', AC.red, 'Bonus sul GGR, mese corrente e lifetime. Clic su un riquadro: filtro combinabile · elenco ›: lista dei conti.')+
+      '<div style="display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:8px;font-size:10px;letter-spacing:.06em;color:var(--text3);margin-bottom:6px"><div></div><div style="padding-left:12px">MESE CORRENTE</div><div style="padding-left:12px">LIFETIME</div></div>'+
+      '<div style="display:flex;flex-direction:column;gap:8px">'+
+        rRow('red','Rossi','oltre 35% o GGR ≤ 0')+
+        rRow('orange','Arancioni','25–35%')+
+        rRow('green','Verdi','sotto 25%')+
       '</div></div>';
     /* 3. per etichetta (su tutti i VIP del periodo/etichetta/ricerca) */
     PB=B; n=B.length||1;
