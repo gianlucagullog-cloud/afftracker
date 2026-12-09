@@ -9290,7 +9290,7 @@ function pnlSimReset(keepOv){
     const k=(N.partialTo&&pnlSim.proj)?pnlSimDim(m)/N.partialTo:1;
     const to=(ch==='PVR'?N.pvrTo:ch==='ONLINE'?N.onTo:N.pvrTo+N.onTo)*k, g=(ch==='PVR'?N.pvr:ch==='ONLINE'?N.onGgr:N.pvr+N.onGgr)*k;
     const W=pnlSimWin(); const sum=function(l){ return W.reduce(function(s,x){ return s+(pnlSimV(x,l)||0); },0); };
-    const dep=sum('Turnover')?sum('Deposits')/sum('Turnover')*to:0, ftd=W.length?sum('FTD')/W.length:0;
+    const dep=sum('Turnover')?sum('Deposits')/sum('Turnover')*to:0, ftd=(W.length?sum('FTD')/W.length:0)*(N.partialTo&&!pnlSim.proj?N.partialTo/pnlSimDim(m):1);
     pnlSim.inp={to:Math.round(to), margin:to?Math.round(g/to*1e6)/1e4:0, dep:Math.round(dep), ftd:Math.round(ftd), src:'aff', partialTo:N.partialTo, k:k};
   } else pnlSim.inp=null;
   if(!keepOv){ pnlSim.ov={}; pnlSim.mode={}; pnlSim.rov={}; }
