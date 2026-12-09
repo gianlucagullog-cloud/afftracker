@@ -1984,7 +1984,7 @@ async function afCmpRun(){
     all.forEach(function(r){ const k=r.from+'_'+r.to; if(afRngCache[k]) return; const loc=afLocalRange(r.from,r.to); if(loc) afRngCache[k]=loc; else if(!need.find(function(x){ return x.from===r.from&&x.to===r.to; })) need.push(r); });
     if(need.length){
       const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
-      const res=(await fnc({ranges:need})).data||{};
+      let res; try{ res=(await fnc({ranges:need})).data||{}; }catch(e1){ await new Promise(function(r){ setTimeout(r,4000); }); res=(await fnc({ranges:need})).data||{}; }
       Object.keys(res.ranges||{}).forEach(function(k){ afRngCache[k]=res.ranges[k].rows; });
       if(!res.ok) throw new Error(res.error||'errore webanagrafica');
     }
