@@ -791,6 +791,20 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
       out.ctx = []; let i = -1; while ((i = code.indexOf(d.grep, i + 1)) >= 0 && out.ctx.length < 4) out.ctx.push(code.slice(Math.max(0, i - 2500), i + 1200));
       return out;
     }
+    if (Array.isArray(d.seq)) { /* più chiamate nella stessa sessione, con attesa e ripetizione del load */
+      out.steps = [];
+      for (const st of d.seq) {
+        let r = null, err = null; const t0 = Date.now();
+        for (let k = 0; k < (st.repeat || 1); k++) {
+          if (st.wait) await sleep(st.wait);
+          try { r = await s.api(st.api, st.params || {}, st.ref || 'promozionirend.jsp'); err = null; } catch (e) { err = String(e.message || e); }
+          if (Array.isArray(r) && r.length) break;
+        }
+        const txt = JSON.stringify(r); out.steps.push({ api: st.api, err, ms: Date.now() - t0, type: Array.isArray(r) ? 'array' : typeof r, len: txt ? txt.length : 0,
+          first: Array.isArray(r) ? (Array.isArray(r[0]) ? r[0].slice(0, 2) : r.slice(0, 2)) : (txt || '').slice(0, 1500) });
+      }
+      return out;
+    }
     if (d.api) { /* chiamata diretta a un endpoint */
       const r = await s.api(d.api, d.params || {}, d.ref || 'conti.jsp');
       const txt = JSON.stringify(r); out.len = txt.length; out.sample = txt.slice(0, 6000);
