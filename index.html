@@ -10936,7 +10936,7 @@ function pnlAiHistory(ch, seg, m){
   const ytd=rows.filter(function(r){ return r.m.slice(0,4)===m.slice(0,4); });
   const yAct=sum(ytd,function(r){ return r.ebitda; }), yFc=ytd.every(function(r){ return r.ebitdaFc===null; })?null:sum(ytd,function(r){ return r.ebitdaFc; });
   const restMs=12-(+m.slice(5,7)); const fyFc=(function(){ let t=0, ok=false; for(let i=1;i<=restMs;i++){ const x=pnlAiShift(m,i); if(pnlDb[x]){ const v=F(x,'EBITDA'); if(v!==null){ t+=v; ok=true; } } } return ok?t:null; })();
-  const nxt=pnlAiShift(m,1), nxtLy=pnlAiShift(nxt,-12), mLy=pnlAiShift(m,-12);
+  const nxt=pnlAiShift(pnlAiYm(new Date()),1), nxtLy=pnlAiShift(nxt,-12), mLy=pnlAiShift(nxt,-13);
   const seas=(pnlDb[nxtLy]&&pnlDb[mLy]&&A(nxtLy,'GGR/Rake')!==null&&A(mLy,'GGR/Rake'))?(A(nxtLy,'GGR/Rake')-A(mLy,'GGR/Rake'))/Math.abs(A(mLy,'GGR/Rake')):null;
   /* consigli */
   const T=[]; const tip=function(sev,icon,title,text){ T.push({sev:sev,icon:icon,title:title,t:text}); };
