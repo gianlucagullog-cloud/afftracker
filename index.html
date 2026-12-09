@@ -2686,6 +2686,11 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "simulato":"simulated",
 "% sul GGR":"% of GGR",
 "% sul rake":"% of rake",
+"💬 Chiedi qualsiasi cosa a Claude":"💬 Ask Claude anything",
+"Nuova conversazione":"New conversation",
+"Claude sta guardando i numeri…":"Claude is looking at the numbers…",
+"Invia":"Send",
+"Claude riceve il riepilogo dell'analisi, il P&L mese per mese (actual e forecast principali), il dettaglio PSP per metodo e i dati affiliati aggregati per rete e prodotto. Es.: \"Quanto avrei risparmiato se i depositi PayPal di ottobre fossero passati su Nuvei?\"":"Claude receives the analysis summary, the month-by-month P&L (actuals and main forecast lines), the PSP detail by method and affiliate data aggregated by network and product. E.g.: \"How much would I have saved if October's PayPal deposits had gone through Nuvei?\"",
 "% del rake":"% of rake",
 "Rake simulato":"Simulated rake",
 "(rake positivo)":"(positive rake)",
@@ -11047,7 +11052,7 @@ function pnlAiRender(filtMs, ch, seg){
   const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">L\'analista e il CEO stanno leggendo i numeri…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Analista finanziario e CEO · commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="pnlAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale '+PNL_AI_CH[R.ch]+') e restituisce l\'analisi di ogni parte con consigli e decisioni. Usa la stessa chiave delle sezioni VIP e Affiliati.</div>'+cBody+'</div>';
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale '+PNL_AI_CH[R.ch]+') e restituisce l\'analisi di ogni parte con consigli e decisioni. Usa la stessa chiave delle sezioni VIP e Affiliati.</div>'+cBody+pnlChatHtml(hasKey)+'</div>';
   const secBtn=function(id,lbl){ const on=pnlAiSec===id; return '<button type="button" class="metric-toggle'+(on?' active':'')+'" onclick="pnlAiSetSec(\''+id+'\')" style="font-size:12px;padding:6px 14px;font-weight:700">'+lbl+'</button>'; };
   const tabs='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">'+secBtn('last','📅 Ultimo P&L chiuso · '+ml(R.m))+(S.ests.length?S.ests.map(function(x){ return secBtn('est:'+x.m,(x.m===today?'⏱️ Mese in corso · ':'🗓️ Ultimo mese · ')+ml(x.m)+(x.m===today?'':' (stima, senza P&L)')); }).join(''):secBtn('cur','⏱️ Mese in corso'))+secBtn('hist','📈 Andamento storico e consigli')+'</div>';
   const sigBox=function(title,list,extra){ return '<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">'+title+'</div>'+(extra||'')+
@@ -11096,8 +11101,9 @@ function pnlAiRender(filtMs, ch, seg){
   el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+tabs+body+claude+'</div>');
   if(pnlAiSec==='hist') pnlAiChartDraw(H); else { try{ if(window._pnlAiChart){ window._pnlAiChart.destroy(); window._pnlAiChart=null; } }catch(e){} }
 }
-async function pnlAskClaude(){
-  const S=pnlAiState; if(!S||!S.res) return; const R=S.res;
+/* contesto P&L (ultimo mese, mesi senza P&L, mese in corso, storico) condiviso tra analisi e domande libere */
+function pnlAiCtx(S){
+  const R=S.res;
   const r0=function(x){ return x===null||x===undefined?null:Math.round(x); }, p1=function(x){ return x===null||x===undefined?null:Math.round(x*1000)/10; };
   const kk={}; Object.keys(R.k).forEach(function(l){ const o=R.k[l]; const f=l==='Margin'?p1:r0; kk[l]={mese:f(o.act), mese_prec:f(o.prev), anno_prec:f(o.yoy), media_3m:f(o.avg3), ytd:f(o.yAct)}; });
   const ic=function(x){ return {voce:x.l, gruppo:x.grp, euro:r0(x.act), incidenza_ggr_pct:p1(x.ia), incidenza_forecast_pct:p1(x.ifc), delta_pt:x.dpt===null?null:Math.round(x.dpt*10)/10, impatto_euro:r0(x.imp), ytd_incidenza_pct:p1(x.yia), ytd_incidenza_forecast_pct:p1(x.yifc)}; };
@@ -11127,11 +11133,87 @@ async function pnlAskClaude(){
     ebitda_ytd:r0(H.yAct), ebitda_ytd_forecast:r0(H.yFc),
     mese_per_mese:H.rows.slice(-12).map(function(r){ return {mese:r.m, turnover:r0(r.to), ggr:r0(r.ggr), margin_pct:p1(r.margin), bonus_pct:p1(r['i:BONUS COST']), marketing_pct:p1(r['i:Marketing']), costi_fissi:r0(r.fix), ebitda:r0(r.ebitda), ftd:r0(r.ftd)}; }),
     consigli_automatici:H.tips.map(function(x){ return x.title+': '+x.t.replace(/<[^>]+>/g,''); })}:null;
-  const prompt='Contesto: Marathonbet Italia, bookmaker online e retail (rete PVR Tango) con concessione ADM. Importi in euro; Margin = GGR/Turnover; NGR 1st Level = GGR − bonus − tasse di gioco; NGR 2nd Level = NGR 1st − costi diretti; EBITDA = Gross Profit after Marketing − costi fissi.\n\n'+
+  return 'Contesto: Marathonbet Italia, bookmaker online e retail (rete PVR Tango) con concessione ADM. Importi in euro; Margin = GGR/Turnover; NGR 1st Level = GGR − bonus − tasse di gioco; NGR 2nd Level = NGR 1st − costi diretti; EBITDA = Gross Profit after Marketing − costi fissi.\n\n'+
     'ULTIMO MESE CHIUSO (P&L consuntivo):\n'+JSON.stringify(digest)+
     (senzaPnl.length?'\n\nMESI GIÀ CHIUSI SENZA P&L (stima dai dati affiliati, il P&L non è ancora caricato):\n'+JSON.stringify(senzaPnl):'')+
     '\n\nMESE IN CORSO (stima, nessun P&L ancora):\n'+JSON.stringify(cur)+
-    '\n\nANDAMENTO STORICO:\n'+JSON.stringify(hist)+
+    '\n\nANDAMENTO STORICO:\n'+JSON.stringify(hist);
+}
+/* ── Domande libere a Claude sul P&L: chat con il contesto dell'analisi + dati grezzi (P&L mese per mese, PSP per metodo, affiliati per rete) ── */
+let pnlChat={msgs:[], status:'', err:''};
+function pnlChatData(){
+  const r0=function(x){ return x===null||x===undefined||!isFinite(+x)?null:Math.round(+x*100)/100; };
+  const ms=pnlMonths().filter(function(m){ return pnlVal(m,'TOTAL','TOTAL','actuals','GGR/Rake')!==null; });
+  const main=['FTD','UPC','Turnover','Margin','GGR/Rake','BONUS COST','Gaming Taxes','NGR 1st Level','Direct Costs','NGR 2nd Level','Partners Direct Costs','Marketing','Gross Profit after Marketing','FIX COST','EBITDA','Deposits'];
+  const pnl={};
+  ms.forEach(function(m){ const ch=(pnlDb[m]&&pnlDb[m].channels)||{}; const o={};
+    Object.keys(ch).forEach(function(c){ Object.keys(ch[c]||{}).forEach(function(sg){ const A=ch[c][sg]&&ch[c][sg].actuals; if(!A) return;
+      const F=ch[c][sg].fcst||null; const full=c==='TOTAL'&&sg==='TOTAL'; const x={};
+      Object.keys(A).forEach(function(l){ if(!full&&main.indexOf(l)<0) return; const v=r0(A[l]); if(v===null) return; x[l]=v; });
+      if(full&&F){ const f={}; ['GGR/Rake','BONUS COST','Marketing','Wages','EBITDA','Turnover'].forEach(function(l){ if(F[l]!==undefined&&F[l]!==null) f[l]=r0(F[l]); }); x._forecast=f; }
+      o[c+'/'+sg]=x; }); });
+    pnl[m]=o; });
+  const psp={};
+  pnlMonths().forEach(function(m){ const P=pnlDb[m]&&pnlDb[m].psp; if(!P) return; const o={};
+    Object.keys(P).forEach(function(k){ if(!Array.isArray(P[k])) return; o[k]=P[k].map(function(x){ return {metodo:x.m, volume:x.vol, fee:x.fee}; }); });
+    psp[m]=o; });
+  const aff={};
+  months().forEach(function(m){ const rows=db[m]; if(!rows||!rows.length) return; const o={};
+    rows.forEach(function(r){ const n=r.network||'(senza rete)'; const cat=String(r.cat||'altro'); const k=n+' · '+cat;
+      const a=o[k]||(o[k]={giocato:0,vinto:0,ggr:0,rake:0,bonus:0,conti:0,punti:0});
+      a.giocato+=+r.giocato||0; a.vinto+=+r.vinto||0; a.ggr+=+r.ggr||0; a.rake+=+r.rake||0; a.bonus+=+r.bonus||0; a.conti+=+r.conti||0; a.punti++; });
+    Object.keys(o).forEach(function(k){ Object.keys(o[k]).forEach(function(f){ o[k][f]=Math.round(o[k][f]); }); });
+    aff[m]={dati_fino_al_giorno:(affSync[m]&&affSync[m].partialTo)||null, per_rete_e_prodotto:o}; });
+  return {pnl_mese_per_mese:pnl, psp_per_metodo:psp, affiliati_per_rete:aff};
+}
+async function pnlChatSend(){
+  const ta=document.getElementById('pnl-chat-q'); const q=(ta&&ta.value||'').trim(); if(!q||pnlChat.status==='loading') return;
+  let key=''; try{ key=localStorage.getItem('mbt_claude_key')||''; }catch(e){}
+  if(!key){ vipSetClaudeKey(); return; }
+  pnlChat.msgs.push({role:'user', content:q}); pnlChat.status='loading'; pnlChat.err=''; pnlChat.draft=''; renderPnl();
+  let ctx=''; try{ if(pnlAiState&&pnlAiState.res) ctx=pnlAiCtx(pnlAiState); }catch(e){ console.warn('[pnl chat ctx]',e); }
+  const sys='Sei un analista finanziario senior e consulente del CEO di Marathonbet Italia (bookmaker online e retail con rete PVR Tango, concessione ADM). '+
+    'Rispondi a qualsiasi domanda dell\'utente su P&L, costi, PSP, affiliati, scenari e simulazioni, usando i dati qui sotto. Importi in euro. '+
+    'Note: la riga GGR/Rake del P&L è il rake (coincide con la somma del rake dei dati affiliati); Margin = GGR/Turnover; NGR 1st Level = GGR − bonus − tasse di gioco; NGR 2nd Level = NGR 1st − costi diretti; EBITDA = Gross Profit after Marketing − costi fissi. '+
+    'Nei dati PSP "dep" = depositi e "wd" = prelievi; volumi e fee per canale (TOTAL, ONLINE, PVR). Nei dati affiliati la rete con "PVR" nel nome è la rete retail. '+
+    'Fai i calcoli in modo esplicito e mostra i passaggi principali; dichiara le ipotesi; se un dato manca dillo, non inventarlo. Rispondi in modo diretto e conciso, con tabelle markdown quando aiutano.'+
+    (currentLang==='en'?' Answer in English.':' Rispondi in italiano.')+
+    '\n\n=== ANALISI P&L (riepilogo) ===\n'+(ctx||'non disponibile')+
+    '\n\n=== DATI GREZZI ===\n'+JSON.stringify(pnlChatData());
+  try{
+    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:VIP_AI.model, max_tokens:4000, system:[{type:'text', text:sys, cache_control:{type:'ephemeral'}}], messages:pnlChat.msgs.map(function(m){ return {role:m.role, content:m.content}; })})});
+    const j=await resp.json(); if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
+    const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
+    if(!txt) throw new Error('risposta vuota');
+    pnlChat.msgs.push({role:'assistant', content:txt}); pnlChat.status='';
+  }catch(e){ pnlChat.msgs.pop(); pnlChat.status='error'; pnlChat.err='Errore dall\'API Claude: '+e.message; pnlChat.draft=q; }
+  renderPnl();
+  const box=document.getElementById('pnl-chat-log'); if(box) box.scrollTop=box.scrollHeight;
+}
+function pnlChatClear(){ pnlChat={msgs:[], status:'', err:''}; renderPnl(); }
+function pnlChatKey(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); pnlChatSend(); } }
+function pnlChatHtml(hasKey){
+  const C=pnlChat; const busy=C.status==='loading';
+  const log=C.msgs.map(function(m){ return m.role==='user'
+      ?'<div style="align-self:flex-end;max-width:85%;background:rgba(167,139,250,.15);border:1px solid rgba(167,139,250,.35);border-radius:10px;padding:8px 12px;font-size:13px;white-space:pre-wrap">'+vipEsc(m.content)+'</div>'
+      :'<div style="align-self:flex-start;max-width:100%;font-size:13px;line-height:1.55;padding:2px 2px">'+vipMd(m.content)+'</div>'; }).join('')+
+    (busy?'<div style="font-size:12px;color:var(--text3)">Claude sta guardando i numeri…</div>':'')+
+    (C.status==='error'?'<div style="font-size:12px;color:#f87171">'+vipEsc(C.err)+'</div>':'');
+  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">'+
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:12.5px;font-weight:700;flex:1">💬 Chiedi qualsiasi cosa a Claude</div>'+
+      (C.msgs.length?'<button type="button" class="header-btn" style="font-size:11px" onclick="pnlChatClear()">Nuova conversazione</button>':'')+'</div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Claude riceve il riepilogo dell\'analisi, il P&L mese per mese (actual e forecast principali), il dettaglio PSP per metodo e i dati affiliati aggregati per rete e prodotto. Es.: "Quanto avrei risparmiato se i depositi PayPal di ottobre fossero passati su Nuvei?"</div>'+
+    (log?'<div id="pnl-chat-log" style="display:flex;flex-direction:column;gap:10px;max-height:520px;overflow:auto;margin-bottom:10px;padding-right:4px">'+log+'</div>':'')+
+    (hasKey
+      ?'<div style="display:flex;gap:8px;align-items:flex-end"><textarea id="pnl-chat-q" rows="2" class="tbl-search" style="flex:1;resize:vertical;min-height:44px;font-family:inherit;font-size:13px;padding:8px 10px" placeholder="Scrivi una domanda… (Invio per inviare, Maiusc+Invio per andare a capo)" onkeydown="pnlChatKey(event)" oninput="pnlChat.draft=this.value"'+(busy?' disabled':'')+'>'+vipEsc(C.draft||'')+'</textarea>'+
+        '<button type="button" class="header-btn" onclick="pnlChatSend()"'+(busy?' disabled':'')+'>Invia</button></div>'
+      :'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+
+  '</div>';
+}
+async function pnlAskClaude(){
+  const S=pnlAiState; if(!S||!S.res) return;
+  const prompt=pnlAiCtx(S)+
     '\n\nRegole: il forecast va usato SOLO per EBITDA, incidenza dei bonus sul GGR, Wages e costi di marketing (e per il GGR del mese in corso come obiettivo). Per gli altri costi valuta solo l\'incidenza sul GGR, mai l\'importo rispetto al forecast. Il mese in corso è una stima: dillo e indica quanto è affidabile in base ai giorni disponibili. Usa solo i numeri forniti, non inventare dati. Se EBITDA e costi fissi sono stimati, dillo.\n\n'+
     'Rispondi in italiano con queste quattro sezioni, in tutto massimo 750 parole.\n\n'+
     '## 📅 Ultimo mese chiuso\nSe ci sono mesi già chiusi senza P&L, parti dal più recente (stima) e poi dall\'ultimo P&L consuntivo. Come un analista finanziario senior: sintesi in 2 righe; ricavi (volume vs margine) rispetto al mese e all\'anno precedente; incidenza dei costi sul GGR e voci fuori forecast; EBITDA, bonus, wages e marketing rispetto al forecast; 2 rischi.\n\n'+
