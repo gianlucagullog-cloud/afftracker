@@ -782,6 +782,13 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
   const d = req.data || {};
   try {
     s = await login(log);
+    if (d.grep) { /* contesto nel codice di una pagina (solo lettura dell'HTML e degli script) */
+      const html = await s.getText(d.page || 'conti.jsp');
+      const srcs = Array.from(html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)).map((m) => m[1]).filter((u) => !/jquery|dx\.|devextreme|cldr|globalize|heic|libheif|photoviewer|json2|base64|hashtable/i.test(u));
+      let code = html; for (const u of srcs.slice(0, 25)) { try { code += '\n' + await s.getText(u.replace(/^\.?\//, '').replace(/^\/webanagrafica\//, '')); } catch (e) { /* ignore */ } }
+      out.ctx = []; let i = -1; while ((i = code.indexOf(d.grep, i + 1)) >= 0 && out.ctx.length < 4) out.ctx.push(code.slice(Math.max(0, i - 2500), i + 1200));
+      return out;
+    }
     if (d.api) { /* chiamata diretta a un endpoint */
       const r = await s.api(d.api, d.params || {}, d.ref || 'conti.jsp');
       const txt = JSON.stringify(r); out.len = txt.length; out.sample = txt.slice(0, 6000);
