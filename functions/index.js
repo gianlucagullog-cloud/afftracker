@@ -775,5 +775,24 @@ exports.waAffRange = onCall({ ...OPTS, timeoutSeconds: 900, memory: '512MiB' }, 
   }
 });
 
+/* diagnostica temporanea: piattaforme e bonus di un giorno (per escludere un tipo di bonus) */
+exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
+  if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
+  const { yesterday } = romeDates(); const day = (req.data && req.data.day) || yesterday;
+  const log = []; let s = null;
+  try {
+    s = await login(log);
+    const meta = (await fs.collection('operatorData').doc(ADMIN_UID.value() + '_vip_meta').get()).data().meta || {};
+    const ids = Object.keys(meta.labels || {}).slice(0, 300);
+    const plat = await runStat(s, 'giochi', { da_data: ymd(day), a_data: ymd(day), aggregazione: AGG_CONTO_PIATTAFORMA, v_conti: ids.join(',') });
+    const byP = {}; plat.forEach((x) => { const k = String(x.piattaforma); const o = byP[k] || (byP[k] = { bet: 0, bonus: 0, n: 0 }); o.bet += eur(x.bet); o.bonus += eur(x.bet_bonus); o.n++; });
+    const cat = await runStat(s, 'giochi', { da_data: ymd(day), a_data: ymd(day), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: 37966 });
+    const ptlf = cat.filter((x) => JSON.stringify(x).toUpperCase().includes('PTLF')).slice(0, 3);
+    return { ok: true, day, platKeys: plat[0] ? Object.keys(plat[0]) : [], catKeys: cat[0] ? Object.keys(cat[0]) : [], catSample: cat[0] || null, byP, ptlf,
+      cats: [...new Set(cat.map((x) => String(x.categoria)))] };
+  } catch (e) { return { ok: false, error: String(e.message || e), log }; }
+  finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
+});
+
 /* solo per le prove locali (node), mai in produzione */
 if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { syncVipFigures, syncAffiliates, runStat };
