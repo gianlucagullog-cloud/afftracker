@@ -250,6 +250,44 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   .page{padding:16px}
   .kpi-grid{grid-template-columns:repeat(2,1fr)}
 }
+/* ── MOBILE (telefono) ── */
+.m-filt-btn{display:none}
+@media(max-width:700px){
+  header{padding:0 10px}
+  .header-inner{height:auto;min-height:50px;flex-wrap:wrap;padding:6px 0;gap:6px}
+  .header-inner>div:first-child{gap:10px}
+  #header-logo svg{width:120px;height:17px}
+  .header-title{display:none}
+  .header-right{gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%;flex-wrap:nowrap}
+  .header-right::-webkit-scrollbar{display:none}
+  .header-right>*{flex-shrink:0}
+  .live-pill,.sync-status{display:none}
+  #user-pill-email{display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+  .header-btn{padding:5px 9px;font-size:11px}
+  .tabs{padding:0 6px}
+  .tab{padding:10px 10px;font-size:12px}
+  .page{padding:10px}
+  .table-wrap,.table-card{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  th{padding:8px 9px;font-size:10px}
+  td{padding:8px 9px;font-size:12px}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px}
+  .kpi-card{padding:12px 12px}
+  .kpi-value{font-size:19px}
+  .chart-card{padding:12px 12px}
+  .tbl-search{max-width:100%}
+  .dr-date{min-width:0;width:122px}
+  /* filtri chiusi in un pulsante */
+  .m-filt-btn{display:flex;align-items:center;gap:8px;width:100%;justify-content:space-between;background:var(--navy2);border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:700;padding:11px 14px;border-radius:10px;margin-bottom:10px;cursor:pointer;font-family:'Inter',sans-serif}
+  .m-filt-btn.on{border-color:var(--sky);background:rgba(56,189,248,.10)}
+  .m-filters:not(.m-open){display:none !important}
+  #vip-filters{position:static !important;top:auto !important;box-shadow:none !important}
+  .vip-fd-menu{position:static;min-width:0;box-shadow:none;margin-top:4px}
+  .vip-fd>summary{min-width:0}
+  #aff-popup,#op-popup,#pnl-popup,#account-popup,#inactive-popup{width:calc(100vw - 12px) !important;max-height:92vh !important;border-radius:12px !important}
+  .popup-kpi-grid{grid-template-columns:repeat(2,1fr)}
+  .popup-month-row{grid-template-columns:80px 1fr 1fr 1fr 56px;font-size:12px}
+  footer{flex-wrap:wrap;gap:6px;padding:12px}
+}
 
 /* ── LOGIN SCREEN ── */
 #login-screen{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9999;transition:background .25s}
@@ -10618,6 +10656,42 @@ async function checkSession(){
     }
   });
 }
+
+/* ── MOBILE: i pannelli filtri si chiudono in un pulsante "🔍 Filtri" (solo su telefono, vedi CSS .m-filters) ── */
+function mFiltCount(box){
+  let n=0;
+  box.querySelectorAll('input,select').forEach(function(el){
+    if(el.type==='checkbox'){ if(el.checked) n++; return; }
+    if(el.type==='file'||el.type==='button') return;
+    if(el.tagName==='SELECT'){ if(el.value!=='' && el.options.length && el.options[0].value==='') n++; return; }
+    if(String(el.value||'').trim()!=='') n++;
+  });
+  box.querySelectorAll('.vip-fd[data-on="1"]').forEach(function(){ n++; });
+  return n;
+}
+function mFiltUpd(box){
+  const b=box.__mBtn; if(!b) return; const n=mFiltCount(box), open=box.classList.contains('m-open');
+  b.classList.toggle('on', n>0);
+  b.innerHTML='<span>🔍 '+tL('Filtri','Filters')+(n?' <span style="color:var(--sky)">· '+n+' '+tL(n===1?'attivo':'attivi','active')+'</span>':'')+'</span><span style="color:var(--text3)">'+(open?'▴ '+tL('chiudi','close'):'▾ '+tL('apri','open'))+'</span>';
+}
+function mFiltWrap(box){
+  if(!box||box.__mBtn) return;
+  box.classList.add('m-filters');
+  const b=document.createElement('button'); b.type='button'; b.className='m-filt-btn';
+  b.onclick=function(){ box.classList.toggle('m-open'); mFiltUpd(box); };
+  box.parentNode.insertBefore(b, box); box.__mBtn=b;
+  box.addEventListener('change', function(){ mFiltUpd(box); }); box.addEventListener('input', function(){ mFiltUpd(box); });
+  mFiltUpd(box);
+}
+function mFiltInit(){
+  document.querySelectorAll('[data-i18n="filtersOverview"],[data-i18n="selezionaPeriodo"]').forEach(function(lbl){
+    let box=lbl.parentElement; if(box && box.style.display==='flex') box=box.parentElement; mFiltWrap(box);
+  });
+  mFiltWrap(document.getElementById('vip-filters'));
+}
+function mFiltRefresh(){ document.querySelectorAll('.m-filters').forEach(mFiltUpd); }
+try{ mFiltInit(); }catch(e){ console.warn('[mobile] filtri', e); }
+setInterval(function(){ if(window.innerWidth<=700) mFiltRefresh(); }, 3000); /* i filtri cambiati dal codice (date, mesi) */
 
 /* Start */
 applyLangToDOM();
