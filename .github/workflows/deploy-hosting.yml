@@ -1,0 +1,48 @@
+# Pubblica il Tracker su Firebase Hosting (https://agcseventeen.web.app) ogni volta che cambia la pagina.
+# Usa lo stesso segreto delle funzioni: FIREBASE_SERVICE_ACCOUNT (oppure ADUA).
+# Al primo giro crea il sito "agcseventeen" nel progetto, se non esiste ancora.
+name: Pubblica sito Firebase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'firebase.json'
+      - '.github/workflows/deploy-hosting.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hosting
+  cancel-in-progress: false
+
+env:
+  PROJECT: affiliates-tracker-8cd32
+  SITE: agcseventeen
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Accesso a Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.ADUA }}
+
+      - name: Crea il sito se manca
+        run: |
+          if npx --yes firebase-tools@latest hosting:sites:get "$SITE" --project "$PROJECT" --non-interactive >/dev/null 2>&1; then
+            echo "Sito $SITE già presente"
+          else
+            npx --yes firebase-tools@latest hosting:sites:create "$SITE" --project "$PROJECT" --non-interactive
+          fi
+
+      - name: Pubblicazione
+        run: npx --yes firebase-tools@latest deploy --only hosting:$SITE --project "$PROJECT" --non-interactive
