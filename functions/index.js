@@ -53,6 +53,13 @@ const READ_ONLY_API = new Set([
   'api/puntivendita/loadEtichetteMulti',     /*   … e ne legge il risultato */
   'api/promozioni/ricercaVerificaContabile', /* verifica contabile bonus accreditati (BONUS_PTLF): avvia la ricerca */
   'api/promozioni/loadVerificaContabile',    /*   … e ne legge il risultato */
+  /* statistica conti (registrazioni, documenti, report KPI giornaliero): solo per la diagnostica (waProbe), da valutare per il Report KPI */
+  'api/conti/dailyReportKPIsTemplate3',
+  'api/conti/loadDailyReportKPIsTemplate3',
+  'api/conti/statisticheTelematicoAsync',
+  'api/conti/loadStatisticheTelematico',
+  'api/conti/loadStatoDocumenti',
+  'api/conti/loadStatoConti',
 ]);
 
 /* etichette VIP in webanagrafica (gestione etichette): id → etichetta del Tracker.
@@ -688,6 +695,9 @@ async function fetchSelfExclDates(s, ids, log) {
   return { asOf: new Date().toISOString().slice(0, 10), apis, rows };
 }
 
+/* ── REPORT KPI (scheda 📈 KPI): vedi kpi.js ── */
+const KPI = require('./kpi').makeKpi({ fs, runStat, ymd, eur, r2, AFF_SKINS, AGG_PADRE_CATEGORIA, AFF_NETWORKS, romeDates });
+
 async function runSync(trigger) {
   const uid = ADMIN_UID.value();
   const statusRef = fs.collection('operatorData').doc(uid + '_wa_status');
@@ -754,6 +764,10 @@ async function runSync(trigger) {
     try { parts.shared = { ok: true, ...(await syncShared(uid, log)) }; }
     catch (e) { logger.error('shared copy', e); parts.shared = { ok: false, error: String(e.message || e) }; errors.push('copia condivisa: ' + parts.shared.error); }
 
+    /* 8. Report KPI: ieri, più qualche giorno mancante dello storico finché c'è tempo (si ferma prima del limite dei 30 minuti) */
+    try { parts.kpi = { ok: true, ...(await KPI.syncKpi(s, uid, labels, log, { max: 6, budgetMs: Math.max(0, 1500000 - (Date.now() - t0)) })) }; }
+    catch (e) { logger.error('kpi', e); parts.kpi = { ok: false, error: String(e.message || e) }; errors.push('KPI: ' + parts.kpi.error); }
+
     const ok = !errors.length;
     const res = { userId: uid, kind: 'wa-status', ok, trigger, at: new Date().toISOString(), ms: Date.now() - t0, vip: ids.length, selfEx, parts, log };
     if (!ok) res.error = errors.join(' · ');
@@ -783,6 +797,20 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
   const log = []; let s = null;
   try { s = await login(log); return { ok: true, log }; }
   catch (e) { return { ok: false, error: String(e.message || e), log }; }
+  finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
+});
+
+/* Report KPI: recupero dello storico (giorni mancanti, dal più recente), lanciato dalla scheda KPI. Solo l'amministratore. */
+exports.waKpiBackfill = onCall({ ...OPTS, timeoutSeconds: 1800, memory: '1GiB' }, async (req) => {
+  if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
+  const uid = ADMIN_UID.value(); const log = []; let s = null;
+  try {
+    const meta = await fs.collection('operatorData').doc(uid + '_vip_meta').get();
+    const labels = (meta.exists && meta.data().meta && meta.data().meta.labels) || {};
+    s = await login(log);
+    const r = await KPI.syncKpi(s, uid, labels, log, { max: 60, budgetMs: 1500000 });
+    return { ok: true, ...r, log };
+  } catch (e) { logger.error('kpi backfill', e); return { ok: false, error: String(e.message || e), log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
 
@@ -888,7 +916,7 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
     }
     if (d.api) { /* chiamata diretta a un endpoint */
       const r = await s.api(d.api, d.params || {}, d.ref || 'conti.jsp');
-      const txt = JSON.stringify(r); out.len = txt.length; out.sample = txt.slice(0, 6000);
+      const txt = JSON.stringify(r); out.len = txt.length; out.sample = txt.slice(0, Math.min(+d.max || 6000, 60000));
       const i = txt.toUpperCase().indexOf('PTLF'); out.ptlfAt = i; if (i >= 0) out.ptlfCtx = txt.slice(Math.max(0, i - 1500), i + 1500);
       return out;
     }

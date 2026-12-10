@@ -433,6 +433,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 
 <div class="tabs">
   <button class="tab active" onclick="switchTab('overview',this)" data-i18n="tabOverview">📊 Overview</button>
+  <button class="tab" onclick="switchTab('kpi',this)">📈 KPI</button>
   <button class="tab" onclick="switchTab('affiliati',this)" data-i18n="tabAffiliati">👥 Affiliati</button>
   <button class="tab" onclick="switchTab('categorie',this)" data-i18n="tabCategorie">🎰 Categorie</button>
   <button class="tab" onclick="switchTab('operatori',this)" data-i18n="tabOperatori">🏆 Operatori</button>
@@ -447,6 +448,11 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   <!-- OVERVIEW -->
   <div id="tab-overview" class="panel active">
     <div id="home"></div>
+  </div>
+
+  <!-- KPI -->
+  <div id="tab-kpi" class="panel">
+    <div id="kpi-root"></div>
   </div>
 
   <!-- AFFILIATI -->
@@ -1074,6 +1080,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <label class="hide-inactive-toggle"><input type="checkbox" value="pnl"> <span data-i18n="tabPnl">💰 P&L</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="investimenti"> <span>🏗️ Investimenti</span></label>
             <label class="hide-inactive-toggle"><input type="checkbox" value="vip"> <span>⭐ VIP</span></label>
+            <label class="hide-inactive-toggle"><input type="checkbox" value="kpi"> <span>📈 KPI</span></label>
           </div>
         </div>
         <button class="btn-confirm" onclick="createNewUser()" data-i18n="creaUtente">✓ Crea utente</button>
@@ -3212,7 +3219,7 @@ function renderHome(){
   const el=document.getElementById('home'); if(!el) return;
   const ys=new Date(); ys.setDate(ys.getDate()-1);
   const cards=[];
-  [['affiliati',homeAff],['categorie',homeCat],['vip',homeVip],['pnl',homePnl],['operatori',homeOp]].forEach(function(x){ if(homeTabOk(x[0])){ try{ cards.push(x[1]()); }catch(e){ console.warn('[home]',x[0],e); } } });
+  [['kpi',homeKpi],['affiliati',homeAff],['categorie',homeCat],['vip',homeVip],['pnl',homePnl],['operatori',homeOp]].forEach(function(x){ if(homeTabOk(x[0])){ try{ cards.push(x[1]()); }catch(e){ console.warn('[home]',x[0],e); } } });
   el.innerHTML='<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px"><div style="font-size:18px;font-weight:800">🏠 Situazione a colpo d\'occhio</div><div style="font-size:12px;color:var(--text3)">dati fino a ieri, '+ys.toLocaleDateString('it-IT')+' · clic su «Apri» per la sezione completa</div></div>'+
     (cards.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px">'+cards.join('')+'</div>':homeEmpty('Nessuna sezione disponibile per questo account.'));
   /* i dati arrivano in momenti diversi: ridisegna finché non ci sono tutti (max ~30 s) */
@@ -3227,6 +3234,7 @@ function switchTab(name,btn){
   document.getElementById('tab-'+name).classList.add('active');
   btn.classList.add('active');
   if(name==='overview')renderHome();
+  if(name==='kpi')renderKpi();
   if(name==='affiliati'){ affAiOpen=false; afSubTab(afSub); }
   if(name==='categorie')renderCategorie();
   if(name==='operatori')renderOperatori();
@@ -7319,7 +7327,8 @@ function applyTabPermissions(){
     operatori: "switchTab('operatori'",
     pnl:       "switchTab('pnl'",
     investimenti: "switchTab('investimenti'",
-    vip:       "switchTab('vip'"
+    vip:       "switchTab('vip'",
+    kpi:       "switchTab('kpi'"
   };
   document.querySelectorAll('.tabs .tab').forEach(function(btn){
     const onclick = btn.getAttribute('onclick')||'';
@@ -7430,7 +7439,7 @@ async function changeAdminPassword(){
    once by entering their current password. */
 const UM_TABS = [
   ['overview','📊 Overview'],['affiliati','👥 Affiliati'],['categorie','🎰 Categorie'],['trend','📈 Performance'],
-  ['operatori','🏆 Operatori'],['pnl','💰 P&L'],['investimenti','🏗️ Investimenti'],['vip','⭐ VIP']
+  ['operatori','🏆 Operatori'],['pnl','💰 P&L'],['investimenti','🏗️ Investimenti'],['vip','⭐ VIP'],['kpi','📈 KPI']
 ];
 let umUsers = {};      /* uid -> data */
 let umEditing = null;  /* uid currently open in the editor */
@@ -11596,6 +11605,275 @@ async function pnlAskClaude(){
   try{ S.claude={status:'done', text:await aiClaudeText(prompt)}; }catch(e){ S.claude={status:'error', text:'Errore dall\'API Claude: '+e.message}; }
   if(pnlAiState===S) renderPnl();
 }
+
+/* ═════════ 📈 KPI: report KPI giornaliero (dati dalla sync delle 5:00, documenti operatorData/<uid>_kpi_*) ═════════ */
+const KPI_TAX=0.27; /* imposte stimate sul rake positivo, come il fattore NGR dei VIP (× 0,73) */
+let kpiIdx=null, kpiM={}, kpiLoading=null, kpiErr='', kpiChart=null, kpiBusy=false, kpiMsg='';
+const kpiSt={periodo:'mtd', prodotto:''};
+function kpiUid(){ return (!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : (currentUser&&currentUser.uid); }
+function kpiE(s){ return vipEsc(s); }
+function kpiOk(v){ return v!==null && v!==undefined && v!=='' && isFinite(v); }
+function kpiNf(v,d){ return (+v).toLocaleString('it-IT',{minimumFractionDigits:d||0,maximumFractionDigits:d||0}); }
+function kpiEur(v){ if(!kpiOk(v)) return '—'; const a=Math.abs(v), s=v<0?'−':''; if(a>=1e6) return s+'€'+kpiNf(a/1e6,2)+'M'; if(a>=1e4) return s+'€'+kpiNf(a/1e3,0)+'K'; return s+'€'+kpiNf(a,0); }
+function kpiEurX(v){ return kpiOk(v)?(v<0?'−':'')+'€'+kpiNf(Math.abs(v),2):'—'; }
+function kpiNum(v){ return kpiOk(v)?kpiNf(v,0):'—'; }
+function kpiDec(v){ return kpiOk(v)?kpiNf(v,1):'—'; }
+function kpiPct(v){ return kpiOk(v)?kpiNf(v,1)+'%':'—'; }
+function kpiAdd(d,n){ const x=new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); }
+function kpiHd(d){ const M=currentLang==='en'?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']:['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic']; return (+d.slice(8,10))+' '+M[+d.slice(5,7)-1]; }
+function kpiMl(m){ const M=currentLang==='en'?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']:['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic']; return M[+m.slice(5,7)-1]+' '+m.slice(0,4); }
+function kpiPrevM(m,n){ if(n==null) n=1; const d=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1-n,1)); return d.toISOString().slice(0,7); }
+function kpiNextM(m,n){ return kpiPrevM(m,-(n==null?1:n)); }
+
+async function kpiLoad(force){
+  if(kpiLoading && !force) return kpiLoading;
+  kpiLoading=(async function(){
+    kpiErr='';
+    try{
+      const col=fbDb.collection('operatorData'), uid=kpiUid();
+      const ix=await col.doc(uid+'_kpi_index').get(); kpiIdx=ix.exists?ix.data():null;
+      if(!kpiIdx||!kpiIdx.asOf){ kpiM={}; return; }
+      const last=kpiIdx.asOf.slice(0,7), want=[]; for(let i=0;i<8;i++) want.push(kpiPrevM(last,i));
+      const have=new Set(kpiIdx.months||[]);
+      const docs=await Promise.all(want.filter(function(m){ return have.has(m); }).map(function(m){ return col.doc(uid+'_kpi_m_'+m).get(); }));
+      kpiM={}; docs.forEach(function(d){ if(d.exists){ const x=d.data(); kpiM[x.month]=x; } });
+    }catch(e){ console.warn('[kpi]',e); kpiErr=String(e.message||e); }
+  })();
+  return kpiLoading;
+}
+function kpiDay(d){ const m=kpiM[d.slice(0,7)]; return m&&m.days?m.days[d]:null; }
+function kpiCats(){ const s=new Set(); Object.values(kpiM).forEach(function(m){ Object.values(m.days||{}).forEach(function(x){ Object.keys(x.p||{}).forEach(function(c){ s.add(c); }); }); }); return Array.from(s).sort(); }
+
+function kpiWin(maxD,p){
+  let c,q;
+  if(p==='ieri'){ c=[maxD,maxD]; q=[kpiAdd(maxD,-7),kpiAdd(maxD,-7)]; }
+  else if(p==='7g'){ c=[kpiAdd(maxD,-6),maxD]; q=[kpiAdd(maxD,-13),kpiAdd(maxD,-7)]; }
+  else if(p==='30g'){ c=[kpiAdd(maxD,-29),maxD]; q=[kpiAdd(maxD,-59),kpiAdd(maxD,-30)]; }
+  else { const m=maxD.slice(0,7), pm=kpiPrevM(m), last=new Date(Date.UTC(+pm.slice(0,4),+pm.slice(5,7),0)).getUTCDate();
+    c=[m+'-01',maxD]; q=[pm+'-01',pm+'-'+String(Math.min(+maxD.slice(8,10),last)).padStart(2,'0')]; }
+  const lab=function(r){ return r[0]===r[1]?kpiHd(r[0]):kpiHd(r[0])+' – '+kpiHd(r[1]); };
+  return {cur:c, prev:q, label:lab(c)+' vs '+lab(q)};
+}
+function kpiAgg(r,prod){
+  const o={turnover:0,vincite:0,rake:0,bonus:0,imposte:0,giocate:0,att:0,reg:0,ftd:0,ftdAmt:0,dep:0,nDep:0,wd:0,nWd:0,days:0,need:0,ch:{}};
+  for(let d=r[0]; d<=r[1]; d=kpiAdd(d,1)){
+    o.need++; const x=kpiDay(d); if(!x) continue; o.days++;
+    let dr=0, datt=0;
+    Object.keys(x.p||{}).forEach(function(c){ if(prod&&c!==prod) return; const v=x.p[c]; o.turnover+=v[0]; o.vincite+=v[1]; dr+=v[2]; o.bonus+=v[3]; datt+=v[4]; o.giocate+=v[5]; });
+    o.rake+=dr; o.imposte+=Math.max(0,dr)*KPI_TAX; o.att+=prod?datt:(x.u||0);
+    o.reg+=x.reg||0; o.ftd+=x.ftd||0; o.ftdAmt+=x.ftdAmt||0;
+    if(x.dep){ o.dep+=x.dep[0]; o.nDep+=x.dep[1]; } if(x.wd){ o.wd+=x.wd[0]; o.nWd+=x.wd[1]; }
+    Object.keys(x.ch||{}).forEach(function(k){ const a=o.ch[k]||(o.ch[k]=[0,0]); a[0]+=x.ch[k][0]; a[1]+=x.ch[k][1]; });
+  }
+  if(!o.days) return null;
+  o.ngr=o.rake-o.bonus-o.imposte;
+  o.hold=o.turnover?o.rake/o.turnover*100:null; o.bonus_rake=o.rake>0?o.bonus/o.rake*100:null; o.ngr_rake=o.rake>0?o.ngr/o.rake*100:null;
+  o.attivi_medi=o.att/o.days; o.turnover_attivo=o.att?o.turnover/o.att:null; o.rake_attivo=o.att?o.rake/o.att:null; o.arpu=o.att?o.ngr/o.att:null;
+  o.giocate_attivo=o.att?o.giocate/o.att:null; o.ticket=o.giocate?o.turnover/o.giocate:null;
+  o.conv=o.reg?o.ftd/o.reg*100:null; o.ftd_medio=o.ftd?o.ftdAmt/o.ftd:null;
+  o.dep_netti=o.dep-o.wd; o.dep_medio=o.nDep?o.dep/o.nDep:null;
+  return o;
+}
+const KPI_PP=new Set(['hold','bonus_rake','ngr_rake','conv']);
+const KPI_BAD_UP=new Set(['vincite','bonus','bonus_rake','imposte','wd']);
+function kpiDelta(k,a,b){
+  if(!a||!b||!kpiOk(a[k])||!kpiOk(b[k])) return '<span style="color:var(--text3)">—</span>';
+  let v, u; if(KPI_PP.has(k)){ v=a[k]-b[k]; u=' pp'; } else { if(!b[k]) return '<span style="color:var(--text3)">—</span>'; v=(a[k]-b[k])/Math.abs(b[k])*100; u='%'; }
+  const good=(v>0)!==KPI_BAD_UP.has(k);
+  return '<span style="font-weight:700;color:'+(v===0?'var(--text3)':good?'#4ade80':'#f87171')+'">'+(v>0?'▲ +':v<0?'▼ ':'± ')+kpiNf(Math.abs(v),1)+u+'</span>';
+}
+function kpiTile(id,lbl,val,delta,sub){ return '<div class="kpi-card" id="'+id+'"><div class="kpi-label">'+lbl+'</div><div class="kpi-value">'+val+'</div><div class="kpi-delta">'+(delta||'')+'</div>'+(sub?'<div class="kpi-sub">'+sub+'</div>':'')+'</div>'; }
+function kpiNa(id,lbl,why){ return '<div class="kpi-card" id="'+id+'" style="opacity:.6"><div class="kpi-label">'+lbl+'</div><div class="kpi-value" style="color:var(--text3)">n.d.</div><div class="kpi-sub">'+why+'</div></div>'; }
+function kpiSec(id,title,note,body){ return '<section id="'+id+'" style="margin-bottom:22px"><div style="font-size:14px;font-weight:800;letter-spacing:.04em;margin-bottom:4px">'+title+'</div>'+(note?'<div style="font-size:11px;color:var(--text3);margin-bottom:10px">'+note+'</div>':'<div style="height:8px"></div>')+body+'</section>'; }
+function kpiTable(head,rows,flag){
+  return '<div class="table-wrap" style="overflow-x:auto"><table style="font-size:12.5px"><thead><tr>'+head.map(function(h,i){ return '<th style="cursor:default'+(i?';text-align:right':'')+'">'+h+'</th>'; }).join('')+'</tr></thead><tbody>'+
+    (rows.length?rows.map(function(r,ri){ return '<tr'+(flag&&flag[ri]?' style="background:rgba(245,158,11,.10)"':'')+'>'+r.map(function(c,i){ return '<td'+(i?' style="text-align:right"':'')+'>'+c+'</td>'; }).join('')+'</tr>'; }).join(''):'<tr><td colspan="'+head.length+'" style="color:var(--text3)">'+tL('Nessun dato nel periodo.','No data in the period.')+'</td></tr>')+'</tbody></table></div>';
+}
+function kpiNeg(v,f){ return '<span'+(v<0?' style="color:#f87171"':'')+'>'+f(v)+'</span>'; }
+
+/* coorti FTD: dimensione = conti con primo deposito nel mese che hanno giocato nel mese; Mn = attivi nel mese n dopo; LTV parziale = NGR cumulato / dimensione */
+function kpiCohorts(){
+  const months=Object.keys(kpiM).sort(); if(!months.length) return [];
+  const last=months[months.length-1], out=[];
+  months.forEach(function(c){
+    const base=kpiM[c].coh&&kpiM[c].coh[c]; if(!base||!base[0]) return;
+    const row={coorte:c, ftd:base[0], m:[], ltv:0, partial:kpiPartial(c)};
+    let ngr=base[1];
+    for(let n=1;n<=5;n++){ const mm=kpiNextM(c,n); if(mm>last){ row.m.push(null); continue; } const x=kpiM[mm]&&kpiM[mm].coh&&kpiM[mm].coh[c]; row.m.push(x?x[0]/base[0]*100:(kpiM[mm]?0:null)); if(x) ngr+=x[1]; }
+    row.ltv=ngr/base[0]; out.push(row);
+  });
+  return out.slice(-6);
+}
+function kpiPartial(m){ const d=kpiM[m]; if(!d||!d.days) return true; const n=Object.keys(d.days).length; const last=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7),0)).getUTCDate(); const asOf=kpiIdx&&kpiIdx.asOf||''; const need=asOf.slice(0,7)===m?+asOf.slice(8,10):last; return n<need; }
+
+function kpiAlerts(a,b,top){
+  const out=[]; if(!a) return out;
+  const d=function(k){ return b&&b[k]?(a[k]-b[k])/Math.abs(b[k])*100:null; };
+  if(d('rake')!==null&&d('rake')<=-15) out.push(['alto',tL('Ricavi','Revenue'),tL('Rake in calo del ','Rake down ')+kpiNf(-d('rake'),1)+tL('% sul periodo di confronto','% vs comparison period')]);
+  if(d('ngr')!==null&&d('ngr')<=-15) out.push(['alto',tL('Ricavi','Revenue'),tL('NGR in calo del ','NGR down ')+kpiNf(-d('ngr'),1)+tL('% sul periodo di confronto','% vs comparison period')]);
+  if(kpiOk(a.bonus_rake)&&a.bonus_rake>30) out.push(['medio','Bonus',tL('Bonus pari al ','Bonus at ')+kpiNf(a.bonus_rake,1)+tL('% del rake (soglia 30%)','% of rake (threshold 30%)')]);
+  if(d('dep')!==null&&d('dep')<=-20) out.push(['medio',tL('Pagamenti','Payments'),tL('Depositi in calo del ','Deposits down ')+kpiNf(-d('dep'),1)+'%']);
+  if(d('ftd')!==null&&d('ftd')<=-25) out.push(['medio',tL('Acquisizione','Acquisition'),tL('FTD in calo del ','FTDs down ')+kpiNf(-d('ftd'),1)+'%']);
+  const ab=(top||[]).filter(function(r){ return r.rake>0&&r.bonus/r.rake*100>40; });
+  if(ab.length) out.push(['medio','Bonus',ab.length+tL(' top giocatori con bonus oltre il 40% del rake: ',' top players with bonus above 40% of rake: ')+ab.map(function(r){ return r.nick||r.id; }).join(', ')]);
+  const neg=(top||[]).filter(function(r){ return r.rake<0; });
+  if(neg.length) out.push(['medio',tL('Rischio','Risk'),neg.length+tL(' top giocatori in vincita nel mese: ',' top players winning this month: ')+neg.map(function(r){ return r.nick||r.id; }).join(', ')]);
+  return out;
+}
+
+async function kpiBackfill(){
+  if(kpiBusy) return; kpiBusy=true; kpiMsg=tL('Recupero dello storico in corso: può durare fino a 30 minuti, puoi continuare a usare il Tracker…','Loading history: this can take up to 30 minutes, you can keep using the Tracker…'); renderKpi();
+  try{
+    const fn=firebase.app().functions('europe-west8').httpsCallable('waKpiBackfill',{timeout:1800000});
+    const r=(await fn({})).data||{};
+    kpiMsg=r.ok?(tL('Recuperati ','Loaded ')+(r.days||[]).length+tL(' giorni',' days')+(r.left?tL(' · ne mancano ancora ',' · still missing ')+r.left+tL(': premi di nuovo «Recupera storico»',': press «Load history» again'):tL(' · storico completo',' · history complete'))):(tL('Errore: ','Error: ')+(r.error||'?'));
+  }catch(e){ kpiMsg=tL('Errore: ','Error: ')+(e.message||e); }
+  kpiBusy=false; await kpiLoad(true); renderKpi();
+}
+function kpiSet(k,v){ kpiSt[k]=v; renderKpi(); }
+
+async function renderKpi(){
+  const el=document.getElementById('kpi-root'); if(!el) return;
+  if(!kpiIdx&&!kpiErr){ el.innerHTML='<div style="color:var(--text3);padding:20px">'+tL('Caricamento…','Loading…')+'</div>'; await kpiLoad(); }
+  const adminBar=isAdminUser?'<button type="button" class="header-btn" onclick="kpiBackfill()"'+(kpiBusy?' disabled':'')+' style="white-space:nowrap">'+(kpiBusy?'⏳ ':'↻ ')+tL('Recupera storico','Load history')+'</button>':'';
+  if(kpiErr){ el.innerHTML='<div class="chart-card" style="padding:18px;color:#f87171">'+tL('Dati KPI non caricati: ','KPI data not loaded: ')+kpiE(kpiErr)+'</div>'; return; }
+  if(!kpiIdx||!kpiIdx.asOf||!Object.keys(kpiM).length){
+    el.innerHTML='<div class="chart-card" style="padding:22px"><div style="font-size:15px;font-weight:800;margin-bottom:6px">📈 '+tL('Report KPI','KPI report')+'</div><div style="color:var(--text3);font-size:13px;line-height:1.6">'+
+      tL('Nessun dato ancora. I KPI arrivano con la sincronizzazione automatica delle 5:00 (dati fino a ieri).','No data yet. KPIs arrive with the automatic 5:00 sync (data up to yesterday).')+
+      (isAdminUser?'<br>'+tL('Puoi anche caricare subito lo storico degli ultimi mesi:','You can also load the history of recent months now:'):'')+'</div>'+
+      (adminBar?'<div style="margin-top:12px">'+adminBar+'</div>':'')+(kpiMsg?'<div style="font-size:12px;color:var(--text3);margin-top:8px">'+kpiE(kpiMsg)+'</div>':'')+'</div>';
+    return;
+  }
+  const maxD=kpiIdx.asOf, prod=kpiSt.prodotto, w=kpiWin(maxD,kpiSt.periodo);
+  const a=kpiAgg(w.cur,prod), b=kpiAgg(w.prev,prod);
+  const curM=kpiM[maxD.slice(0,7)]||{}; const top=curM.top||[];
+  const cats=kpiCats();
+  const nDays=(kpiIdx.days||[]).length, first=(kpiIdx.days||[])[0];
+  const missCur=a&&a.days<a.need, missPrev=!b||b.days<b.need;
+  const opt=function(v,l,cur){ return '<option value="'+kpiE(v)+'"'+(v===cur?' selected':'')+'>'+kpiE(l)+'</option>'; };
+  let h='<div class="chart-card" style="padding:16px 20px;margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">'+
+    '<div><label class="field-label">'+tL('Periodo','Period')+'</label><select class="tbl-select" onchange="kpiSet(\'periodo\',this.value)">'+
+      opt('ieri',tL('Ieri (vs stesso giorno sett. prec.)','Yesterday (vs same day last week)'),kpiSt.periodo)+opt('7g',tL('Ultimi 7 giorni','Last 7 days'),kpiSt.periodo)+
+      opt('mtd',tL('Mese in corso (vs stessi giorni mese prec.)','Month to date (vs same days last month)'),kpiSt.periodo)+opt('30g',tL('Ultimi 30 giorni','Last 30 days'),kpiSt.periodo)+'</select></div>'+
+    '<div><label class="field-label">'+tL('Prodotto (ricavi e utenti)','Product (revenue and users)')+'</label><select class="tbl-select" onchange="kpiSet(\'prodotto\',this.value)">'+opt('',tL('Tutti i prodotti','All products'),prod)+cats.map(function(c){ return opt(c,c,prod); }).join('')+'</select></div>'+
+    (adminBar?'<div>'+adminBar+'</div>':'')+
+    '<div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center;text-align:right">'+tL('Fonte: webanagrafica · aggiornamento ogni giorno alle 5:00','Source: webanagrafica · updated daily at 5:00')+'<br>'+tL('Ultimo giorno: ','Last day: ')+'<b>'+kpiHd(maxD)+' '+maxD.slice(0,4)+'</b> · '+nDays+tL(' giorni nello storico dal ',' days of history since ')+(first?kpiHd(first)+' '+first.slice(0,4):'—')+'</div>'+
+  '</div>'+(kpiMsg?'<div style="font-size:12px;color:var(--text3);margin-top:8px">'+kpiE(kpiMsg)+'</div>':'')+
+  ((missCur||missPrev)?'<div style="font-size:11.5px;color:#f59e0b;margin-top:8px">⚠ '+tL('Storico incompleto per il periodo scelto','History incomplete for the selected period')+(missPrev?tL(' o per quello di confronto',' or the comparison period'):'')+tL(': le variazioni non sono affidabili finché lo storico non è completo.',': changes are not reliable until history is complete.')+'</div>':'')+
+  '</div>';
+  if(!a){ el.innerHTML=h+'<div class="chart-card" style="padding:18px;color:var(--text3)">'+tL('Nessun dato per il periodo scelto.','No data for the selected period.')+'</div>'; return; }
+
+  h+='<div style="font-size:13px;line-height:1.6;margin-bottom:16px" id="kpi-sintesi">'+tL('Periodo ','Period ')+'<b>'+w.label+'</b>: rake <b>'+kpiEur(a.rake)+'</b> ('+kpiDelta('rake',a,b)+'), NGR <b>'+kpiEur(a.ngr)+'</b>, <b>'+kpiNum(a.ftd)+'</b> FTD'+(kpiOk(a.conv)?tL(', conversione registrazione → FTD ',', registration → FTD conversion ')+'<b>'+kpiPct(a.conv)+'</b>':'')+'.</div>';
+
+  const al=kpiAlerts(a,b,top);
+  h+=kpiSec('kpi-anomalie',tL('Da guardare oggi','To look at today'),'','<div style="display:flex;flex-direction:column;gap:6px">'+(al.length?al.map(function(x){ return '<div style="padding:8px 12px;border-radius:8px;border-left:3px solid '+(x[0]==='alto'?'#ef4444':'#f59e0b')+';background:'+(x[0]==='alto'?'rgba(239,68,68,.08)':'rgba(245,158,11,.08)')+';font-size:12.5px"><span style="font-size:11px;color:var(--text3);margin-right:8px">'+kpiE(x[1])+'</span>'+kpiE(x[2])+'</div>'; }).join(''):'<div style="padding:8px 12px;border-radius:8px;border-left:3px solid #4ade80;background:rgba(74,222,128,.08);font-size:12.5px">'+tL('Nessuna soglia superata nel periodo.','No threshold exceeded in the period.')+'</div>')+'</div>');
+
+  h+=kpiSec('kpi-ricavi',tL('Ricavi e margine','Revenue and margin'),tL('Variazione rispetto al periodo di confronto; per i rapporti è in punti percentuali (pp). Il rake è il ricavo lordo (GGR) come nel P&L.','Change vs comparison period; for ratios in percentage points (pp). Rake is gross revenue (GGR) as in the P&L.'),
+    '<div class="kpi-grid" style="margin-bottom:0">'+
+    kpiTile('kpi-t-turnover',tL('Turnover (giocato)','Turnover'),kpiEur(a.turnover),kpiDelta('turnover',a,b))+
+    kpiTile('kpi-t-vincite',tL('Vincite','Winnings'),kpiEur(a.vincite),kpiDelta('vincite',a,b))+
+    kpiTile('kpi-t-rake','Rake / GGR',kpiEur(a.rake),kpiDelta('rake',a,b))+
+    kpiTile('kpi-t-hold',tL('Margine (rake / turnover)','Margin (rake / turnover)'),kpiPct(a.hold),kpiDelta('hold',a,b))+
+    kpiTile('kpi-t-bonus',tL('Costo bonus','Bonus cost'),kpiEur(a.bonus),kpiDelta('bonus',a,b))+
+    kpiTile('kpi-t-bonus-rake','Bonus / rake',kpiPct(a.bonus_rake),kpiDelta('bonus_rake',a,b))+
+    kpiTile('kpi-t-imposte',tL('Imposte (stima)','Taxes (estimate)'),kpiEur(a.imposte),kpiDelta('imposte',a,b),tL('27% del rake positivo','27% of positive rake'))+
+    kpiTile('kpi-t-ngr','NGR',kpiEur(a.ngr),kpiDelta('ngr',a,b))+
+    kpiTile('kpi-t-ngr-rake','NGR / rake',kpiPct(a.ngr_rake),kpiDelta('ngr_rake',a,b))+'</div>');
+
+  h+=kpiSec('kpi-andamento',tL('Rake e NGR giornalieri','Daily rake and NGR'),tL('Ultimi 60 giorni','Last 60 days')+(prod?' · '+kpiE(prod):''),'<div class="chart-card" style="padding:14px 16px"><div style="position:relative;height:260px"><canvas id="kpi-chart"></canvas></div></div>');
+
+  /* ricavi per prodotto nel periodo */
+  const pc={}; for(let d=w.cur[0]; d<=w.cur[1]; d=kpiAdd(d,1)){ const x=kpiDay(d); if(!x) continue; Object.keys(x.p||{}).forEach(function(c){ const o=pc[c]||(pc[c]=[0,0,0,0]); const v=x.p[c]; o[0]+=v[0]; o[1]+=v[2]; o[2]+=v[3]; o[3]+=Math.max(0,v[2])*KPI_TAX; }); }
+  const totR=Object.values(pc).reduce(function(s,o){ return s+o[1]; },0);
+  const pr=Object.keys(pc).sort(function(x,y){ return pc[y][1]-pc[x][1]; }).map(function(c){ const o=pc[c], n=o[1]-o[2]-o[3];
+    return [kpiE(c),kpiEur(o[0]),kpiNeg(o[1],kpiEur),kpiPct(totR?o[1]/totR*100:null),kpiNeg(o[0]?o[1]/o[0]*100:null,kpiPct),kpiEur(o[2]),kpiPct(o[1]>0?o[2]/o[1]*100:null),kpiNeg(n,kpiEur)]; });
+  h+=kpiSec('kpi-prodotti',tL('Ricavi per prodotto nel periodo','Revenue by product in the period'),'',kpiTable([tL('Prodotto','Product'),'Turnover','Rake',tL('Quota rake','Rake share'),tL('Margine','Margin'),'Bonus','Bonus / rake','NGR'],pr));
+
+  h+=kpiSec('kpi-utenti',tL('Utenti e valore per utente','Users and value per user'),tL('Valori per attivo calcolati su attivi giornalieri (un conto attivo in 3 giorni conta 3 volte).','Per-active values use daily actives (an account active on 3 days counts 3 times).'),
+    '<div class="kpi-grid" style="margin-bottom:0">'+
+    kpiTile('kpi-t-attivi',tL('Attivi medi al giorno','Average daily actives'),kpiNum(a.attivi_medi),kpiDelta('attivi_medi',a,b))+
+    kpiTile('kpi-t-turn-att',tL('Turnover per attivo/giorno','Turnover per active/day'),kpiEurX(a.turnover_attivo),kpiDelta('turnover_attivo',a,b))+
+    kpiTile('kpi-t-rake-att',tL('ARPU lordo (rake per attivo/giorno)','Gross ARPU (rake per active/day)'),kpiEurX(a.rake_attivo),kpiDelta('rake_attivo',a,b))+
+    kpiTile('kpi-t-arpu',tL('ARPU netto (NGR per attivo/giorno)','Net ARPU (NGR per active/day)'),kpiEurX(a.arpu),kpiDelta('arpu',a,b))+
+    kpiTile('kpi-t-giocate',tL('Giocate','Bets'),kpiNum(a.giocate),kpiDelta('giocate',a,b))+
+    kpiTile('kpi-t-ticket',tL('Ticket medio (giocato per giocata)','Average ticket (stake per bet)'),kpiEurX(a.ticket),kpiDelta('ticket',a,b))+
+    kpiTile('kpi-t-gioc-att',tL('Giocate per attivo/giorno','Bets per active/day'),kpiDec(a.giocate_attivo),kpiDelta('giocate_attivo',a,b))+
+    kpiTile('kpi-t-conc',tL('Quota rake del mese dai top 25','Month rake share of top 25'),kpiPct(curM.conc),'',tL('dipendenza dai grandi giocatori','reliance on big players'))+'</div>');
+
+  const chRows=Object.keys(a.ch).sort(function(x,y){ return a.ch[y][0]-a.ch[x][0]; }).map(function(k){ const v=a.ch[k]; return [kpiE(k),kpiNum(v[0]),kpiNum(v[1]),kpiPct(v[0]?v[1]/v[0]*100:null)]; });
+  h+=kpiSec('kpi-acquisizione',tL('Acquisizione','Acquisition'),tL('Totali di conto: non cambiano con il filtro prodotto. Registrazioni e FTD contano i conti che nel giorno hanno giocato o depositato.','Account totals: not affected by the product filter. Registrations and FTDs count accounts that played or deposited that day.'),
+    '<div class="kpi-grid">'+
+    kpiTile('kpi-t-reg',tL('Registrazioni','Registrations'),kpiNum(a.reg),kpiDelta('reg',a,b))+
+    kpiTile('kpi-t-ftd','FTD',kpiNum(a.ftd),kpiDelta('ftd',a,b))+
+    kpiTile('kpi-t-conv',tL('Conversione reg → FTD','Reg → FTD conversion'),kpiPct(a.conv),kpiDelta('conv',a,b))+
+    kpiTile('kpi-t-ftd-medio',tL('Primo deposito medio','Average first deposit'),kpiEurX(a.ftd_medio),kpiDelta('ftd_medio',a,b))+
+    kpiNa('kpi-t-kyc',tL('Conti con documento validato','Accounts with validated ID'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-cac',tL('Costo per FTD (CAC)','Cost per FTD (CAC)'),tL('servono i costi per canale','needs costs by channel'))+'</div>'+
+    '<div style="font-size:12px;font-weight:700;margin:4px 0 8px">'+tL('Per canale nel periodo','By channel in the period')+'</div>'+kpiTable([tL('Canale','Channel'),tL('Registrazioni','Registrations'),'FTD',tL('Conversione','Conversion')],chRows));
+
+  const coh=kpiCohorts();
+  const heat=function(v){ return v===null?'<span style="color:var(--text3)">—</span>':'<span style="display:inline-block;min-width:48px;padding:2px 6px;border-radius:4px;background:rgba(74,222,128,'+(Math.min(v,60)/60*0.45).toFixed(2)+')">'+kpiPct(v)+'</span>'; };
+  h+=kpiSec('kpi-retention',tL('Retention per coorte di FTD','Retention by FTD cohort'),tL('% dei conti della coorte (primo deposito nel mese) ancora attivi nel mese 1, 2, 3… dopo. LTV parziale = NGR cumulato per FTD finora. * mese con storico incompleto.','% of cohort accounts (first deposit in the month) still active in month 1, 2, 3… after. Partial LTV = cumulative NGR per FTD so far. * month with incomplete history.'),
+    kpiTable([tL('Coorte','Cohort'),'FTD','M1','M2','M3','M4','M5',tL('LTV parziale','Partial LTV')],coh.map(function(r){ return [kpiMl(r.coorte)+(r.partial?' *':''),kpiNum(r.ftd)].concat(r.m.map(heat)).concat([kpiEurX(r.ltv)]); })));
+
+  h+=kpiSec('kpi-pagamenti',tL('Pagamenti','Payments'),'','<div class="kpi-grid" style="margin-bottom:0">'+
+    kpiTile('kpi-t-dep',tL('Depositi','Deposits'),kpiEur(a.dep),kpiDelta('dep',a,b))+
+    kpiTile('kpi-t-wd',tL('Prelievi','Withdrawals'),kpiEur(a.wd),kpiDelta('wd',a,b))+
+    kpiTile('kpi-t-net',tL('Depositi netti','Net deposits'),kpiNeg(a.dep_netti,kpiEur),kpiDelta('dep_netti',a,b))+
+    kpiTile('kpi-t-dep-medio',tL('Deposito medio','Average deposit'),kpiEurX(a.dep_medio),kpiDelta('dep_medio',a,b))+
+    kpiNa('kpi-t-falliti',tL('Depositi falliti','Failed deposits'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-pendenti',tL('Prelievi in attesa','Pending withdrawals'),tL('fonte da collegare','source to connect'))+'</div>');
+
+  h+=kpiSec('kpi-compliance',tL('Compliance e gioco responsabile','Compliance and responsible gaming'),tL('Queste fonti non sono ancora lette dalla sincronizzazione: le colleghiamo nel prossimo passo.','These sources are not read by the sync yet: we connect them in the next step.'),'<div class="kpi-grid" style="margin-bottom:0">'+
+    kpiNa('kpi-t-autoescl',tL('Autoesclusioni','Self-exclusions'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-limiti',tL('Limiti di deposito impostati','Deposit limits set'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-aml',tL('Alert AML','AML alerts'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-reclami',tL('Reclami','Complaints'),tL('fonte da collegare','source to connect'))+
+    kpiNa('kpi-t-sport',tL('Margine per sport (prematch/live)','Margin by sport (prematch/live)'),tL('fonte da collegare','source to connect'))+'</div>');
+
+  const vipLab=function(r){ const l=r.lab||((typeof vipMeta!=='undefined'&&vipMeta&&vipMeta.labels)?vipMeta.labels[r.id]:''); return l?kpiE(l):'<span style="color:var(--text3)">—</span>'; };
+  h+=kpiSec('kpi-top',tL('Top 25 giocatori per rake, ','Top 25 players by rake, ')+kpiMl(maxD.slice(0,7)),tL('Evidenziati: bonus oltre il 40% del rake oppure rake negativo (giocatore in vincita).','Highlighted: bonus above 40% of rake or negative rake (winning player).'),
+    kpiTable([tL('Conto','Account'),'Nickname',tL('Etichetta','Label'),tL('Prodotto','Product'),'Turnover','Rake','Bonus','Bonus / rake',tL('Depositi','Deposits')],
+      top.map(function(r){ return [kpiE(r.id),kpiE(r.nick||''),vipLab(r),kpiE(r.main==='Sport'?'Sport':tL('Casinò e altri','Casino and others')),kpiEur(r.turn),kpiNeg(r.rake,kpiEur),kpiEur(r.bonus),kpiPct(r.rake>0?r.bonus/r.rake*100:null),kpiEur(r.dep)]; }),
+      top.map(function(r){ return r.rake<0||(r.rake>0&&r.bonus/r.rake*100>40); })));
+
+  h+='<details id="kpi-definizioni" class="chart-card" style="padding:14px 18px;font-size:12.5px;line-height:1.6"><summary style="cursor:pointer;font-weight:700">'+tL('Definizioni delle KPI','KPI definitions')+'</summary><dl style="display:grid;grid-template-columns:minmax(140px,max-content) 1fr;gap:4px 14px;margin:10px 0 0">'+
+    [[tL('Turnover','Turnover'),tL('Totale giocato, da statistica giochi (padre + categoria) delle tre skin.','Total staked, from the games statistic (parent + category) of the three skins.')],
+     ['Rake / GGR',tL('Ricavo lordo come nella scheda Affiliati e nel P&L (giocato − vinto − rimborsi; per poker e giochi a torneo il rake).','Gross revenue as in Affiliates and the P&L (staked − won − refunds; for poker and tournaments the rake).')],
+     [tL('Imposte (stima)','Taxes (estimate)'),tL('27% del rake positivo di ogni giorno, come il fattore NGR dei VIP (× 0,73). Da sostituire con il calcolo fiscale reale.','27% of each day\'s positive rake, like the VIP NGR factor (× 0.73). To be replaced by the actual tax calculation.')],
+     ['NGR',tL('Rake − bonus − imposte stimate.','Rake − bonus − estimated taxes.')],
+     [tL('Attivi','Actives'),tL('Conti con almeno una giocata nel giorno. Con il filtro prodotto: conti attivi sul prodotto (somma per punto).','Accounts with at least one bet that day. With the product filter: accounts active on the product (sum by point).')],
+     ['ARPU',tL('Ricavo per attivo al giorno: lordo sul rake, netto sull\'NGR.','Revenue per active per day: gross on rake, net on NGR.')],
+     [tL('Registrazioni e FTD','Registrations and FTDs'),tL('Conti creati o al primo deposito nel giorno, tra quelli che nel giorno hanno giocato o depositato. Chi si registra senza fare altro non è contato.','Accounts created or making their first deposit that day, among those that played or deposited that day. Sign-ups doing nothing else are not counted.')],
+     [tL('Canale','Channel'),tL('Rete del conto come negli Affiliati: Marathonbet diretto, affiliati web, Tipster, reti PVR.','Account network as in Affiliates: Marathonbet direct, web affiliates, Tipster, PVR networks.')],
+     [tL('Coorti','Cohorts'),tL('Conti con primo deposito nel mese che hanno giocato nel mese; Mn = quota ancora attiva n mesi dopo.','Accounts with first deposit in the month that played that month; Mn = share still active n months later.')],
+     [tL('Periodo di confronto','Comparison period'),tL('Ieri: stesso giorno della settimana prima. 7 o 30 giorni: i 7 o 30 giorni prima. Mese in corso: gli stessi giorni del mese precedente.','Yesterday: same weekday of the previous week. 7 or 30 days: the previous 7 or 30 days. Month to date: the same days of the previous month.')]]
+    .map(function(x){ return '<dt style="font-weight:700">'+x[0]+'</dt><dd style="margin:0;color:var(--text3)">'+x[1]+'</dd>'; }).join('')+'</dl></details>';
+
+  el.innerHTML=h;
+  kpiDrawChart(maxD,prod);
+}
+function kpiDrawChart(maxD,prod){
+  const cv=document.getElementById('kpi-chart'); if(!cv||typeof Chart==='undefined') return;
+  const lab=[], rk=[], ng=[];
+  for(let d=kpiAdd(maxD,-59); d<=maxD; d=kpiAdd(d,1)){ const x=kpiDay(d); lab.push(kpiHd(d)); if(!x){ rk.push(null); ng.push(null); continue; }
+    let r=0,bo=0; Object.keys(x.p||{}).forEach(function(c){ if(prod&&c!==prod) return; r+=x.p[c][2]; bo+=x.p[c][3]; }); rk.push(Math.round(r)); ng.push(Math.round(r-bo-Math.max(0,r)*KPI_TAX)); }
+  if(kpiChart){ try{ kpiChart.destroy(); }catch(e){} }
+  const tc=getComputedStyle(document.documentElement).getPropertyValue('--text3')||'#64748b';
+  kpiChart=new Chart(cv,{type:'line',data:{labels:lab,datasets:[{label:'Rake',data:rk,borderColor:'#38bdf8',backgroundColor:'rgba(56,189,248,.1)',borderWidth:2,pointRadius:0,tension:.25,spanGaps:false},{label:'NGR',data:ng,borderColor:'#4ade80',borderWidth:2,pointRadius:0,tension:.25,spanGaps:false}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:tc,boxWidth:12}},tooltip:{callbacks:{label:function(c){ return c.dataset.label+': '+kpiEurX(c.parsed.y); }}}},
+      scales:{x:{ticks:{color:tc,maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:tc,callback:function(v){ return kpiEur(v); }},grid:{color:'rgba(148,163,184,.12)'}}}}});
+}
+/* riquadro nella home */
+function homeKpi(){
+  if(!kpiIdx||!kpiIdx.asOf||!Object.keys(kpiM).length){ if(!kpiLoading) kpiLoad().then(homeSoon); return homeCard('kpi','📈','KPI',tL('in attesa dei dati della sincronizzazione delle 5:00','waiting for the 5:00 sync data'),homeEmpty?homeEmpty(tL('Nessun dato KPI ancora.','No KPI data yet.')):''); }
+  const d=kpiIdx.asOf, a=kpiAgg([d,d],''), b=kpiAgg([kpiAdd(d,-7),kpiAdd(d,-7)],'');
+  if(!a) return homeCard('kpi','📈','KPI',kpiHd(d),'');
+  return homeCard('kpi','📈','KPI',tL('Ieri, ','Yesterday, ')+kpiHd(d)+' '+d.slice(0,4)+tL(' · confronto con lo stesso giorno della settimana prima',' · vs same day last week'),
+    homeStats([homeStat('Rake',fe(a.rake),b?homeVar(a.rake,b.rake):''),homeStat('NGR',fe(a.ngr),b?homeVar(a.ngr,b.ngr):'',a.ngr<0?'color:#f87171':''),homeStat(tL('Attivi','Actives'),kpiNum(a.attivi_medi),b?homeVar(a.attivi_medi,b.attivi_medi):'')])+
+    homeStats([homeStat('FTD',kpiNum(a.ftd),b?homeVar(a.ftd,b.ftd):''),homeStat(tL('Depositi','Deposits'),fe(a.dep),b?homeVar(a.dep,b.dep):''),homeStat(tL('Depositi netti','Net deposits'),fe(a.dep_netti),'',a.dep_netti<0?'color:#f87171':'')]));
+}
+
 </script>
 </body>
 </html>
