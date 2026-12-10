@@ -11259,7 +11259,7 @@ async function pnlChatSend(){
     '\n\n=== ANALISI P&L (riepilogo) ===\n'+(ctx||'non disponibile')+
     '\n\n=== DATI GREZZI ===\n'+JSON.stringify(pnlChatData());
   try{
-    const j=await claudeApi({model:VIP_AI.model, max_tokens:4000, system:[{type:'text', text:sys, cache_control:{type:'ephemeral'}}], messages:pnlChat.msgs.map(function(m){ return {role:m.role, content:m.content}; })});
+    const j=await claudeApi({model:VIP_AI.model, max_tokens:4000, thinking:{type:'between_tools'}, system:[{type:'text', text:sys, cache_control:{type:'ephemeral'}}], messages:pnlChat.msgs.map(function(m){ return {role:m.role, content:m.content}; })});
     const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
     if(!txt) throw new Error('risposta vuota');
     pnlChat.msgs.push({role:'assistant', content:txt}); pnlChat.status='';
