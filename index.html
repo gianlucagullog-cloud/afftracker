@@ -904,6 +904,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     </div>
     <div id="vip-ai" style="margin-bottom:16px"></div>
     <div id="vip-bday" style="margin-bottom:16px"></div>
+    <div id="vip-newlab" style="margin-bottom:16px"></div>
     <div id="vip-churnpred" style="margin-bottom:16px"></div>
     <div id="kpi-vip" class="kpi-grid"></div>
     <div id="vip-insights"></div>
@@ -6114,7 +6115,7 @@ function renderVip(){
   })();
 
   vipAiRender(period);
-  if(typeof vipSub==="undefined" || vipSub!=="watch"){ vipChurnRender(period); vipBdayRender(); }
+  if(typeof vipSub==="undefined" || vipSub!=="watch"){ vipChurnRender(period); vipBdayRender(); try{ vipNewRender(); }catch(e){ console.warn('[nuovi VIP]',e); } }
 
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
@@ -6406,6 +6407,69 @@ function vipChurnRender(){
 /* ── 🎂 COMPLEANNI: VIP e conti in Watchlist con compleanno oggi e nei prossimi 7 o 30 giorni.
    La funzione delle 5:00 salva solo giorno e mese (cons.bd = 'MM-DD'). Esclusi gli autoesclusi;
    senza consenso marketing solo auguri personali, nessun bonus. ── */
+/* ── NUOVI VIP: conti che hanno ricevuto (o cambiato) l'etichetta VIP, oggi o nel mese ──
+   Fonte: vipMeta.labelLog {id:{d, to, from}} scritto dalla sync delle 5:00 da quando esiste (vipMeta.labelLogSince).
+   Per i mesi precedenti al registro: confronto tra l'elenco VIP del mese e quello del mese prima. */
+let vipNewOpen=false, vipNewMode='day';
+function vipNewSet(m){ vipNewMode=m; vipNewOpen=true; vipNewRender(); }
+function vipNewToggle(){ vipNewOpen=!vipNewOpen; vipNewRender(); }
+function vipNewToday(){ return afIso(new Date()); }
+function vipNewList(mode, period){
+  const log=(vipMeta&&vipMeta.labelLog)||{}, since=(vipMeta&&vipMeta.labelLogSince)||'';
+  const today=vipNewToday(); const out={}; let removed=0;
+  Object.keys(log).forEach(function(id){ const e=log[id]; if(!e||!e.d) return;
+    const ok = mode==='day' ? e.d===today : e.d.slice(0,7)===period;
+    if(!ok) return; if(!e.to){ removed++; return; } out[id]={id:id, d:e.d, to:e.to, from:e.from||''}; });
+  let estimated=false;
+  if(mode==='month' && (!since || since>period+'-01')){
+    const cur=(vipDb[period]&&vipDb[period].rows)||[]; const pp=afShift(period+'-01',-1).slice(0,7); const prev=(vipDb[pp]&&vipDb[pp].rows)||[];
+    if(cur.length && prev.length){ estimated=true; const pl={}; prev.forEach(function(r){ pl[r.id]=r.label; });
+      cur.forEach(function(r){ if(out[r.id]) return; if(!(r.id in pl)) out[r.id]={id:r.id, d:'', to:r.label, from:''}; else if(pl[r.id]!==r.label) out[r.id]={id:r.id, d:'', to:r.label, from:pl[r.id]}; }); }
+  }
+  const rowsP=(vipDb[period]&&vipDb[period].rows)||[]; const byId={}; rowsP.forEach(function(r){ byId[r.id]=r; });
+  const list=Object.values(out).map(function(x){ const r=byId[x.id]||{}; const m=r.m||{};
+    return Object.assign(x,{nick:r.nick||'', dep:+m.dep||0, ggr:(+m.sGgr||0)+(+m.cGgr||0), bon:(+m.sBon||0)+(+m.cBon||0), inList:!!byId[x.id]}); })
+    .sort(function(a,b){ return (b.d||'').localeCompare(a.d||'') || b.dep-a.dep; });
+  return {list:list, removed:removed, estimated:estimated, since:since};
+}
+function vipNewRender(){
+  const el=document.getElementById('vip-newlab'); if(!el) return;
+  if(!vipMeta||!vipMeta.labels){ el.innerHTML=''; return; }
+  const sel=document.getElementById('vip-period'); const period=((sel&&sel.value)||afYesterday()).slice(0,7);
+  const D=vipNewList('day', afYesterday().slice(0,7)), M=vipNewList('month', period);
+  const curM=period===afYesterday().slice(0,7);
+  const A=vipNewMode==='day'?D:M;
+  const nickH=function(x){ return '<span class="aff-code" style="color:var(--sky)">'+vipEsc(x.nick||('#'+x.id))+'</span>'; };
+  const what=function(x){ return x.from ? '<span style="color:#fbbf24">'+tL('cambio','change')+'</span> <span style="color:var(--text3)">'+vipEsc(x.from)+' →</span> '+vipEsc(x.to) : '<span style="color:#4ade80">'+tL('nuovo','new')+'</span> '+vipEsc(x.to); };
+  const chip=function(t,n,col){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+'">'+t+' '+n+'</span>'; };
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipNewToggle()" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(74,222,128,.13),rgba(74,222,128,.03))">'+
+    '<span style="font-size:11px;color:#86efac;display:inline-block;transition:transform .15s;transform:rotate('+(vipNewOpen?'90':'0')+'deg)">▶</span>'+
+    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🏷️ '+tL('NUOVI VIP','NEW VIPs')+'</span>'+
+    chip(tL('Oggi','Today'), D.list.length, '#4ade80')+chip((curM?tL('Mese','Month'):ml(period)), M.list.length, '#38bdf8')+
+    (M.removed?'<span style="font-size:11px;color:var(--text3)">'+tL('etichetta tolta nel mese: ','label removed this month: ')+M.removed+'</span>':'')+
+    '<span style="flex:1"></span>'+
+    '<button type="button" class="header-btn" onclick="vipNewToggle()" style="padding:4px 12px;font-size:11px;border-color:#4ade80">'+(vipNewOpen?tL('Chiudi ▲','Close ▲'):tL('Apri ▼','Open ▼'))+'</button></div>';
+  let body='';
+  if(vipNewOpen){
+    const seg=function(m,t){ const on=vipNewMode===m; return '<button type="button" class="header-btn" onclick="vipNewSet(\''+m+'\')" style="padding:4px 12px;font-size:11px;'+(on?'border-color:#4ade80;background:rgba(74,222,128,.15);font-weight:700':'')+'">'+t+'</button>'; };
+    const L=A.list;
+    body='<div style="padding:10px 16px 14px;border-top:1px solid var(--border)">'+
+      '<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">'+seg('day',tL('Oggi','Today')+' ('+D.list.length+')')+seg('month',(curM?tL('Mese corrente','Current month'):ml(period))+' ('+M.list.length+')')+'</div>'+
+      (L.length?'<div style="overflow:auto;max-height:420px"><table style="width:100%;font-size:12.5px"><thead><tr><th>'+tL('Data','Date')+'</th><th>'+tL('Conto','Account')+'</th><th>'+tL('Etichetta','Label')+'</th><th class="th-num">'+tL('Depositi mese','Deposits month')+'</th><th class="th-num">'+tL('GGR mese','GGR month')+'</th><th class="th-num">'+tL('Bonus mese','Bonus month')+'</th></tr></thead><tbody>'+
+        L.map(function(x){ return '<tr'+(x.inList?' class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+x.id+'\')"':'')+'>'+
+          '<td style="white-space:nowrap">'+(x.d?drFmt(x.d):'<span style="color:var(--text3)" title="'+tL('stimato dal confronto con l\'elenco del mese prima','estimated by comparing with the previous month list')+'">'+tL('nel mese','in month')+'</span>')+'</td>'+
+          '<td>'+nickH(x)+'<div style="font-size:10px;color:var(--text3)">#'+vipEsc(x.id)+'</div></td><td style="font-size:11.5px">'+what(x)+'</td>'+
+          '<td class="td-num">'+fe(x.dep)+'</td><td class="td-num" style="'+(x.ggr<0?'color:#f87171':'')+'">'+fe(x.ggr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(x.bon)+'</td></tr>'; }).join('')+
+        '</tbody></table></div>'
+        :'<div style="font-size:12px;color:var(--text3)">'+(vipNewMode==='day'?tL('Nessuna nuova etichetta VIP oggi.','No new VIP labels today.'):tL('Nessuna nuova etichetta VIP nel mese.','No new VIP labels this month.'))+'</div>')+
+      '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">'+
+        (A.since?tL('Le nuove etichette sono registrate dall\'aggiornamento automatico delle 5:00 dal ','New labels are recorded by the automatic 5:00 update since ')+drFmt(A.since)+'. ':tL('Le nuove etichette del giorno saranno registrate dal prossimo aggiornamento delle 5:00. ','Daily new labels will be recorded from the next 5:00 update. '))+
+        (A.estimated?tL('Per il mese, i conti senza data sono ricavati confrontando l\'elenco VIP con quello del mese prima.','For the month, accounts without a date come from comparing the VIP list with the previous month.'):'')+
+        ' '+tL('"Cambio" = etichetta cambiata (es. POTENTIAL → VIP). Clic su un conto per la scheda.','"Change" = label changed (e.g. POTENTIAL → VIP). Click an account for its card.')+'</div></div>';
+  }
+  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(74,222,128,.4);border-left:4px solid #4ade80">'+hdr+body+'</div>';
+}
+
 let vipBdayOpen=false, vipBdayDays=7;
 function vipBdaySet(n){ vipBdayDays=n; vipBdayOpen=true; vipBdayRender(); }
 function vipBdayToggle(){ vipBdayOpen=!vipBdayOpen; vipBdayRender(); }

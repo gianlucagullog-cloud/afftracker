@@ -528,7 +528,19 @@ async function syncLabels(s, metaRef, labels, log) {
   const added = Object.keys(next).filter((id) => !labels[id]);
   const removed = Object.keys(labels).filter((id) => !next[id]);
   const changed = Object.keys(next).filter((id) => labels[id] && labels[id] !== next[id]);
-  if (added.length || removed.length || changed.length) await metaRef.update({ 'meta.labels': next });
+  /* registro delle nuove etichette (data in cui la sync le vede): meta.labelLog = {id: {d, to, from}}, ultimi 400 giorni */
+  const { today } = romeDates();
+  const prevSnap = await metaRef.get(); const pm = (prevSnap.exists && prevSnap.data().meta) || {};
+  const logMap = Object.assign({}, pm.labelLog || {});
+  added.forEach((id) => { logMap[id] = { d: today, to: next[id], from: '' }; });
+  changed.forEach((id) => { logMap[id] = { d: today, to: next[id], from: labels[id] }; });
+  removed.forEach((id) => { logMap[id] = { d: today, to: '', from: labels[id] }; });
+  const cut = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  Object.keys(logMap).forEach((id) => { if (!logMap[id] || (logMap[id].d || '') < cut) delete logMap[id]; });
+  const upd = {};
+  if (added.length || removed.length || changed.length) { upd['meta.labels'] = next; upd['meta.labelLog'] = logMap; }
+  if (!pm.labelLogSince) upd['meta.labelLogSince'] = today;
+  if (Object.keys(upd).length) await metaRef.update(upd);
   log.push('etichette: ' + n + ' VIP (+' + added.length + ' nuovi, −' + removed.length + ' tolti, ' + changed.length + ' cambiati)');
   return { labels: next, added, removed, changed, exVip, bdays };
 }
