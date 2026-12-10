@@ -1,0 +1,11 @@
+{
+  "name": "tracker-ai",
+  "private": true,
+  "description": "Proxy lato server verso l'API Anthropic per le analisi AI del Performance Tracker (la chiave resta in Secret Manager)",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

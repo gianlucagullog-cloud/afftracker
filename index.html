@@ -1904,7 +1904,7 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "↻ Richiedi di nuovo":"↻ Ask again",
 "Chiedi a Claude":"Ask Claude",
 "Imposta chiave API Claude":"Set Claude API key",
-"Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d'azione. Usa la stessa chiave delle sezioni VIP e Affiliati, salvata solo in questo browser.":"Sends the summary above (brands, shares and market GGR) to Anthropic and returns an action plan. Uses the same key as the VIP and Affiliates sections, saved only in this browser.",
+"Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d'azione.":"Sends the summary above (brands, shares and market GGR) to Anthropic and returns an action plan.",
 "Errore dall'API Claude:":"Claude API error:",
 "Top 10 operatori per":"Top 10 operators by",
 "(ultimo mese)":"(last month)",
@@ -2622,7 +2622,7 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "Nessun affiliato con rake negativo rilevante.":"No affiliates with relevant negative rake.",
 "🌐 Per rete":"🌐 By network",
 "Rake del mese per rete vs media dei 3 mesi precedenti.":"Month rake by network vs previous 3-month average.",
-"Invia ad Anthropic il riepilogo qui sopra (codici affiliato, reti e importi) e restituisce un piano d'azione. Usa la stessa chiave della sezione VIP, salvata solo in questo browser.":"Sends the summary above (affiliate codes, networks and amounts) to Anthropic and returns an action plan. Uses the same key as the VIP section, saved only in this browser.",
+"Invia ad Anthropic il riepilogo qui sopra (codici affiliato, reti e importi) e restituisce un piano d'azione.":"Sends the summary above (affiliate codes, networks and amounts) to Anthropic and returns an action plan.",
 "chiave API Claude non impostata":"Claude API key not set",
 "risposta vuota":"empty response",
 "±50% e almeno":"±50% and at least",
@@ -2782,7 +2782,7 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "L'analista e il CEO stanno leggendo i numeri…":"The analyst and the CEO are reading the numbers…",
 "✨ Analista finanziario e CEO · commento di Claude":"✨ Financial analyst and CEO · Claude's comment",
 "Invia ad Anthropic il riepilogo del P&L qui sopra (solo importi aggregati, canale":"Sends the P&L summary above to Anthropic (aggregate amounts only, channel",
-") e restituisce la lettura dell'analista finanziario e le decisioni del CEO. Usa la stessa chiave delle sezioni VIP e Affiliati.":") and returns the financial analyst's reading and the CEO's decisions. Uses the same key as the VIP and Affiliates sections.",
+") e restituisce la lettura dell'analista finanziario e le decisioni del CEO.":") and returns the financial analyst's reading and the CEO's decisions.",
 "💸 Incidenza sopra il forecast":"💸 Incidence above forecast",
 "💰 Incidenza sotto il forecast":"💰 Incidence below forecast",
 "Per canale ·":"By channel ·",
@@ -2823,7 +2823,7 @@ const AUTO_EN_POST = [
   [/(\d)\s?gg(?![A-Za-zÀ-ÿ])/g, '$1 days'],
   [/^Per (?=\S)/, 'For ']
 ];
-Object.assign(AUTO_EN,{"Ultimo mese chiuso": "Last closed month", "📅 Ultimo mese chiuso ·": "📅 Last closed month ·", "⏱️ Mese in corso": "⏱️ Current month", "⏱️ Mese in corso ·": "⏱️ Current month ·", "📈 Andamento storico e consigli": "📈 Historical trend & advice", "· mese in corso": "· current month", "(al giorno": "(as of day", "· storico": "· history", "mesi con consigli": "months with advice", "Nessun mese in corso da stimare: servono i dati affiliati di un mese successivo all'ultimo P&L (arrivano con l'aggiornamento automatico delle 5:00).": "No current month to estimate: affiliate data for a month after the last P&L is needed (it arrives with the automatic 5:00 update).", "Bonus (al netto PTLF)": "Bonus (net of PTLF)", "EBITDA (stimato)": "EBITDA (estimated)", "Proiezione": "Projection", "(totale segmenti)": "(all segments)", "Proiezione fine mese": "Month-end projection", "Stima mese": "Month estimate", "Ultimo P&L": "Last P&L", "Anno prec.": "Prev. year", "Turnover, GGR e bonus reali dai dati affiliati": "Actual turnover, GGR and bonus from affiliate data", "(su": "(of", "giorni), proiettati al mese intero": "days), projected to the full month", "; gli altri costi seguono lo storico degli ultimi": "; other costs follow the history of the last", "P&L come nel simulatore. Le percentuali confrontano la proiezione con ogni colonna.": "P&Ls as in the simulator. Percentages compare the projection with each column.", "al giorno": "as of day", "del mese": "for the month", "GGR al giorno": "GGR as of day", "Turnover al giorno": "Turnover as of day", "Bonus al giorno": "Bonus as of day", "EBITDA stimato a fine mese": "Estimated month-end EBITDA", "Segnali del mese in corso": "Current month signals", "Servono almeno 2 mesi di P&L per l'analisi storica.": "At least 2 months of P&L are needed for the historical analysis.", "GGR ultimi": "GGR last", "EBITDA ultimi": "EBITDA last", "mesi negativi": "negative months", "GGR di pareggio (stima)": "Break-even GGR (estimate)", "media ultimi 3 mesi": "last 3 months average", "Mese migliore / peggiore": "Best / worst month", "GGR, EBITDA e incidenza bonus · ultimi 12 mesi": "GGR, EBITDA and bonus incidence · last 12 months", "Ultimi 3 mesi a confronto · medie mensili": "Last 3 months compared · monthly averages", "Ultimi 3 mesi": "Last 3 months", "3 mesi prima": "3 months before", "Stessi mesi anno prec.": "Same months prev. year", "su GGR": "of GGR", "Costi fissi": "Fixed costs", "Marketing per FTD": "Marketing per FTD", "Ultimi 3 mesi:": "Last 3 months:", "· 3 mesi prima:": "· 3 months before:", "Mese per mese": "Month by month", "% marketing": "% marketing", "💡 Consigli e suggerimenti": "💡 Advice & suggestions", ": costi fissi ed EBITDA stimati in quota GGR.": ": fixed costs and EBITDA estimated by GGR share.", "Punto di pareggio": "Break-even point", "Margine di sicurezza": "Safety margin", "Tendenza del GGR": "GGR trend", "Margin in calo": "Margin falling", "Margin in miglioramento": "Margin improving", "Bonus in aumento": "Bonuses rising", "Bonus sopra i mesi migliori": "Bonuses above best months", "in aumento": "rising", "Costi fissi in crescita": "Fixed costs growing", "Costo per FTD in salita": "Cost per FTD rising", "Acquisizione più efficiente": "More efficient acquisition", "Confronto con l'anno scorso": "Comparison with last year", "Recupero sul forecast annuale": "Recovery vs annual forecast", "Sopra il forecast annuale": "Above annual forecast", "Stagionalità di": "Seasonality of", "Proiezione a fine mese:": "Month-end projection:", "GGR forecast del mese": "Month GGR forecast", ": proiezione": ": projection", "· servono": "· needed", "al giorno nei": "per day in the", "giorni restanti (oggi": "remaining days (today", "/giorno)": "/day)", "vs media ultimi 3 mesi chiusi": "vs average of last 3 closed months", "· forecast": "· forecast", "· bonus": "· bonus", "(al netto di": "(net of", "BONUS_PTLF)": "BONUS_PTLF)", "EBITDA stimato del mese": "Estimated month EBITDA", "Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale": "Sends the summaries of the three parts (last closed month, current month, historical trend; aggregate amounts only, channel", ") e restituisce l'analisi di ogni parte con consigli e decisioni. Usa la stessa chiave delle sezioni VIP e Affiliati.": ") to Anthropic and returns the analysis of each part with advice and decisions. Uses the same key as the VIP and Affiliates sections."});
+Object.assign(AUTO_EN,{"Ultimo mese chiuso": "Last closed month", "📅 Ultimo mese chiuso ·": "📅 Last closed month ·", "⏱️ Mese in corso": "⏱️ Current month", "⏱️ Mese in corso ·": "⏱️ Current month ·", "📈 Andamento storico e consigli": "📈 Historical trend & advice", "· mese in corso": "· current month", "(al giorno": "(as of day", "· storico": "· history", "mesi con consigli": "months with advice", "Nessun mese in corso da stimare: servono i dati affiliati di un mese successivo all'ultimo P&L (arrivano con l'aggiornamento automatico delle 5:00).": "No current month to estimate: affiliate data for a month after the last P&L is needed (it arrives with the automatic 5:00 update).", "Bonus (al netto PTLF)": "Bonus (net of PTLF)", "EBITDA (stimato)": "EBITDA (estimated)", "Proiezione": "Projection", "(totale segmenti)": "(all segments)", "Proiezione fine mese": "Month-end projection", "Stima mese": "Month estimate", "Ultimo P&L": "Last P&L", "Anno prec.": "Prev. year", "Turnover, GGR e bonus reali dai dati affiliati": "Actual turnover, GGR and bonus from affiliate data", "(su": "(of", "giorni), proiettati al mese intero": "days), projected to the full month", "; gli altri costi seguono lo storico degli ultimi": "; other costs follow the history of the last", "P&L come nel simulatore. Le percentuali confrontano la proiezione con ogni colonna.": "P&Ls as in the simulator. Percentages compare the projection with each column.", "al giorno": "as of day", "del mese": "for the month", "GGR al giorno": "GGR as of day", "Turnover al giorno": "Turnover as of day", "Bonus al giorno": "Bonus as of day", "EBITDA stimato a fine mese": "Estimated month-end EBITDA", "Segnali del mese in corso": "Current month signals", "Servono almeno 2 mesi di P&L per l'analisi storica.": "At least 2 months of P&L are needed for the historical analysis.", "GGR ultimi": "GGR last", "EBITDA ultimi": "EBITDA last", "mesi negativi": "negative months", "GGR di pareggio (stima)": "Break-even GGR (estimate)", "media ultimi 3 mesi": "last 3 months average", "Mese migliore / peggiore": "Best / worst month", "GGR, EBITDA e incidenza bonus · ultimi 12 mesi": "GGR, EBITDA and bonus incidence · last 12 months", "Ultimi 3 mesi a confronto · medie mensili": "Last 3 months compared · monthly averages", "Ultimi 3 mesi": "Last 3 months", "3 mesi prima": "3 months before", "Stessi mesi anno prec.": "Same months prev. year", "su GGR": "of GGR", "Costi fissi": "Fixed costs", "Marketing per FTD": "Marketing per FTD", "Ultimi 3 mesi:": "Last 3 months:", "· 3 mesi prima:": "· 3 months before:", "Mese per mese": "Month by month", "% marketing": "% marketing", "💡 Consigli e suggerimenti": "💡 Advice & suggestions", ": costi fissi ed EBITDA stimati in quota GGR.": ": fixed costs and EBITDA estimated by GGR share.", "Punto di pareggio": "Break-even point", "Margine di sicurezza": "Safety margin", "Tendenza del GGR": "GGR trend", "Margin in calo": "Margin falling", "Margin in miglioramento": "Margin improving", "Bonus in aumento": "Bonuses rising", "Bonus sopra i mesi migliori": "Bonuses above best months", "in aumento": "rising", "Costi fissi in crescita": "Fixed costs growing", "Costo per FTD in salita": "Cost per FTD rising", "Acquisizione più efficiente": "More efficient acquisition", "Confronto con l'anno scorso": "Comparison with last year", "Recupero sul forecast annuale": "Recovery vs annual forecast", "Sopra il forecast annuale": "Above annual forecast", "Stagionalità di": "Seasonality of", "Proiezione a fine mese:": "Month-end projection:", "GGR forecast del mese": "Month GGR forecast", ": proiezione": ": projection", "· servono": "· needed", "al giorno nei": "per day in the", "giorni restanti (oggi": "remaining days (today", "/giorno)": "/day)", "vs media ultimi 3 mesi chiusi": "vs average of last 3 closed months", "· forecast": "· forecast", "· bonus": "· bonus", "(al netto di": "(net of", "BONUS_PTLF)": "BONUS_PTLF)", "EBITDA stimato del mese": "Estimated month EBITDA", "Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale": "Sends the summaries of the three parts (last closed month, current month, historical trend; aggregate amounts only, channel", ") e restituisce l'analisi di ogni parte con consigli e decisioni.": ") to Anthropic and returns the analysis of each part with advice and decisions."});
 let _autoEnRe=null; const _autoEnCache=new Map();
 function _autoEnEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
 function _autoEnBuild(){
@@ -3538,7 +3538,7 @@ async function afCmpRun(){
     const need=[];
     all.forEach(function(r){ const k=r.from+'_'+r.to; if(afRngCache[k]) return; const loc=afLocalRange(r.from,r.to); if(loc) afRngCache[k]=loc; else if(!need.find(function(x){ return x.from===r.from&&x.to===r.to; })) need.push(r); });
     if(need.length){
-      const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
+      const fnc=safeCallable('waAffRange',{timeout:900000});
       let res; try{ res=(await fnc({ranges:need})).data||{}; }catch(e1){ await new Promise(function(r){ setTimeout(r,4000); }); res=(await fnc({ranges:need})).data||{}; }
       Object.keys(res.ranges||{}).forEach(function(k){ afRngCache[k]=res.ranges[k].rows; });
       if(!res.ok) throw new Error(res.error||'errore webanagrafica');
@@ -3655,7 +3655,7 @@ async function afHistLoad(){
   const need=R.filter(function(r){ return !afRngCache[r.from+'_'+r.to]; });
   afHist.total=need.length; afHist.done=0; if(!need.length){ afHistRender(); return; }
   afHist.loading=true; afHistRender();
-  const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
+  const fnc=safeCallable('waAffRange',{timeout:900000});
   try{
     for(let i=0;i<need.length;i+=3){
       const part=need.slice(i,i+3); let res;
@@ -3730,7 +3730,7 @@ async function catCmpRun(){
     const need=[];
     all.forEach(function(r){ const k=r.from+'_'+r.to; if(afRngCache[k]) return; const loc=afLocalRange(r.from,r.to); if(loc) afRngCache[k]=loc; else if(!need.find(function(x){ return x.from===r.from&&x.to===r.to; })) need.push(r); });
     if(need.length){
-      const fnc=firebase.app().functions('europe-west8').httpsCallable('waAffRange',{timeout:900000});
+      const fnc=safeCallable('waAffRange',{timeout:900000});
       let res; try{ res=(await fnc({ranges:need})).data||{}; }catch(e1){ await new Promise(function(r){ setTimeout(r,4000); }); res=(await fnc({ranges:need})).data||{}; }
       Object.keys(res.ranges||{}).forEach(function(k){ afRngCache[k]=res.ranges[k].rows; });
       if(!res.ok) throw new Error(res.error||'errore webanagrafica');
@@ -4202,13 +4202,13 @@ function setOpSort(key){
 }
 
 function saveOpDB(){
-  try{ localStorage.setItem('mbt_op_db', JSON.stringify(opDb)); }catch(e){}
+  try{ sessionStorage.setItem('mbt_op_db', JSON.stringify(opDb)); }catch(e){}
   syncOpToFirestore();
 }
 
 function loadOpDB(){
   try{
-    const raw=localStorage.getItem('mbt_op_db');
+    const raw=sessionStorage.getItem('mbt_op_db');
     if(raw) opDb=JSON.parse(raw);
   }catch(e){}
 }
@@ -4447,11 +4447,11 @@ function opAiRender(month, prod){
     list('🚪 Usciti / fermi','Quota media ≥ '+sh(OP_AI.exitShare)+' nei 3 mesi precedenti, nessun GGR nel mese.','#f97316',R.gone,[['Quota media 3m',function(x){ return sh(x.bS); }],['GGR medio 3m',function(x){ return fe(x.bG); }]],'Nessun operatore uscito.')+
     (prod!=='casino'?list('🎲 Margine sport','Margine sport (GGR sport / giocato sport) di Marathonbet e dei vicini in classifica; mercato '+vipPctTxt(R.marg)+'.','#a3e635',R.margins,[['Margine',function(x){ const d=x.marg-R.marg; return '<b style="color:'+(d>=0?'#4ade80':'#f87171')+'">'+vipPctTxt(x.marg)+'</b>'; }],['vs mercato',function(x){ return ppC(x.marg-R.marg); }],['Pos.',rk]],'—'):'')+
   '</div>';
-  const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
+  const C=S.claude; const hasKey=aiEnabled();
   const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">Claude sta leggendo l\'analisi…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="opAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d\'azione. Usa la stessa chiave delle sezioni VIP e Affiliati, salvata solo in questo browser.</div>'+cBody+'</div>';
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d\'azione.</div>'+cBody+'</div>';
   el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+mbtCard+grid+claude+'</div>');
 }
 async function opAskClaude(){
@@ -5460,7 +5460,7 @@ function handleVipFile(e){
 }
 async function saveVipSnapshot(period){
   if(typeof vipSub!=='undefined' && vipSub==='watch') return;
-  try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ localStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
+  try{ sessionStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ sessionStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
   if(!fbDb||!currentUser||!isAdminUser) return;
   try{
     await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_'+period).set({userId:currentUser.uid, kind:'vip', period:period, snapshot:vipDb[period]});
@@ -5472,7 +5472,7 @@ async function saveVipSnapshot(period){
 let vipMeta = {asOf:null, labels:{}, lt:{}};
 async function saveVipMeta(){
   if(typeof vipSub!=='undefined' && vipSub==='watch') return; /* dati watchlist: mai salvati come VIP */
-  try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){}
+  try{ sessionStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){}
   if(!fbDb||!currentUser||!isAdminUser) return;
   try{ await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_meta').set({userId:currentUser.uid, kind:'vip-meta', meta:vipMeta}); }
   catch(e){ console.error('[VIP] Firestore meta save error:', e); }
@@ -5503,8 +5503,8 @@ async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
   return Object.keys(vipDb).sort();
 }
 async function loadVipFromFirestore(){
-  try{ const raw=localStorage.getItem('mbt_vip_db'); if(raw) vipDb=JSON.parse(raw)||{}; }catch(e){}
-  try{ const raw=localStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=JSON.parse(raw)||vipMeta; }catch(e){}
+  try{ const raw=sessionStorage.getItem('mbt_vip_db'); if(raw) vipDb=JSON.parse(raw)||{}; }catch(e){}
+  try{ const raw=sessionStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=JSON.parse(raw)||vipMeta; }catch(e){}
   if(!fbDb||!currentUser) return;
   /* non-admin users read the VIP data of the admin who created them (same as P&L / Operatori) */
   const readUid = (!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : currentUser.uid;
@@ -5512,7 +5512,7 @@ async function loadVipFromFirestore(){
   try{
     try{
       const md=await fbDb.collection('operatorData').doc(readUid+'_vip_meta').get();
-      if(md.exists && md.data().meta){ vipMeta=md.data().meta; try{ localStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} }
+      if(md.exists && md.data().meta){ vipMeta=md.data().meta; try{ sessionStorage.setItem('mbt_vip_meta', JSON.stringify(vipMeta)); }catch(e){} }
     }catch(e){ console.warn('[VIP] meta not readable, continuing with periods:', e.message); }
     const idx=await fbDb.collection('operatorData').doc(readUid+'_vip_index').get();
     if(!idx.exists) return;
@@ -5523,7 +5523,7 @@ async function loadVipFromFirestore(){
       if(d.exists && d.data().snapshot) fresh[p]=d.data().snapshot;
     }
     vipDb=fresh;
-    try{ localStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ localStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
+    try{ sessionStorage.setItem('mbt_vip_db', JSON.stringify(vipDb)); }catch(e){ try{ sessionStorage.removeItem('mbt_vip_db'); }catch(e2){} } /* se non ci sta, niente cache vecchia */
     if(vipAiState && vipDb[vipAiState.period]) vipAiState.res=vipAnalyze(vipAiState.period); /* analisi lanciata prima del caricamento completo */
     vipSetMain={db:vipDb, meta:vipMeta};
     waLoadStatus();
@@ -6129,8 +6129,8 @@ function renderVip(){
    · bonus troppo alti: rischio costo rosso nel mese (> 35% del GGR o bonus con GGR ≤ 0) e lifetime;
    · bonus troppo bassi: bonus < 5% del GGR nel mese (VIP attivi) e lifetime → spazio fino al budget 20%;
    · VIP di valore senza depositi da 15+ giorni.
-   Opzionale: "Chiedi a Claude" invia il riepilogo (nickname, numeri) all'API Anthropic con una chiave
-   salvata solo in questo browser (localStorage), mai nel repo né su Firestore. */
+   Opzionale: "Chiedi a Claude" invia il riepilogo (nickname, numeri) all'API Anthropic tramite la funzione
+   Firebase claudeAsk: la chiave sta solo in Secret Manager, mai nel browser, nel repo o su Firestore. */
 const VIP_AI={minMove:500, growth:0.5, decline:-0.5, bonMinM:50, bonMinLt:100, lowGgrM:500, lowGgrLt:2000, churnDays:15, churnLtNgr:1000,
   model:'claude-sonnet-5-5'};
 let vipAiState=null;       /* {period, res, at, claude:{status, text}} */
@@ -6434,7 +6434,7 @@ function vipAiList(title, sub, col, items, cols, empty){
 function vipAiRender(period){
   const W_=typeof vipSub!=='undefined' && vipSub==='watch'; /* nella Watchlist: barra piccola */
   const el=document.getElementById(W_?'vw-ai':'vip-ai'); if(!el) return;
-  const hasKey=(function(){ try{ return !!localStorage.getItem('mbt_claude_key'); }catch(e){ return false; } })();
+  const hasKey=aiEnabled();
   /* calcolo automatico (anche a sezione chiusa) per mostrare il riepilogo nella barra */
   if(!vipAiState || vipAiState.period!==period || !vipAiState.res) vipAiState={period:period, res:vipAnalyze(period), at:new Date(), claude:null};
   const S=vipAiState; S.open=vipAiOpen;
@@ -6494,7 +6494,7 @@ function vipAiRender(period){
     : '<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>');
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa">'+
     '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
-    (hasKey ? '<button type="button" class="header-btn" onclick="vipAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button><button type="button" class="header-btn" onclick="vipSetClaudeKey(true)" title="Rimuove la chiave da questo browser">Rimuovi chiave</button>'
+    (hasKey ? '<button type="button" class="header-btn" onclick="vipAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>'
       : '<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
     '<div style="font-size:11px;color:var(--text3);margin-top:4px">'+(hasKey?'Invia ad Anthropic il riepilogo qui sopra (nickname, etichette e importi dei VIP segnalati) e restituisce un piano d\'azione ragionato.':'Facoltativo: con una chiave API Anthropic (salvata solo in questo browser) Claude commenta l\'analisi e propone un piano d\'azione.')+'</div>'+cBody+'</div>';
   el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+
@@ -6515,18 +6515,12 @@ function vipMd(t){
   if(inList) h+='</ul>';
   return h;
 }
-function vipSetClaudeKey(remove){
-  try{
-    if(remove){ localStorage.removeItem('mbt_claude_key'); showToast('Chiave Claude rimossa da questo browser'); }
-    else{ const k=(window.prompt('Chiave API Anthropic (sk-ant-…). Resta salvata solo in questo browser.')||'').trim(); if(!k) return; localStorage.setItem('mbt_claude_key', k); showToast('Chiave Claude salvata in questo browser'); }
-  }catch(e){ alert('Impossibile salvare la chiave: '+e.message); }
-  if(vipAiState) vipAiRender(vipAiState.period);
-  const ta=document.getElementById('tab-affiliati'); if(ta&&ta.classList.contains('active')) renderAffiliati();
+function vipSetClaudeKey(){ /* la chiave non sta più nel browser: è in Secret Manager e la usa la funzione claudeAsk */
+  try{ localStorage.removeItem('mbt_claude_key'); }catch(e){}
+  showToast(currentLang==='en'?'Claude is available after signing in: the key is kept on the server.':'Claude è disponibile dopo l\'accesso: la chiave è custodita sul server.');
 }
 async function vipAskClaude(){
   const S=vipAiState; if(!S||!S.res) return;
-  let key=''; try{ key=localStorage.getItem('mbt_claude_key')||''; }catch(e){}
-  if(!key){ vipSetClaudeKey(); return; }
   const R=S.res, r0=function(n){ return Math.round(n||0); };
   const pick=function(list, f){ return list.slice(0,12).map(function(x){ return Object.assign({vip:x.nick, etichetta:x.label}, f(x)); }); };
   const digest={
@@ -6547,11 +6541,7 @@ async function vipAskClaude(){
     '\n\nScrivi in italiano, per il country manager, un piano d\'azione per oggi: massimo 250 parole. Struttura: una riga di sintesi sulla situazione; poi "Priorità di oggi" con 4–6 punti elenco, ognuno con il VIP, l\'azione concreta (contatto, bonus da dare con importo indicativo entro il budget del 20%, bonus da ridurre o sospendere, upgrade/downgrade etichetta, verifica) e il motivo in numeri; infine una riga "Da tenere d\'occhio". Segnala le crescite spinte dai bonus e i VIP che compaiono in più liste. Gli autoesclusi sono già tolti dalle liste: non proporre mai contatti commerciali o bonus a loro, e se ce ne sono con attività nel mese mettili come prima verifica di compliance. Per chi ha consenso_marketing false proponi solo contatti di servizio, non promozioni via email/SMS. Resta nei limiti del gioco responsabile: non proporre di incentivare chi mostra segnali di gioco problematico e non inventare dati che non sono nel riepilogo.';
   S.claude={status:'loading'}; vipAiRender(S.period);
   try{
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-      headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:aiLangPrompt(prompt)}]})}); /* niente ragionamento nascosto: tutti i token vanno nella risposta */
-    const j=await resp.json();
-    if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
+    const j=await claudeApi({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:aiLangPrompt(prompt)}]}); /* niente ragionamento nascosto: tutti i token vanno nella risposta */
     const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
     if(!txt) throw new Error(j.stop_reason==='max_tokens'?'risposta interrotta per limite di lunghezza, riprova':'risposta vuota (motivo: '+(j.stop_reason||'n/d')+')');
     S.claude={status:'done', text:txt+(j.stop_reason==='max_tokens'?'\n\n_(risposta troncata)_':'')};
@@ -6652,7 +6642,7 @@ function waRender(){
 async function waCall(name){
   if(waBusy) return; waBusy=name; waRender();
   try{
-    const fn=firebase.app().functions('europe-west8').httpsCallable(name,{timeout:1800000});
+    const fn=safeCallable(name,{timeout:1800000});
     const r=(await fn()).data||{};
     if(name==='waTestLogin') showToast(r.ok?'Login a webanagrafica riuscito ('+(r.log||[]).join(' → ')+')':'Login non riuscito: '+r.error, r.ok?undefined:'error');
     else{
@@ -7701,7 +7691,7 @@ function setMacroTarget(macroId, year, newValue){
 
 function loadInvDB(){
   try{
-    const raw = localStorage.getItem('mbt_inv_db');
+    const raw = sessionStorage.getItem('mbt_inv_db');
     if(raw){
       const parsed = JSON.parse(raw);
       if(Array.isArray(parsed)){ invInvoices = parsed; } /* backward compatibility with the old array-only format */
@@ -7714,7 +7704,7 @@ function loadInvDB(){
   }catch(e){}
 }
 function saveInvDB(){
-  try{ localStorage.setItem('mbt_inv_db', JSON.stringify({invoices:invInvoices, macroTargets:invMacroTargets, subTargets:invSubTargets})); }catch(e){}
+  try{ sessionStorage.setItem('mbt_inv_db', JSON.stringify({invoices:invInvoices, macroTargets:invMacroTargets, subTargets:invSubTargets})); }catch(e){}
   syncInvToFirestore();
 }
 async function syncInvToFirestore(){
@@ -8135,12 +8125,12 @@ function cancelPnlUpload(){
 function pnlMonths(){ return Object.keys(pnlDb).sort(); }
 
 function savePnlDB(){
-  try{ localStorage.setItem('mbt_pnl_db', JSON.stringify(pnlDb)); }catch(e){}
+  try{ sessionStorage.setItem('mbt_pnl_db', JSON.stringify(pnlDb)); }catch(e){}
   syncPnlToFirestore();
 }
 function loadPnlDB(){
   try{
-    const raw=localStorage.getItem('mbt_pnl_db');
+    const raw=sessionStorage.getItem('mbt_pnl_db');
     if(raw) pnlDb=JSON.parse(raw);
   }catch(e){}
 }
@@ -9424,7 +9414,7 @@ function normalizeKey(k){
 }
 function loadDB(){
   try{
-    const s=localStorage.getItem('mbt_aff_db');
+    const s=sessionStorage.getItem('mbt_aff_db');
     if(!s)return;
     const raw=JSON.parse(s);
     db={};
@@ -9626,7 +9616,7 @@ function renderMonthsList(){
 async function deleteMonth(m){
   if(!confirm(t('eliminareIDati')+' '+ml(m)+'?')) return;
   delete db[m];
-  try{ localStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
+  try{ sessionStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
   renderMonthsList();
   setSyncStatus('syncing');
   try{
@@ -9738,19 +9728,15 @@ function affAiRender(month, cat, net){
     list('🔍 Rake negativo','Rake del mese ≤ '+fe(AFF_AI.negRake)+': giocatori vincenti, bonus o possibili abusi da verificare.','#ef4444',R.neg,[['Rake',function(x){ return '<b style="color:#f87171">'+fe(x.rake)+'</b>'; }],['Giocato',function(x){ return fe(x.giocato); }],['Payout',function(x){ return x.payout===null?'—':(x.payout*100).toFixed(0)+'%'; }],['Bonus',function(x){ return fe(x.bonus); }]],'Nessun affiliato con rake negativo rilevante.')+
     list('🌐 Per rete','Rake del mese per rete vs media dei 3 mesi precedenti.','#a78bfa',R.nets.map(function(x){ return Object.assign({aff:x.net, network:x.aff+' affiliati attivi'}, x); }),[['Rake',function(x){ return fe(x.rake); }],['Media 3m',function(x){ return fe(x.base); }],['Var.',function(x){ return x.ratio===null?'—':pct(x.ratio, x.ratio>=0?'#4ade80':'#f87171'); }],['Giocato',function(x){ return fe(x.giocato); }]],'—')+
   '</div>';
-  const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
+  const C=S.claude; const hasKey=aiEnabled();
   const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">Claude sta leggendo l\'analisi…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="affAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (codici affiliato, reti e importi) e restituisce un piano d\'azione. Usa la stessa chiave della sezione VIP, salvata solo in questo browser.</div>'+cBody+'</div>';
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (codici affiliato, reti e importi) e restituisce un piano d\'azione.</div>'+cBody+'</div>';
   el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+grid+claude+'</div>');
 }
 async function aiClaudeText(prompt){
-  let key=''; try{ key=localStorage.getItem('mbt_claude_key')||''; }catch(e){}
-  if(!key) throw new Error('chiave API Claude non impostata');
-  const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:aiLangPrompt(prompt)}]})});
-  const j=await resp.json(); if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
+  const j=await claudeApi({model:VIP_AI.model, max_tokens:2500, thinking:{type:'between_tools'}, messages:[{role:'user', content:aiLangPrompt(prompt)}]});
   const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
   if(!txt) throw new Error(j.stop_reason==='max_tokens'?'risposta interrotta per limite di lunghezza, riprova':'risposta vuota');
   return txt;
@@ -10150,7 +10136,7 @@ document.addEventListener('click', function(e){
 });
 
 function saveDB(){
-  try{localStorage.setItem('mbt_aff_db',JSON.stringify(db))}catch(e){}
+  try{sessionStorage.setItem('mbt_aff_db',JSON.stringify(db))}catch(e){}
   syncToFirestore().catch(e=>console.warn('Firestore sync error:',e));
 }
 function appInit(){
@@ -10193,6 +10179,95 @@ const FIREBASE_CONFIG = {
   appId:             "1:1050592939048:web:fee1063acb250f41dab91d"
 };
 
+
+/* ════════════════════════════════════════════════════
+   SICUREZZA
+   · claudeApi: Claude passa dalla funzione Firebase claudeAsk (chiave in Secret Manager)
+   · secClean: neutralizza nei dati esterni (Firestore, Excel, funzioni) i caratteri che
+     servirebbero a iniettare HTML o JavaScript nella pagina: < > ` \ tolti, ' " → ’ ”
+   · dati sensibili solo in sessionStorage (si svuota chiudendo la scheda) e cancellati al logout
+   · logout automatico dopo SEC_IDLE_MIN minuti di inattività
+   ════════════════════════════════════════════════════ */
+const SEC_IDLE_MIN = 30;
+const SEC_DATA_KEYS = ['mbt_op_db','mbt_vip_db','mbt_vip_meta','mbt_pnl_db','mbt_aff_db','mbt_inv_db'];
+const SEC_LEGACY_KEYS = SEC_DATA_KEYS.concat(['mbt_claude_key','mbt_op_backup','mbt_op_backup_pre_inactive','mbt_pnl_backup','mbt_aff_backup']);
+function secCleanStr(v){ return v.replace(/[<>`\\]/g,'').replace(/'/g,'’').replace(/"/g,'”'); }
+function secClean(v){
+  if(typeof v==='string') return secCleanStr(v);
+  if(Array.isArray(v)){ for(let i=0;i<v.length;i++) v[i]=secClean(v[i]); return v; }
+  if(v && typeof v==='object'){
+    const pr=Object.getPrototypeOf(v); if(pr!==Object.prototype && pr!==null) return v; /* Timestamp e altri oggetti dell'SDK */
+    Object.keys(v).forEach(function(k){ const c=secCleanStr(k); const x=secClean(v[k]); if(c!==k){ delete v[k]; v[c]=x; } else v[k]=x; });
+    return v;
+  }
+  return v;
+}
+function aiEnabled(){ return !!currentUser; }
+async function claudeApi(body){
+  try{
+    const fn=firebase.app().functions('europe-west8').httpsCallable('claudeAsk',{timeout:300000});
+    return (await fn(body)).data||{};
+  }catch(e){
+    if(e && (e.code==='functions/not-found'||e.code==='not-found')) throw new Error(currentLang==='en'?'the Claude function is not published yet':'la funzione Claude non è ancora pubblicata');
+    throw new Error((e && e.message) || String(e));
+  }
+}
+function safeCallable(name, opts){
+  const fn=firebase.app().functions('europe-west8').httpsCallable(name, opts);
+  return async function(data){ const r=await fn(data); if(r && r.data) secClean(r.data); return r; };
+}
+function secPatchSources(){
+  try{
+    const F=firebase.firestore;
+    [F.DocumentSnapshot, F.QueryDocumentSnapshot].forEach(function(C){
+      if(!C || !C.prototype || C.prototype.__secPatched) return;
+      const orig=C.prototype.data;
+      C.prototype.data=function(){ const d=orig.apply(this, arguments); return d ? secClean(d) : d; };
+      C.prototype.__secPatched=true;
+    });
+  }catch(e){ console.warn('[sicurezza] patch Firestore', e); }
+  try{
+    if(window.XLSX && XLSX.utils && !XLSX.utils.__secPatched){
+      const o=XLSX.utils.sheet_to_json;
+      XLSX.utils.sheet_to_json=function(){ return secClean(o.apply(this, arguments)); };
+      XLSX.utils.__secPatched=true;
+    }
+  }catch(e){ console.warn('[sicurezza] patch Excel', e); }
+}
+function secWipeLocal(){
+  SEC_LEGACY_KEYS.forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+  SEC_DATA_KEYS.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(e){} });
+}
+secPatchSources(); /* Excel subito, anche senza Firebase */
+/* le vecchie copie in localStorage (dati e chiave Claude) si cancellano subito: i dati veri sono su Firestore */
+SEC_LEGACY_KEYS.forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+
+/* ── logout per inattività ── */
+let secIdleTimer=null, secLastWrite=0;
+function secTouch(force){
+  const now=Date.now();
+  if(!force && now-secLastWrite<15000) return; /* al massimo ogni 15 secondi */
+  secLastWrite=now;
+  try{ localStorage.setItem('mbt_last_active', String(now)); }catch(e){}
+}
+function secIdleExpired(){
+  let t=0; try{ t=+localStorage.getItem('mbt_last_active')||0; }catch(e){}
+  return t>0 && Date.now()-t > SEC_IDLE_MIN*60000;
+}
+function secIdleCheck(){ if(currentUser && secIdleExpired()) doLogout('idle'); }
+function secIdleStart(){
+  if(secIdleTimer) return;
+  ['mousemove','mousedown','keydown','scroll','touchstart','wheel'].forEach(function(ev){ window.addEventListener(ev, function(){ secTouch(false); }, {passive:true, capture:true}); });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) secIdleCheck(); });
+  window.addEventListener('storage', function(e){ if(e.key==='mbt_last_active') secLastWrite=+e.newValue||secLastWrite; });
+  secIdleTimer=setInterval(secIdleCheck, 30000);
+}
+function secIdleStop(){ if(secIdleTimer){ clearInterval(secIdleTimer); secIdleTimer=null; } }
+function secShowLogoutReason(){
+  let r=''; try{ r=sessionStorage.getItem('mbt_logout_reason')||''; sessionStorage.removeItem('mbt_logout_reason'); }catch(e){}
+  if(r==='idle'){ const el=document.getElementById('login-error'); if(el) el.textContent=currentLang==='en'?'Signed out after '+SEC_IDLE_MIN+' minutes of inactivity.':'Disconnesso dopo '+SEC_IDLE_MIN+' minuti di inattività.'; }
+}
+
 /* ── Firebase instances ── */
 let fbApp  = null;
 let fbAuth = null;
@@ -10204,6 +10279,7 @@ function initFirebase(){
   if(!fbApp) fbApp = firebase.initializeApp(FIREBASE_CONFIG);
   fbAuth = firebase.auth();
   fbDb   = firebase.firestore();
+  secPatchSources();
   return true;
 }
 
@@ -10250,6 +10326,7 @@ async function doLogin(){
   btn.innerHTML = '<span class="login-spinner"></span>' + t('loggingIn');
   errEl.textContent = '';
   try{
+    secTouch(true); /* nuovo accesso: riparte il conteggio dell'inattività */
     const cred = await fbAuth.signInWithEmailAndPassword(email, pass);
     /* onLoginSuccess called by auth state listener */
   }catch(e){
@@ -10299,14 +10376,14 @@ async function onLoginSuccess(user){
   applyTabPermissions();
 }
 
-async function doLogout(){
-  await fbAuth.signOut();
+async function doLogout(reason){
+  secWipeLocal();
+  try{ await fbAuth.signOut(); }catch(e){}
   currentUser = null;
   db = {};
-  document.getElementById('app').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-  document.getElementById('login-password').value = '';
-  document.getElementById('login-error').textContent = '';
+  if(reason==='idle'){ try{ sessionStorage.setItem('mbt_logout_reason','idle'); }catch(e){} }
+  /* ricarica la pagina: niente dati rimasti in memoria */
+  location.reload();
 }
 
 /* ── FIRESTORE DATA LAYER ──
@@ -10381,7 +10458,7 @@ async function loadFromFirestore(){
         if(monthKey && docData.source==='webanagrafica') affSync[normalizeKey(monthKey)] = {partialTo:docData.partialTo||null, at:docData.syncedAt||null};
       });
       normalizeAffNetworks();
-      try{ localStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
+      try{ sessionStorage.setItem('mbt_aff_db', JSON.stringify(db)); }catch(e){}
       updateBadge();
       renderOverview();
       renderMonthsList();
@@ -10427,8 +10504,11 @@ async function checkSession(){
   /* Listen for auth state: fires immediately with current session or null */
   fbAuth.onAuthStateChanged(user=>{
     if(user){
+      if(secIdleExpired()){ doLogout('idle'); return; } /* sessione rimasta aperta oltre il limite di inattività */
+      secTouch(true); secIdleStart();
       onLoginSuccess(user);
     } else {
+      secWipeLocal(); secIdleStop(); secShowLogoutReason();
       /* No session — show login */
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('app').style.display = 'none';
@@ -11048,11 +11128,11 @@ function pnlAiRender(filtMs, ch, seg){
   const tbl='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Conto economico · '+ml(R.m)+' · '+PNL_AI_CH[R.ch]+'</div><div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Voce</th><th class="th-num">Actual</th><th class="th-num">% GGR</th><th class="th-num">vs mese prec.</th><th class="th-num">vs anno prec.</th><th class="th-num" style="border-left:2px solid var(--border)">YTD '+R.m.slice(0,4)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
   const splitTbl=function(title,list){ return '<div class="chart-card" style="padding:14px 16px;min-width:0"><div style="font-size:13px;font-weight:700;margin-bottom:8px">'+title+'</div><table style="width:100%"><thead><tr><th></th><th class="th-num">GGR</th><th class="th-num">vs mese prec.</th><th class="th-num">% bonus</th><th class="th-num">NGR 2°</th><th class="th-num">Utile dopo mkt</th><th class="th-num">Margin</th></tr></thead><tbody>'+list.map(function(x){ const gg=x['GGR/Rake'].act, b=x['BONUS COST'].act; return '<tr><td><b>'+x.name+'</b></td><td class="td-num">'+v('',gg)+'</td><td class="td-num">'+sgn(gg,x['GGR/Rake'].prev)+'</td><td class="td-num">'+(gg&&b!==null?fp(b/gg*100):'—')+'</td><td class="td-num">'+v('',x['NGR 2nd Level'].act)+'</td><td class="td-num">'+v('',x['Gross Profit after Marketing'].act)+'</td><td class="td-num">'+v('Margin',x['Margin'].act)+'</td></tr>'; }).join('')+'</tbody></table></div>'; };
   const grid=function(a){ return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:14px">'+a.join('')+'</div>'; };
-  const C=S.claude; let hasKey=false; try{ hasKey=!!localStorage.getItem('mbt_claude_key'); }catch(e){}
+  const C=S.claude; const hasKey=aiEnabled();
   const cBody=!C?'':(C.status==='loading'?'<div style="font-size:12px;color:var(--text3);margin-top:10px">L\'analista e il CEO stanno leggendo i numeri…</div>':(C.status==='error'?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(C.text)+'</div>':'<div style="font-size:13px;line-height:1.55;margin-top:10px">'+vipMd(C.text)+'</div>'));
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Analista finanziario e CEO · commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="pnlAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale '+PNL_AI_CH[R.ch]+') e restituisce l\'analisi di ogni parte con consigli e decisioni. Usa la stessa chiave delle sezioni VIP e Affiliati.</div>'+cBody+pnlChatHtml(hasKey)+'</div>';
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic i riepiloghi delle tre parti (ultimo mese chiuso, mese in corso, andamento storico; solo importi aggregati, canale '+PNL_AI_CH[R.ch]+') e restituisce l\'analisi di ogni parte con consigli e decisioni.</div>'+cBody+pnlChatHtml(hasKey)+'</div>';
   const secBtn=function(id,lbl){ const on=pnlAiSec===id; return '<button type="button" class="metric-toggle'+(on?' active':'')+'" onclick="pnlAiSetSec(\''+id+'\')" style="font-size:12px;padding:6px 14px;font-weight:700">'+lbl+'</button>'; };
   const tabs='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">'+secBtn('last','📅 Ultimo P&L chiuso · '+ml(R.m))+(S.ests.length?S.ests.map(function(x){ return secBtn('est:'+x.m,(x.m===today?'⏱️ Mese in corso · ':'🗓️ Ultimo mese · ')+ml(x.m)+(x.m===today?'':' (stima, senza P&L)')); }).join(''):secBtn('cur','⏱️ Mese in corso'))+secBtn('hist','📈 Andamento storico e consigli')+'</div>';
   const sigBox=function(title,list,extra){ return '<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">'+title+'</div>'+(extra||'')+
@@ -11168,8 +11248,6 @@ function pnlChatData(){
 }
 async function pnlChatSend(){
   const ta=document.getElementById('pnl-chat-q'); const q=(ta&&ta.value||'').trim(); if(!q||pnlChat.status==='loading') return;
-  let key=''; try{ key=localStorage.getItem('mbt_claude_key')||''; }catch(e){}
-  if(!key){ vipSetClaudeKey(); return; }
   pnlChat.msgs.push({role:'user', content:q}); pnlChat.status='loading'; pnlChat.err=''; pnlChat.draft=''; renderPnl();
   let ctx=''; try{ if(pnlAiState&&pnlAiState.res) ctx=pnlAiCtx(pnlAiState); }catch(e){ console.warn('[pnl chat ctx]',e); }
   const sys='Sei un analista finanziario senior e consulente del CEO di Marathonbet Italia (bookmaker online e retail con rete PVR Tango, concessione ADM). '+
@@ -11181,9 +11259,7 @@ async function pnlChatSend(){
     '\n\n=== ANALISI P&L (riepilogo) ===\n'+(ctx||'non disponibile')+
     '\n\n=== DATI GREZZI ===\n'+JSON.stringify(pnlChatData());
   try{
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:VIP_AI.model, max_tokens:4000, system:[{type:'text', text:sys, cache_control:{type:'ephemeral'}}], messages:pnlChat.msgs.map(function(m){ return {role:m.role, content:m.content}; })})});
-    const j=await resp.json(); if(!resp.ok) throw new Error((j&&j.error&&j.error.message)||('HTTP '+resp.status));
+    const j=await claudeApi({model:VIP_AI.model, max_tokens:4000, system:[{type:'text', text:sys, cache_control:{type:'ephemeral'}}], messages:pnlChat.msgs.map(function(m){ return {role:m.role, content:m.content}; })});
     const txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
     if(!txt) throw new Error('risposta vuota');
     pnlChat.msgs.push({role:'assistant', content:txt}); pnlChat.status='';

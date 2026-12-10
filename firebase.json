@@ -4,7 +4,21 @@
       "source": "functions",
       "codebase": "webanagrafica",
       "runtime": "nodejs22",
-      "ignore": ["node_modules", ".git", "*.local"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.local"
+      ]
+    },
+    {
+      "source": "functions-ai",
+      "codebase": "ai",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.local"
+      ]
     }
   ]
 }

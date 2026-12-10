@@ -1,0 +1,66 @@
+# Pubblica su Firebase la funzione "claudeAsk" (codebase "ai") quando cambia il suo codice.
+# La chiave API Anthropic va messa UNA volta come segreto del repository ANTHROPIC_API_KEY
+# (Settings → Secrets and variables → Actions): questo workflow la copia in Secret Manager
+# (solo se è cambiata) e poi pubblica la funzione. Nel browser la chiave non serve più.
+name: Pubblica funzione Claude
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'functions-ai/**'
+      - '.github/workflows/deploy-ai.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ai
+  cancel-in-progress: false
+
+env:
+  PROJECT: affiliates-tracker-8cd32
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Librerie della funzione
+        run: npm install --omit=dev --no-audit --no-fund
+        working-directory: functions-ai
+
+      - name: Accesso a Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.ADUA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Chiave Anthropic in Secret Manager
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -e
+          if [ -n "$KEY" ]; then
+            if ! gcloud secrets describe ANTHROPIC_API_KEY --project "$PROJECT" >/dev/null 2>&1; then
+              gcloud secrets create ANTHROPIC_API_KEY --project "$PROJECT" --replication-policy=automatic
+            fi
+            CUR=$(gcloud secrets versions access latest --secret=ANTHROPIC_API_KEY --project "$PROJECT" 2>/dev/null || true)
+            if [ "$CUR" != "$KEY" ]; then
+              printf '%s' "$KEY" | gcloud secrets versions add ANTHROPIC_API_KEY --project "$PROJECT" --data-file=- >/dev/null
+              echo "Chiave aggiornata in Secret Manager"
+            else
+              echo "Chiave già aggiornata"
+            fi
+          elif ! gcloud secrets describe ANTHROPIC_API_KEY --project "$PROJECT" >/dev/null 2>&1; then
+            echo "::error::Manca la chiave: aggiungi il segreto ANTHROPIC_API_KEY nel repository (Settings → Secrets and variables → Actions) e rilancia."
+            exit 1
+          fi
+
+      - name: Pubblicazione
+        run: npx --yes firebase-tools@latest deploy --only functions:ai --project "$PROJECT" --non-interactive --force
