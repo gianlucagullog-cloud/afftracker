@@ -6806,8 +6806,10 @@ function vipWatchSortBy(c){ if(vipWatchSort.col===c) vipWatchSort.dir*=-1; else 
 function vipWatchLoad(){ vipWatchPromise=vipWatchLoadNow().finally(function(){ vipWatchPromise=null; }); return vipWatchPromise; }
 async function vipWatchLoadNow(){
   vipWatchLoaded=true;
-  if(!fbDb||!currentUser||!isAdminUser){ vipWatchRender(); return; }
-  const uid=currentUser.uid, col=fbDb.collection('operatorData');
+  if(!fbDb||!currentUser){ vipWatchRender(); return; }
+  /* utenti creati dall'amministratore: leggono la watchlist dell'amministratore (come i VIP), in sola lettura */
+  if(!isAdminUser && !(userPerms && userPerms.ownerUid)){ vipWatchRender(); return; }
+  const uid=isAdminUser?currentUser.uid:userPerms.ownerUid, col=fbDb.collection('operatorData');
   try{ const d=await col.doc(uid+'_vip_watch').get(); vipWatch=d.exists?d.data():null; }catch(e){ vipWatch=null; }
   try{
     const m=await col.doc(uid+'_vipw_meta').get(); const idx=await col.doc(uid+'_vipw_index').get();
@@ -6819,8 +6821,9 @@ async function vipWatchLoadNow(){
 }
 /* conti tolti a mano: operatorData/<uid>_vip_watch_excl = {ids:{id:{at, nick}}} (la funzione delle 5:00 non li rimette) */
 let vipWatchExcl={}, vipWatchSel={}, vipWatchShowExcl=false, vipWatchF={d1:'',avg:'',gp:'m',g:''};
-async function vipWatchExclLoad(){ try{ const d=await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_watch_excl').get(); vipWatchExcl=(d.exists&&d.data().ids)||{}; }catch(e){ vipWatchExcl={}; } }
-async function vipWatchExclSave(){ await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_watch_excl').set({userId:currentUser.uid, kind:'vip-watch-excl', ids:vipWatchExcl}); }
+function vipWatchUid(){ return (!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : currentUser.uid; }
+async function vipWatchExclLoad(){ try{ const d=await fbDb.collection('operatorData').doc(vipWatchUid()+'_vip_watch_excl').get(); vipWatchExcl=(d.exists&&d.data().ids)||{}; }catch(e){ vipWatchExcl={}; } }
+async function vipWatchExclSave(){ if(!isAdminUser) throw new Error(currentLang==='en'?'only the administrator can remove accounts':'solo l\'amministratore può togliere conti'); await fbDb.collection('operatorData').doc(currentUser.uid+'_vip_watch_excl').set({userId:currentUser.uid, kind:'vip-watch-excl', ids:vipWatchExcl}); }
 function vipWatchToggleSel(id, on){ if(on) vipWatchSel[id]=1; else delete vipWatchSel[id]; vipWatchRender(); }
 function vipWatchSelAll(on, ids){ ids.split(',').filter(Boolean).forEach(function(id){ if(on) vipWatchSel[id]=1; else delete vipWatchSel[id]; }); vipWatchRender(); }
 async function vipWatchRemoveSel(){
@@ -6960,7 +6963,7 @@ function vipWatchRender(){
         lab('GGR')+'<select class="tbl-select" onchange="vipWatchSetF(\'gp\',this.value)" style="'+sel+'">'+[['7d','ultimi 7 giorni'],['30d','ultimi 30 giorni'],['90d','ultimi 90 giorni'],['m','mese in corso'],['3','ultimi 3 mesi'],['6','ultimi 6 mesi'],['12','ultimi 12 mesi'],['lt','lifetime']].map(function(o){ return '<option value="'+o[0]+'"'+(F.gp===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'+lab('&gt;')+num('g','€',100)+
         ((F.d1!==''||F.avg!==''||F.g!=='')?'<a href="#" onclick="vipWatchF={d1:\'\',avg:\'\',gp:vipWatchF.gp,g:\'\'};vipWatchRender();return false" style="font-size:11px;color:var(--sky)">azzera</a>':'')+
         '<span style="flex:1"></span>'+
-        '<button type="button" class="header-btn" '+(nSel?'':'disabled ')+'onclick="vipWatchRemoveSel()" style="padding:4px 10px;font-size:11px;'+(nSel?'border-color:#ef4444;color:#fca5a5':'')+'">🗑 Togli dalla lista'+(nSel?' ('+nSel+')':'')+'</button>'+
+        (isAdminUser?'<button type="button" class="header-btn" '+(nSel?'':'disabled ')+'onclick="vipWatchRemoveSel()" style="padding:4px 10px;font-size:11px;'+(nSel?'border-color:#ef4444;color:#fca5a5':'')+'">🗑 Togli dalla lista'+(nSel?' ('+nSel+')':'')+'</button>':'')+
         (nExcl?'<a href="#" onclick="vipWatchShowExcl=!vipWatchShowExcl;vipWatchRender();return false" style="font-size:11px;color:var(--text3)">tolti a mano: '+nExcl+(vipWatchShowExcl?' ▲':' ▼')+'</a>':'')+
       '</div>'+exclPanel+
       '<div style="font-size:10.5px;color:var(--text3);margin-top:6px">Entra chi non ha etichetta VIP (né EX VIP), esclusa la rete PVR, con depositi ieri ≥ '+fe(W.rules.dep1)+' o media giornaliera nel mese ≥ '+fe(W.rules.avg)+'; resta finché la media non scende sotto '+fe(W.rules.keepAvg||20)+'; chi riceve un\'etichetta VIP passa nella lista ⭐ VIP · dati al '+d(W.asOf)+' · '+fn(rows.length)+' in elenco: depositi ieri <b>'+fe(tot('dep1'))+'</b>, nel mese <b>'+fe(tot('depM'))+'</b>'+(full?'':' · <b style="color:#fbbf24">dati completi in arrivo con il prossimo aggiornamento</b>')+'</div>'+
