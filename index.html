@@ -3862,7 +3862,7 @@ function renderAffiliati(){
     if(afCmp.active||!ms.length){ box.innerHTML=''; return; }
     const pm=ms.slice(fi,ti+1);
     const tr=pm.flatMap(function(m){ return (db[m]||[]).filter(function(r){ return (!selCat||r.cat===selCat)&&(!selNet||r.network===selNet)&&(!q||String(r.aff||'').toLowerCase().includes(q)||String(r.padre||'').toLowerCase().includes(q)); }); });
-    const lbl=(pm.length===1?ml(pm[0]):ml(pm[0])+' → '+ml(pm[pm.length-1])+' ('+pm.length+' mesi)')+(selNet?' · '+selNet:'')+(selCat?' · '+selCat:'')+(q?' · ricerca: '+q:'');
+    const lbl=(pm.length===1?ml(pm[0]):ml(pm[0])+' → '+ml(pm[pm.length-1])+' ('+pm.length+tL(' mesi',' months')+')')+(selNet?' · '+selNet:'')+(selCat?' · '+selCat:'')+(q?tL(' · ricerca: ',' · search: ')+q:'');
     box.innerHTML=prodTotalsHtml(tr, lbl); })();
   if(afCmp.active){ afCmpTable(selCat, selNet, q); return; }
 
@@ -8815,6 +8815,7 @@ function renderPnl(){
 
 /* ════ Totali per prodotto (Affiliati e Categorie) ════
    rows nel formato di db: {cat, giocato, rake, bonus} */
+function tL(it,en){ return currentLang==='en'?en:it; }
 function prodTotalsHtml(rows, title){
   const by={}; const T={g:0,r:0,b:0};
   (rows||[]).forEach(function(r){ const c=r.cat||'—'; const x=by[c]||(by[c]={g:0,r:0,b:0}); const g=+r.giocato||0, k=+r.rake||0, b=+r.bonus||0; x.g+=g; x.r+=k; x.b+=b; T.g+=g; T.r+=k; T.b+=b; });
@@ -8823,10 +8824,10 @@ function prodTotalsHtml(rows, title){
   const pb=function(o){ return o.r>0?fp(o.b/o.r*100):'—'; };
   const neg=function(v){ return v<0?'color:#f87171':''; };
   const kpi=function(l,v,st){ return '<div class="kpi-card"><div class="kpi-label">'+l+'</div><div class="kpi-value" style="'+(st||'')+'">'+v+'</div></div>'; };
-  return '<div class="table-wrap"><div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">Σ Totali per prodotto <span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">· '+vipEsc(title)+'</span></div>'+
-    '<div class="kpi-grid" style="padding:14px 18px 0">'+kpi('Giocato totale',fe(T.g))+kpi('Rake totale',fe(T.r),neg(T.r))+kpi('Bonus totale',fe(T.b),'color:#fbbf24')+kpi('Bonus / rake',pb(T))+'</div>'+
-    '<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Prodotto</th><th class="th-num">Giocato</th><th class="th-num">Rake</th><th class="th-num">Bonus</th><th class="th-num">Bonus / rake</th><th class="th-num">Quota rake</th></tr></thead><tbody>'+
-    '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>Totale</td><td class="td-num">'+fe(T.g)+'</td><td class="td-num" style="'+neg(T.r)+'">'+fe(T.r)+'</td><td class="td-num" style="color:#fbbf24">'+fe(T.b)+'</td><td class="td-num">'+pb(T)+'</td><td class="td-num">100%</td></tr>'+
+  return '<div class="table-wrap"><div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">'+tL('Σ Totali per prodotto','Σ Totals by product')+' <span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">· '+vipEsc(title)+'</span></div>'+
+    '<div class="kpi-grid" style="padding:14px 18px 0">'+kpi(tL('Giocato totale','Total turnover'),fe(T.g))+kpi(tL('Rake totale','Total rake'),fe(T.r),neg(T.r))+kpi(tL('Bonus totale','Total bonus'),fe(T.b),'color:#fbbf24')+kpi('Bonus / rake',pb(T))+'</div>'+
+    '<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>'+tL('Prodotto','Product')+'</th><th class="th-num">'+tL('Giocato','Turnover')+'</th><th class="th-num">Rake</th><th class="th-num">Bonus</th><th class="th-num">Bonus / rake</th><th class="th-num">'+tL('Quota rake','Rake share')+'</th></tr></thead><tbody>'+
+    '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>'+tL('Totale','Total')+'</td><td class="td-num">'+fe(T.g)+'</td><td class="td-num" style="'+neg(T.r)+'">'+fe(T.r)+'</td><td class="td-num" style="color:#fbbf24">'+fe(T.b)+'</td><td class="td-num">'+pb(T)+'</td><td class="td-num">100%</td></tr>'+
     list.map(function(x){ return '<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+(CAT_COLORS[x.cat]||'#64748b')+';margin-right:8px;vertical-align:middle"></span>'+vipEsc(x.cat)+'</td><td class="td-num">'+fe(x.g)+'</td><td class="td-num" style="'+neg(x.r)+'">'+fe(x.r)+'</td><td class="td-num" style="color:#fbbf24">'+fe(x.b)+'</td><td class="td-num">'+pb(x)+'</td><td class="td-num" style="color:var(--text2)">'+(T.r?fp(x.r/T.r*100):'—')+'</td></tr>'; }).join('')+
     '</tbody></table></div></div>';
 }
@@ -8867,7 +8868,7 @@ function catModeBar(){
   const el=document.getElementById('cat-mode-bar'); if(!el) return;
   const ys=afYesterday(), cur=catModeRange('mese');
   const b=function(m,lbl,sub){ const on=catMode===m; return '<button type="button" class="header-btn" onclick="catSetMode(\''+m+'\')" style="font-weight:700;padding:8px 16px;'+(on?'border-color:var(--sky);background:rgba(56,189,248,.15)':'')+'">'+lbl+(sub?' <span style="font-weight:500;color:var(--text3);font-size:11px">'+sub+'</span>':'')+'</button>'; };
-  el.innerHTML=b('ieri','📅 Ieri',drFmt(ys))+b('mese','🗓️ Mese corrente',drFmt(cur.from).slice(0,5)+' – '+drFmt(cur.to).slice(0,5))+b('mesi','📆 Mesi','scegli sotto');
+  el.innerHTML=b('ieri','📅 '+tL('Ieri','Yesterday'),drFmt(ys))+b('mese','🗓️ '+tL('Mese corrente','Current month'),drFmt(cur.from).slice(0,5)+' – '+drFmt(cur.to).slice(0,5))+b('mesi','📆 '+tL('Mesi','Months'),tL('scegli sotto','pick below'));
 }
 /* righe del periodo scelto nel formato di db; null = modalità Mesi; undefined = in caricamento */
 function catModeRows(){
@@ -8910,8 +8911,8 @@ function renderCategorie(){
     const R=catModeRange(catMode), k=R.from+'_'+R.to; const tc=document.getElementById('tab-categorie'); if(tc&&tc.classList.contains('active')) catRangeLoad(catMode);
     if(totEl) totEl.innerHTML='';
     document.getElementById('tbl-cat').innerHTML=catRng.err[k]
-      ?'<div class="empty-state"><div class="empty-icon">⚠️</div><div class="empty-text">Dati di '+(catMode==='ieri'?'ieri':'questo mese')+' non disponibili: '+vipEsc(catRng.err[k])+'<br><a href="#" onclick="catRetry();return false" style="color:var(--sky)">Riprova</a></div></div>'
-      :'<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Carico i dati '+(catMode==='ieri'?'di ieri':'del mese corrente')+' da webanagrafica… (la prima volta può servire fino a un minuto)</div></div>';
+      ?'<div class="empty-state"><div class="empty-icon">⚠️</div><div class="empty-text">'+(catMode==='ieri'?tL('Dati di ieri non disponibili','Yesterday\'s data not available'):tL('Dati del mese non disponibili','Current month data not available'))+': '+vipEsc(catRng.err[k])+'<br><a href="#" onclick="catRetry();return false" style="color:var(--sky)">'+tL('Riprova','Retry')+'</a></div></div>'
+      :'<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">'+(catMode==='ieri'?tL('Carico i dati di ieri','Loading yesterday\'s data'):tL('Carico i dati del mese corrente','Loading current month data'))+tL(' da webanagrafica… (la prima volta può servire fino a un minuto)',' from webanagrafica… (the first time can take up to a minute)')+'</div></div>';
     return;
   }
   let allRows=modeRows||selMs.flatMap(m=>db[m]||[]);
@@ -8944,7 +8945,7 @@ function renderCategorie(){
   if(catMinGiocatoVal>0){
     filteredData=filteredData.filter(function(cat){return cat.giocato>=catMinGiocatoVal;});
   }
-  const periodLabel=(catMode==='ieri'?'Ieri · '+drFmt(afYesterday()):catMode==='mese'?'Mese corrente · '+drFmt(catModeRange('mese').from)+' – '+drFmt(afYesterday()):(selMs.length===1?ml(selMs[0]):(ml(selMs[0])+' → '+ml(selMs[selMs.length-1])+' ('+selMs.length+' mesi)')))+(selNetC?' · '+selNetC:'');
+  const periodLabel=(catMode==='ieri'?tL('Ieri','Yesterday')+' · '+drFmt(afYesterday()):catMode==='mese'?tL('Mese corrente','Current month')+' · '+drFmt(catModeRange('mese').from)+' – '+drFmt(afYesterday()):(selMs.length===1?ml(selMs[0]):(ml(selMs[0])+' → '+ml(selMs[selMs.length-1])+' ('+selMs.length+tL(' mesi',' months')+')')))+(selNetC?' · '+selNetC:'');
   if(totEl) totEl.innerHTML=prodTotalsHtml(rows, periodLabel);
 
   if(cCatBar) cCatBar.destroy();
