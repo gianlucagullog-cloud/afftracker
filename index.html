@@ -11607,6 +11607,7 @@ async function pnlAskClaude(){
 }
 
 /* ═════════ 📈 KPI: report KPI giornaliero (dati dalla sync delle 5:00, documenti operatorData/<uid>_kpi_*) ═════════ */
+const KPI_VER=2; /* reti sempre escluse dal report KPI: TANGO_PVR_NETWORK e SuperNetbreath (filtro nella sync, functions/kpi.js) */
 const KPI_TAX=0.27; /* imposte stimate sul rake positivo, come il fattore NGR dei VIP (× 0,73) */
 let kpiIdx=null, kpiM={}, kpiLoading=null, kpiErr='', kpiChart=null, kpiBusy=false, kpiMsg='';
 const kpiSt={periodo:'mtd', prodotto:''};
@@ -11632,11 +11633,13 @@ async function kpiLoad(force){
     try{
       const col=fbDb.collection('operatorData'), uid=kpiUid();
       const ix=await col.doc(uid+'_kpi_index').get(); kpiIdx=ix.exists?ix.data():null;
+      /* v2 = senza le reti Tango PVR Network e SuperNetbreath: i dati salvati prima non si usano */
+      if(kpiIdx&&kpiIdx.v!==KPI_VER) kpiIdx=null;
       if(!kpiIdx||!kpiIdx.asOf){ kpiM={}; return; }
       const last=kpiIdx.asOf.slice(0,7), want=[]; for(let i=0;i<8;i++) want.push(kpiPrevM(last,i));
       const have=new Set(kpiIdx.months||[]);
       const docs=await Promise.all(want.filter(function(m){ return have.has(m); }).map(function(m){ return col.doc(uid+'_kpi_m_'+m).get(); }));
-      kpiM={}; docs.forEach(function(d){ if(d.exists){ const x=d.data(); kpiM[x.month]=x; } });
+      kpiM={}; docs.forEach(function(d){ if(d.exists){ const x=d.data(); const dd={}; Object.keys(x.days||{}).forEach(function(k){ if(x.days[k]&&x.days[k].v===KPI_VER) dd[k]=x.days[k]; }); x.days=dd; if(x.v!==KPI_VER){ delete x.top; delete x.coh; delete x.conc; delete x.tot; } kpiM[x.month]=x; } });
     }catch(e){ console.warn('[kpi]',e); kpiErr=String(e.message||e); }
   })();
   return kpiLoading;
@@ -11739,7 +11742,7 @@ async function renderKpi(){
   if(kpiErr){ el.innerHTML='<div class="chart-card" style="padding:18px;color:#f87171">'+tL('Dati KPI non caricati: ','KPI data not loaded: ')+kpiE(kpiErr)+'</div>'; return; }
   if(!kpiIdx||!kpiIdx.asOf||!Object.keys(kpiM).length){
     el.innerHTML='<div class="chart-card" style="padding:22px"><div style="font-size:15px;font-weight:800;margin-bottom:6px">📈 '+tL('Report KPI','KPI report')+'</div><div style="color:var(--text3);font-size:13px;line-height:1.6">'+
-      tL('Nessun dato ancora. I KPI arrivano con la sincronizzazione automatica delle 5:00 (dati fino a ieri).','No data yet. KPIs arrive with the automatic 5:00 sync (data up to yesterday).')+
+      tL('Nessun dato ancora. I KPI arrivano con la sincronizzazione automatica delle 5:00 (dati fino a ieri).','No data yet. KPIs arrive with the automatic 5:00 sync (data up to yesterday).')+' '+tL('Le reti Tango PVR Network e SuperNetbreath sono sempre escluse.','Tango PVR Network and SuperNetbreath networks are always excluded.')+
       (isAdminUser?'<br>'+tL('Puoi anche caricare subito lo storico degli ultimi mesi:','You can also load the history of recent months now:'):'')+'</div>'+
       (adminBar?'<div style="margin-top:12px">'+adminBar+'</div>':'')+(kpiMsg?'<div style="font-size:12px;color:var(--text3);margin-top:8px">'+kpiE(kpiMsg)+'</div>':'')+'</div>';
     return;
@@ -11757,7 +11760,7 @@ async function renderKpi(){
       opt('mtd',tL('Mese in corso (vs stessi giorni mese prec.)','Month to date (vs same days last month)'),kpiSt.periodo)+opt('30g',tL('Ultimi 30 giorni','Last 30 days'),kpiSt.periodo)+'</select></div>'+
     '<div><label class="field-label">'+tL('Prodotto (ricavi e utenti)','Product (revenue and users)')+'</label><select class="tbl-select" onchange="kpiSet(\'prodotto\',this.value)">'+opt('',tL('Tutti i prodotti','All products'),prod)+cats.map(function(c){ return opt(c,c,prod); }).join('')+'</select></div>'+
     (adminBar?'<div>'+adminBar+'</div>':'')+
-    '<div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center;text-align:right">'+tL('Fonte: webanagrafica · aggiornamento ogni giorno alle 5:00','Source: webanagrafica · updated daily at 5:00')+'<br>'+tL('Ultimo giorno: ','Last day: ')+'<b>'+kpiHd(maxD)+' '+maxD.slice(0,4)+'</b> · '+nDays+tL(' giorni nello storico dal ',' days of history since ')+(first?kpiHd(first)+' '+first.slice(0,4):'—')+'</div>'+
+    '<div style="margin-left:auto;font-size:11px;color:var(--text3);align-self:center;text-align:right">'+tL('Fonte: webanagrafica · aggiornamento ogni giorno alle 5:00','Source: webanagrafica · updated daily at 5:00')+'<br>'+tL('Escluse le reti Tango PVR Network e SuperNetbreath','Tango PVR Network and SuperNetbreath networks excluded')+'<br>'+tL('Ultimo giorno: ','Last day: ')+'<b>'+kpiHd(maxD)+' '+maxD.slice(0,4)+'</b> · '+nDays+tL(' giorni nello storico dal ',' days of history since ')+(first?kpiHd(first)+' '+first.slice(0,4):'—')+'</div>'+
   '</div>'+(kpiMsg?'<div style="font-size:12px;color:var(--text3);margin-top:8px">'+kpiE(kpiMsg)+'</div>':'')+
   ((missCur||missPrev)?'<div style="font-size:11.5px;color:#f59e0b;margin-top:8px">⚠ '+tL('Storico incompleto per il periodo scelto','History incomplete for the selected period')+(missPrev?tL(' o per quello di confronto',' or the comparison period'):'')+tL(': le variazioni non sono affidabili finché lo storico non è completo.',': changes are not reliable until history is complete.')+'</div>':'')+
   '</div>';
