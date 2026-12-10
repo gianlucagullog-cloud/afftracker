@@ -734,6 +734,10 @@ async function runSync(trigger) {
     try { parts.aff = { ok: true, ...(await syncAffiliates(s, uid, log)) }; }
     catch (e) { logger.error('affiliates', e); parts.aff = { ok: false, error: String(e.message || e) }; errors.push('affiliati: ' + parts.aff.error); }
 
+    /* 7. Affiliati: risultati di ieri (scheda Categorie) */
+    try { parts.affieri = { ok: true, ...(await syncAffYesterday(s, uid, log)) }; }
+    catch (e) { logger.error('aff yesterday', e); parts.affieri = { ok: false, error: String(e.message || e) }; errors.push('affiliati ieri: ' + parts.affieri.error); }
+
     /* 6. Copia condivisa per la dashboard del collega (shared/): solo affiliati aggregati */
     try { parts.shared = { ok: true, ...(await syncShared(uid, log)) }; }
     catch (e) { logger.error('shared copy', e); parts.shared = { ok: false, error: String(e.message || e) }; errors.push('copia condivisa: ' + parts.shared.error); }
@@ -774,6 +778,25 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
    Il Tracker chiede uno o più intervalli; per ognuno si scarica la statistica giochi per padre e categoria
    sulle tre skin (come la sync). Cache: operatorData/<ADMIN_UID>_affrng_<from>_<to> {rows:[{a,p,c,n,g,r,gg,k,b}]}.
    Un intervallo che arriva fino a ieri si riscarica se la cache è di un giorno precedente. */
+/* righe affiliati (padre + categoria, tre skin) di un intervallo dal–al */
+async function fetchAffRange(s, from, to) {
+  const rows = [];
+  for (const sk of AFF_SKINS) {
+    const res = await runStat(s, 'giochi', { da_data: ymd(from), a_data: ymd(to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
+    res.filter((x) => x.cod_punto).forEach((x) => { const a = affRow(x, sk); rows.push({ a: a.aff, p: a.padre, c: a.cat, n: a.network, g: r2(a.giocato), r: r2(a.rake), gg: a.ggr, k: a.conti, b: r2(a.bonus) }); });
+  }
+  return rows;
+}
+/* sync delle 5:00: risultati di ieri già pronti per la scheda Categorie (si apre su "Ieri") */
+async function syncAffYesterday(s, uid, log) {
+  const { today, yesterday } = romeDates();
+  const rows = await fetchAffRange(s, yesterday, yesterday);
+  if (!rows.length) throw new Error('nessuna riga per ' + yesterday);
+  await fs.collection('operatorData').doc(uid + '_affrng_' + yesterday + '_' + yesterday).set({ userId: uid, kind: 'aff-range', from: yesterday, to: yesterday, asOf: today, rows });
+  log.push('affiliati ieri: ' + rows.length + ' righe');
+  return { day: yesterday, rows: rows.length };
+}
+
 async function affRangeAllowed(uid) {
   if (uid === ADMIN_UID.value()) return true;
   const d = await fs.collection('userPermissions').doc(uid).get();
@@ -801,11 +824,7 @@ exports.waAffRange = onCall({ ...OPTS, timeoutSeconds: 900, memory: '512MiB' }, 
   try {
     if (todo.length) s = await login(log);
     for (const r of todo) {
-      const rows = [];
-      for (const sk of AFF_SKINS) {
-        const res = await runStat(s, 'giochi', { da_data: ymd(r.from), a_data: ymd(r.to), aggregazione: AGG_PADRE_CATEGORIA, id_conto_pv: sk.id });
-        res.filter((x) => x.cod_punto).forEach((x) => { const a = affRow(x, sk); rows.push({ a: a.aff, p: a.padre, c: a.cat, n: a.network, g: r2(a.giocato), r: r2(a.rake), gg: a.ggr, k: a.conti, b: r2(a.bonus) }); });
-      }
+      const rows = await fetchAffRange(s, r.from, r.to);
       await col.doc(uid + '_affrng_' + r.key).set({ userId: uid, kind: 'aff-range', from: r.from, to: r.to, asOf: today, rows });
       out[r.key] = { from: r.from, to: r.to, rows, cached: false };
     }

@@ -445,6 +445,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div id="af-cmp-panel" style="display:none"></div>
       </div>
     </div>
+    <div id="af-prod-tot" style="margin-bottom:16px"></div>
     <div class="table-wrap"><div id="tbl-affiliati"></div></div>
     </div>
     <div id="af-sub-pan" style="display:none">
@@ -573,6 +574,8 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   <!-- CATEGORIE -->
   <div id="tab-categorie" class="panel">
     <div class="aff-sync-note" style="display:none;font-size:11px;color:var(--text3);margin:0 0 10px 2px"></div>
+    <!-- PERIODO: Ieri (predefinito) · Mese corrente · Mesi -->
+    <div id="cat-mode-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"></div>
     <!-- SELEZIONE MESI -->
     <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
@@ -591,6 +594,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
           <span data-i18n="nascondiInattivi">Nascondi inattivi</span>
         </label>
         <input type="number" class="tbl-search" id="cat-min-giocato" placeholder="Min. giocato €" data-i18n-placeholder="minGiocato" oninput="renderCategorie()" style="width:130px;text-align:right" min="0" step="100">
+        <select class="tbl-select" id="cat-net-filter" onchange="renderCategorie()" title="Rete"><option value="" data-i18n="allNetworks">Tutte le reti</option></select>
         <button type="button" class="header-btn" id="cat-cmp-btn" onclick="catCmpOpen()" style="white-space:nowrap;margin-left:auto">⇄ Confronta periodi</button>
       </div>
       <div id="cat-cmp-panel" style="display:none"></div>
@@ -607,6 +611,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       </div>
     </div>
     <div id="cat-cmp-out" style="display:none;margin-bottom:16px"></div>
+    <div id="cat-totals" style="margin-bottom:16px"></div>
     <div class="table-wrap"><div id="tbl-cat"></div></div>
   </div>
 
@@ -3197,6 +3202,7 @@ function renderPills(containerId,current,callback){
 
 function setOvMonth(m){selOvMonth=m;renderOverview()}
 function setCatMonth(m){
+  catMode='mesi';
   /* toggle month in multi-select set */
   if(selCatMonths.has(m)) selCatMonths.delete(m);
   else selCatMonths.add(m);
@@ -3207,10 +3213,11 @@ function onCatRangeChange(){
   const from=document.getElementById('cat-range-from').value;
   const to=document.getElementById('cat-range-to').value;
   if(!from&&!to){return;}
+  catMode='mesi';
   selCatMonths=new Set(ms.filter(m=>(!from||m>=from)&&(!to||m<=to)));
   renderCategorie();
 }
-function catSelectAll(){selCatMonths=new Set(months());renderCategorie();}
+function catSelectAll(){catMode='mesi';selCatMonths=new Set(months());renderCategorie();}
 function catSelectNone(){selCatMonths=new Set();renderCategorie();}
 
 function renderOverview(){
@@ -3851,6 +3858,12 @@ function renderAffiliati(){
   if(fi>ti){ const tmp=fi; fi=ti; ti=tmp; }
   const filtMs=ms.slice(fi,ti+1);
   affAiRender(ms[ti], selCat, selNet);
+  (function(){ const box=document.getElementById('af-prod-tot'); if(!box) return;
+    if(afCmp.active||!ms.length){ box.innerHTML=''; return; }
+    const pm=ms.slice(fi,ti+1);
+    const tr=pm.flatMap(function(m){ return (db[m]||[]).filter(function(r){ return (!selCat||r.cat===selCat)&&(!selNet||r.network===selNet)&&(!q||String(r.aff||'').toLowerCase().includes(q)||String(r.padre||'').toLowerCase().includes(q)); }); });
+    const lbl=(pm.length===1?ml(pm[0]):ml(pm[0])+' → '+ml(pm[pm.length-1])+' ('+pm.length+' mesi)')+(selNet?' · '+selNet:'')+(selCat?' · '+selCat:'')+(q?' · ricerca: '+q:'');
+    box.innerHTML=prodTotalsHtml(tr, lbl); })();
   if(afCmp.active){ afCmpTable(selCat, selNet, q); return; }
 
   if(!filtMs.length){
@@ -8800,10 +8813,76 @@ function renderPnl(){
 }
 
 
+/* ════ Totali per prodotto (Affiliati e Categorie) ════
+   rows nel formato di db: {cat, giocato, rake, bonus} */
+function prodTotalsHtml(rows, title){
+  const by={}; const T={g:0,r:0,b:0};
+  (rows||[]).forEach(function(r){ const c=r.cat||'—'; const x=by[c]||(by[c]={g:0,r:0,b:0}); const g=+r.giocato||0, k=+r.rake||0, b=+r.bonus||0; x.g+=g; x.r+=k; x.b+=b; T.g+=g; T.r+=k; T.b+=b; });
+  const list=Object.keys(by).map(function(c){ return Object.assign({cat:c}, by[c]); }).sort(function(a,b){ return b.r-a.r; });
+  if(!list.length) return '';
+  const pb=function(o){ return o.r>0?fp(o.b/o.r*100):'—'; };
+  const neg=function(v){ return v<0?'color:#f87171':''; };
+  const kpi=function(l,v,st){ return '<div class="kpi-card"><div class="kpi-label">'+l+'</div><div class="kpi-value" style="'+(st||'')+'">'+v+'</div></div>'; };
+  return '<div class="table-wrap"><div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">Σ Totali per prodotto <span style="text-transform:none;letter-spacing:0;font-weight:600;color:#7dd3fc">· '+vipEsc(title)+'</span></div>'+
+    '<div class="kpi-grid" style="padding:14px 18px 0">'+kpi('Giocato totale',fe(T.g))+kpi('Rake totale',fe(T.r),neg(T.r))+kpi('Bonus totale',fe(T.b),'color:#fbbf24')+kpi('Bonus / rake',pb(T))+'</div>'+
+    '<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Prodotto</th><th class="th-num">Giocato</th><th class="th-num">Rake</th><th class="th-num">Bonus</th><th class="th-num">Bonus / rake</th><th class="th-num">Quota rake</th></tr></thead><tbody>'+
+    '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>Totale</td><td class="td-num">'+fe(T.g)+'</td><td class="td-num" style="'+neg(T.r)+'">'+fe(T.r)+'</td><td class="td-num" style="color:#fbbf24">'+fe(T.b)+'</td><td class="td-num">'+pb(T)+'</td><td class="td-num">100%</td></tr>'+
+    list.map(function(x){ return '<tr><td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+(CAT_COLORS[x.cat]||'#64748b')+';margin-right:8px;vertical-align:middle"></span>'+vipEsc(x.cat)+'</td><td class="td-num">'+fe(x.g)+'</td><td class="td-num" style="'+neg(x.r)+'">'+fe(x.r)+'</td><td class="td-num" style="color:#fbbf24">'+fe(x.b)+'</td><td class="td-num">'+pb(x)+'</td><td class="td-num" style="color:var(--text2)">'+(T.r?fp(x.r/T.r*100):'—')+'</td></tr>'; }).join('')+
+    '</tbody></table></div></div>';
+}
+
+/* ════ Categorie: periodo Ieri (predefinito) · Mese corrente · Mesi ════
+   Ieri e Mese corrente usano le righe per intervallo (dati webanagrafica):
+   prima i dati già nel Tracker, poi operatorData/<uid>_affrng_<dal>_<al> (preparato dalla sync delle 5:00),
+   infine la funzione waAffRange. */
+let catMode='ieri';
+const catRng={busy:{}, err:{}};
+function catModeRange(mode){ const ys=afYesterday(); return mode==='ieri'?{from:ys,to:ys}:{from:ys.slice(0,8)+'01',to:ys}; }
+async function catRangeLoad(mode){
+  const R=catModeRange(mode), k=R.from+'_'+R.to;
+  if(afRngCache[k]||catRng.busy[k]||catRng.err[k]) return;
+  const loc=afLocalRange(R.from,R.to); if(loc){ afRngCache[k]=loc; if(catMode===mode) renderCategorie(); return; }
+  catRng.busy[k]=true;
+  try{
+    if(fbDb&&currentUser){
+      try{
+        const uid=(!isAdminUser&&userPerms&&userPerms.ownerUid)?userPerms.ownerUid:currentUser.uid;
+        const d=await fbDb.collection('operatorData').doc(uid+'_affrng_'+k).get();
+        if(d.exists && (d.data().asOf||'')>R.to && Array.isArray(d.data().rows)) afRngCache[k]=d.data().rows;
+      }catch(e){ console.warn('[categorie] cache', e.message); }
+    }
+    if(!afRngCache[k]){
+      const fnc=safeCallable('waAffRange',{timeout:900000});
+      const res=(await fnc({ranges:[R]})).data||{};
+      Object.keys(res.ranges||{}).forEach(function(x){ afRngCache[x]=res.ranges[x].rows; });
+      if(!afRngCache[k]) throw new Error(res.error||'nessun dato');
+    }
+  }catch(e){ catRng.err[k]=e.message||String(e); }
+  catRng.busy[k]=false;
+  if(catMode===mode) renderCategorie();
+}
+function catRetry(){ const R=catModeRange(catMode); catRng.err[R.from+'_'+R.to]=''; renderCategorie(); }
+function catSetMode(m){ catMode=m; renderCategorie(); }
+function catModeBar(){
+  const el=document.getElementById('cat-mode-bar'); if(!el) return;
+  const ys=afYesterday(), cur=catModeRange('mese');
+  const b=function(m,lbl,sub){ const on=catMode===m; return '<button type="button" class="header-btn" onclick="catSetMode(\''+m+'\')" style="font-weight:700;padding:8px 16px;'+(on?'border-color:var(--sky);background:rgba(56,189,248,.15)':'')+'">'+lbl+(sub?' <span style="font-weight:500;color:var(--text3);font-size:11px">'+sub+'</span>':'')+'</button>'; };
+  el.innerHTML=b('ieri','📅 Ieri',drFmt(ys))+b('mese','🗓️ Mese corrente',drFmt(cur.from).slice(0,5)+' – '+drFmt(cur.to).slice(0,5))+b('mesi','📆 Mesi','scegli sotto');
+}
+/* righe del periodo scelto nel formato di db; null = modalità Mesi; undefined = in caricamento */
+function catModeRows(){
+  if(catMode==='mesi') return null;
+  const R=catModeRange(catMode), rr=afRngCache[R.from+'_'+R.to];
+  if(!rr) return undefined;
+  return rr.filter(function(r){ return afNetOk(r.n); }).map(function(r){ const g=+r.g||0, gg=+r.gg||0;
+    return {aff:r.a, padre:r.p, cat:r.c, network:r.n, giocato:g, rake:+r.r||0, ggr:gg, vinto:g-gg, bonus:+r.b||0, conti:+r.k||0, tickets:0}; });
+}
+
 function renderCategorie(){
   try{ catCmpOut(); }catch(e){ console.warn('[cat cmp]',e); }
   const ms=months();
-  if(!ms.length){
+  catModeBar();
+  if(!ms.length && catMode==='mesi'){
     document.getElementById('tbl-cat').innerHTML='<div class="empty-state"><div class="empty-icon">🎰</div><div class="empty-text">Nessun dato disponibile</div></div>';
     return;
   }
@@ -8821,12 +8900,34 @@ function renderCategorie(){
   });
 
   /* render pills with multi-select state */
-  document.getElementById('pills-cat').innerHTML=ms.map(function(m){return '<button class="mpill'+(selCatMonths.has(m)?' active':'')+"\" onclick=\"setCatMonth('"+m+"')\">"+ml(m)+'</button>';}).join('');
+  document.getElementById('pills-cat').innerHTML=ms.map(function(m){return '<button class="mpill'+(catMode==='mesi'&&selCatMonths.has(m)?' active':'')+"\" onclick=\"setCatMonth('"+m+"')\">"+ml(m)+'</button>';}).join('');
 
-  /* aggregate rows across selected months */
+  /* aggregate rows across selected months (Mesi) or the Ieri / Mese corrente range */
   const selMs=[...selCatMonths].sort();
-  const rows=selMs.flatMap(m=>db[m]||[]);
+  const modeRows=catModeRows();
+  const totEl=document.getElementById('cat-totals');
+  if(modeRows===undefined){
+    const R=catModeRange(catMode), k=R.from+'_'+R.to; const tc=document.getElementById('tab-categorie'); if(tc&&tc.classList.contains('active')) catRangeLoad(catMode);
+    if(totEl) totEl.innerHTML='';
+    document.getElementById('tbl-cat').innerHTML=catRng.err[k]
+      ?'<div class="empty-state"><div class="empty-icon">⚠️</div><div class="empty-text">Dati di '+(catMode==='ieri'?'ieri':'questo mese')+' non disponibili: '+vipEsc(catRng.err[k])+'<br><a href="#" onclick="catRetry();return false" style="color:var(--sky)">Riprova</a></div></div>'
+      :'<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Carico i dati '+(catMode==='ieri'?'di ieri':'del mese corrente')+' da webanagrafica… (la prima volta può servire fino a un minuto)</div></div>';
+    return;
+  }
+  let allRows=modeRows||selMs.flatMap(m=>db[m]||[]);
+  /* filtro rete */
+  const netSelC=document.getElementById('cat-net-filter');
+  if(netSelC){
+    const curN=netSelC.value;
+    const nets=[...new Set(ms.flatMap(function(m){ return (db[m]||[]).map(function(r){ return r.network; }); }).concat(allRows.map(function(r){ return r.network; })).filter(Boolean))].sort();
+    while(netSelC.options.length>1) netSelC.remove(1);
+    nets.forEach(function(n){ netSelC.add(new Option(n,n)); });
+    netSelC.value=nets.includes(curN)?curN:'';
+  }
+  const selNetC=netSelC?netSelC.value:'';
+  const rows=selNetC?allRows.filter(function(r){ return r.network===selNetC; }):allRows;
   if(!rows.length){
+    if(totEl) totEl.innerHTML='';
     document.getElementById('tbl-cat').innerHTML='<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">Nessun dato per i mesi selezionati</div></div>';
     return;
   }
@@ -8843,7 +8944,8 @@ function renderCategorie(){
   if(catMinGiocatoVal>0){
     filteredData=filteredData.filter(function(cat){return cat.giocato>=catMinGiocatoVal;});
   }
-  const periodLabel=selMs.length===1?ml(selMs[0]):(ml(selMs[0])+' → '+ml(selMs[selMs.length-1])+' ('+selMs.length+' mesi)');
+  const periodLabel=(catMode==='ieri'?'Ieri · '+drFmt(afYesterday()):catMode==='mese'?'Mese corrente · '+drFmt(catModeRange('mese').from)+' – '+drFmt(afYesterday()):(selMs.length===1?ml(selMs[0]):(ml(selMs[0])+' → '+ml(selMs[selMs.length-1])+' ('+selMs.length+' mesi)')))+(selNetC?' · '+selNetC:'');
+  if(totEl) totEl.innerHTML=prodTotalsHtml(rows, periodLabel);
 
   if(cCatBar) cCatBar.destroy();
   cCatBar=new Chart(document.getElementById('chart-cat-bar'),{
@@ -8917,7 +9019,7 @@ function renderCategorie(){
   </tr></thead><tbody>
   ${(function(){ const T=filteredData.reduce(function(t,c){ ['rake','giocato','vinto','bonus','tickets','conti'].forEach(function(f){ t[f]+=+c[f]||0; }); return t; },{rake:0,giocato:0,vinto:0,bonus:0,tickets:0,conti:0});
     const py=T.giocato>0?(T.vinto/T.giocato*100):0;
-    return '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>Totale · '+periodLabel+'</td><td>'+fe(T.rake)+'</td><td>'+fe(T.giocato)+'</td><td>'+fe(T.vinto)+'</td><td style="color:#fbbf24">'+fe(T.bonus)+'</td><td><span class="'+(py<85?'badge-pos':py>100?'badge-neg':'badge-cat')+'">'+fp(py)+'</span></td><td>'+fn(T.tickets)+'</td><td>'+fn(T.conti)+'</td><td style="font-size:11px;color:var(--text3);font-weight:500">'+filteredData.length+' categorie</td></tr>'; })()}
+    return '<tr style="font-weight:700;background:rgba(125,211,252,.07)"><td>Totale · '+periodLabel+'</td><td>'+fe(T.rake)+'</td><td>'+fe(T.giocato)+'</td><td>'+fe(T.vinto)+'</td><td style="color:#fbbf24">'+fe(T.bonus)+'</td><td><span class="'+(py<85?'badge-pos':py>100?'badge-neg':'badge-cat')+'">'+fp(py)+'</span></td><td>'+(catMode==='mesi'?fn(T.tickets):'—')+'</td><td>'+fn(T.conti)+'</td><td style="font-size:11px;color:var(--text3);font-weight:500">'+filteredData.length+' categorie</td></tr>'; })()}
   ${filteredData.map(cat=>{
     const py=cat.giocato>0?(cat.vinto/cat.giocato*100):0;
     const top3=top3ByCat[cat.cat]||[];
@@ -8927,7 +9029,7 @@ function renderCategorie(){
       <td>${fe(cat.rake)}</td><td>${fe(cat.giocato)}</td><td>${fe(cat.vinto)}</td>
       <td style="color:#fbbf24">${fe(cat.bonus)}</td>
       <td><span class="${py<85?'badge-pos':py>100?'badge-neg':'badge-cat'}">${fp(py)}</span></td>
-      <td>${fn(cat.tickets)}</td><td>${fn(cat.conti)}</td>
+      <td>${catMode==='mesi'?fn(cat.tickets):'—'}</td><td>${fn(cat.conti)}</td>
       <td style="min-width:240px">${top3html||'—'}</td>
     </tr>`;
   }).join('')}
