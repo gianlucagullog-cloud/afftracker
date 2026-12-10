@@ -638,6 +638,8 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div id="cat-cmp-panel" style="display:none"></div>
       <div id="pills-cat" class="month-pills" style="margin-bottom:0"></div>
     </div>
+    <div id="cat-cmp-out" style="display:none;margin-bottom:16px"></div>
+    <div id="cat-totals" style="margin-bottom:16px"></div>
     <div class="charts-grid">
       <div class="chart-card">
         <div class="chart-card-title">Rake per categoria</div>
@@ -648,8 +650,6 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
         <div style="position:relative;height:260px"><canvas id="chart-cat-payout" role="img" aria-label="Payout percentuale per categoria"></canvas></div>
       </div>
     </div>
-    <div id="cat-cmp-out" style="display:none;margin-bottom:16px"></div>
-    <div id="cat-totals" style="margin-bottom:16px"></div>
     <div class="table-wrap"><div id="tbl-cat"></div></div>
   </div>
 
@@ -6833,7 +6833,7 @@ function vipWatchRender(){
       '<b>Tolti a mano ('+nExcl+')</b> · <a href="#" onclick="vipWatchRestore(\'*\');return false" style="color:var(--sky)">ripristina tutti</a><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+
       Object.keys(vipWatchExcl).map(function(id){ const x=vipWatchExcl[id]; return '<span style="padding:2px 8px;border:1px solid var(--border);border-radius:10px;white-space:nowrap">'+vipEsc(x.nick||'#'+id)+' <span style="color:var(--text3)">dal '+d(x.at)+'</span> <a href="#" onclick="vipWatchRestore(\''+id+'\');return false" style="color:#4ade80" title="Ripristina">↺</a></span>'; }).join('')+'</div></div>' : '';
   el.innerHTML=
-    '<div class="chart-card" style="padding:10px 14px;margin-bottom:8px">'+
+    '<div class="chart-card" id="vw-filters" style="padding:10px 14px;margin-bottom:8px">'+
       '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
         '<div style="font-size:13px;font-weight:800;letter-spacing:.05em;margin-right:4px">👀 WATCHLIST · '+all.length+'</div>'+
         chip('Ieri ≥ '+fe(W.rules.dep1), c(function(r){ return r.why.indexOf('ieri')>=0; }), '#fbbf24')+
@@ -10678,7 +10678,8 @@ function mFiltWrap(box){
   if(!box||box.__mBtn) return;
   box.classList.add('m-filters');
   const b=document.createElement('button'); b.type='button'; b.className='m-filt-btn';
-  b.onclick=function(){ box.classList.toggle('m-open'); mFiltUpd(box); };
+  if(box.id && mOpen[box.id]) box.classList.add('m-open');
+  b.onclick=function(){ box.classList.toggle('m-open'); if(box.id) mOpen[box.id]=box.classList.contains('m-open'); mFiltUpd(box); };
   box.parentNode.insertBefore(b, box); box.__mBtn=b;
   box.addEventListener('change', function(){ mFiltUpd(box); }); box.addEventListener('input', function(){ mFiltUpd(box); });
   mFiltUpd(box);
@@ -10688,7 +10689,11 @@ function mFiltInit(){
     let box=lbl.parentElement; if(box && box.style.display==='flex') box=box.parentElement; mFiltWrap(box);
   });
   mFiltWrap(document.getElementById('vip-filters'));
+  /* Watchlist: ridisegnata a ogni filtro, si riavvolge da sola */
+  const vw=document.getElementById('vip-watch');
+  if(vw && window.MutationObserver) new MutationObserver(function(){ const b=document.getElementById('vw-filters'); if(b && !b.__mBtn) mFiltWrap(b); }).observe(vw,{childList:true});
 }
+const mOpen={};
 function mFiltRefresh(){ document.querySelectorAll('.m-filters').forEach(mFiltUpd); }
 try{ mFiltInit(); }catch(e){ console.warn('[mobile] filtri', e); }
 setInterval(function(){ if(window.innerWidth<=700) mFiltRefresh(); }, 3000); /* i filtri cambiati dal codice (date, mesi) */
