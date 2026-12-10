@@ -11655,22 +11655,22 @@ function kpiWin(maxD,p){
   return {cur:c, prev:q, label:lab(c)+' vs '+lab(q)};
 }
 function kpiAgg(r,prod){
-  const o={turnover:0,vincite:0,rake:0,bonus:0,imposte:0,giocate:0,att:0,reg:0,ftd:0,ftdAmt:0,dep:0,nDep:0,wd:0,nWd:0,days:0,need:0,ch:{}};
+  const o={turnover:0,vincite:0,rake:0,bonus:0,imposte:0,giocate:0,att:0,reg:0,ftd:0,ftdReg:0,regC:0,ftdAmt:0,dep:0,nDep:0,wd:0,nWd:0,days:0,need:0,ch:{}};
   for(let d=r[0]; d<=r[1]; d=kpiAdd(d,1)){
     o.need++; const x=kpiDay(d); if(!x) continue; o.days++;
     let dr=0, datt=0;
     Object.keys(x.p||{}).forEach(function(c){ if(prod&&c!==prod) return; const v=x.p[c]; o.turnover+=v[0]; o.vincite+=v[1]; dr+=v[2]; o.bonus+=v[3]; datt+=v[4]; o.giocate+=v[5]; });
     o.rake+=dr; o.imposte+=Math.max(0,dr)*KPI_TAX; o.att+=prod?datt:(x.u||0);
-    o.reg+=x.reg||0; o.ftd+=x.ftd||0; o.ftdAmt+=x.ftdAmt||0;
+    o.reg+=x.reg||0; o.ftd+=x.ftd||0; o.ftdAmt+=x.ftdAmt||0; if(x.ftdReg!=null){ o.ftdReg+=x.ftdReg; o.regC+=x.reg||0; }
     if(x.dep){ o.dep+=x.dep[0]; o.nDep+=x.dep[1]; } if(x.wd){ o.wd+=x.wd[0]; o.nWd+=x.wd[1]; }
-    Object.keys(x.ch||{}).forEach(function(k){ const a=o.ch[k]||(o.ch[k]=[0,0]); a[0]+=x.ch[k][0]; a[1]+=x.ch[k][1]; });
+    Object.keys(x.ch||{}).forEach(function(k){ const a=o.ch[k]||(o.ch[k]=[0,0,0,0]); a[0]+=x.ch[k][0]; a[1]+=x.ch[k][1]; if(x.ch[k].length>2){ a[2]+=x.ch[k][2]; a[3]+=x.ch[k][0]; } });
   }
   if(!o.days) return null;
   o.ngr=o.rake-o.bonus-o.imposte;
   o.hold=o.turnover?o.rake/o.turnover*100:null; o.bonus_rake=o.rake>0?o.bonus/o.rake*100:null; o.ngr_rake=o.rake>0?o.ngr/o.rake*100:null;
   o.attivi_medi=o.att/o.days; o.turnover_attivo=o.att?o.turnover/o.att:null; o.rake_attivo=o.att?o.rake/o.att:null; o.arpu=o.att?o.ngr/o.att:null;
   o.giocate_attivo=o.att?o.giocate/o.att:null; o.ticket=o.giocate?o.turnover/o.giocate:null;
-  o.conv=o.reg?o.ftd/o.reg*100:null; o.ftd_medio=o.ftd?o.ftdAmt/o.ftd:null;
+  o.conv=o.regC?o.ftdReg/o.regC*100:null; o.ftd_medio=o.ftd?o.ftdAmt/o.ftd:null;
   o.dep_netti=o.dep-o.wd; o.dep_medio=o.nDep?o.dep/o.nDep:null;
   return o;
 }
@@ -11800,16 +11800,16 @@ async function renderKpi(){
     kpiTile('kpi-t-gioc-att',tL('Giocate per attivo/giorno','Bets per active/day'),kpiDec(a.giocate_attivo),kpiDelta('giocate_attivo',a,b))+
     kpiTile('kpi-t-conc',tL('Quota rake del mese dai top 25','Month rake share of top 25'),kpiPct(curM.conc),'',tL('dipendenza dai grandi giocatori','reliance on big players'))+'</div>');
 
-  const chRows=Object.keys(a.ch).sort(function(x,y){ return a.ch[y][0]-a.ch[x][0]; }).map(function(k){ const v=a.ch[k]; return [kpiE(k),kpiNum(v[0]),kpiNum(v[1]),kpiPct(v[0]?v[1]/v[0]*100:null)]; });
+  const chRows=Object.keys(a.ch).sort(function(x,y){ return a.ch[y][0]-a.ch[x][0]; }).map(function(k){ const v=a.ch[k]; return [kpiE(k),kpiNum(v[0]),kpiNum(v[1]),kpiPct(v[3]?v[2]/v[3]*100:null)]; });
   h+=kpiSec('kpi-acquisizione',tL('Acquisizione','Acquisition'),tL('Totali di conto: non cambiano con il filtro prodotto. Registrazioni e FTD contano i conti che nel giorno hanno giocato o depositato.','Account totals: not affected by the product filter. Registrations and FTDs count accounts that played or deposited that day.'),
     '<div class="kpi-grid">'+
     kpiTile('kpi-t-reg',tL('Registrazioni','Registrations'),kpiNum(a.reg),kpiDelta('reg',a,b))+
     kpiTile('kpi-t-ftd','FTD',kpiNum(a.ftd),kpiDelta('ftd',a,b))+
-    kpiTile('kpi-t-conv',tL('Conversione reg → FTD','Reg → FTD conversion'),kpiPct(a.conv),kpiDelta('conv',a,b))+
+    kpiTile('kpi-t-conv',tL('Conversione reg → FTD','Reg → FTD conversion'),kpiPct(a.conv),kpiDelta('conv',a,b),tL('registrati che depositano lo stesso giorno','sign-ups depositing the same day'))+
     kpiTile('kpi-t-ftd-medio',tL('Primo deposito medio','Average first deposit'),kpiEurX(a.ftd_medio),kpiDelta('ftd_medio',a,b))+
     kpiNa('kpi-t-kyc',tL('Conti con documento validato','Accounts with validated ID'),tL('fonte da collegare','source to connect'))+
     kpiNa('kpi-t-cac',tL('Costo per FTD (CAC)','Cost per FTD (CAC)'),tL('servono i costi per canale','needs costs by channel'))+'</div>'+
-    '<div style="font-size:12px;font-weight:700;margin:4px 0 8px">'+tL('Per canale nel periodo','By channel in the period')+'</div>'+kpiTable([tL('Canale','Channel'),tL('Registrazioni','Registrations'),'FTD',tL('Conversione','Conversion')],chRows));
+    '<div style="font-size:12px;font-weight:700;margin:4px 0 8px">'+tL('Per canale nel periodo','By channel in the period')+'</div>'+kpiTable([tL('Canale','Channel'),tL('Registrazioni','Registrations'),'FTD',tL('Conversione stesso giorno','Same-day conversion')],chRows));
 
   const coh=kpiCohorts();
   const heat=function(v){ return v===null?'<span style="color:var(--text3)">—</span>':'<span style="display:inline-block;min-width:48px;padding:2px 6px;border-radius:4px;background:rgba(74,222,128,'+(Math.min(v,60)/60*0.45).toFixed(2)+')">'+kpiPct(v)+'</span>'; };

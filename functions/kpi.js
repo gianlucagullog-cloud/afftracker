@@ -75,18 +75,19 @@ function makeKpi(deps) {
     Object.values(acc).forEach((a) => { for (let i = 0; i < 5; i++) a[i] = r2(a[i]); });
 
     /* registrazioni e FTD per canale (tra i conti che hanno giocato o depositato nel giorno) */
-    const ch = {}; let reg = 0, ftd = 0, ftdAmt = 0;
+    const ch = {}; let reg = 0, ftd = 0, ftdAmt = 0, ftdReg = 0; /* ftdReg: registrati nel giorno che hanno anche depositato per la prima volta */
     Object.keys(info).forEach((id) => {
       const f = info[id]; if (!f.reg && !f.ftd) return;
-      const c = ch[f.ch] || (ch[f.ch] = [0, 0]);
+      const c = ch[f.ch] || (ch[f.ch] = [0, 0, 0]);
       if (f.reg) { reg++; c[0]++; }
       if (f.ftd) { ftd++; c[1]++; ftdAmt += depBy[id] || 0; }
+      if (f.reg && f.ftd) { ftdReg++; c[2]++; }
     });
     const totRake = Object.values(prod).reduce((s, o) => s + o[2], 0);
     if (!games.length || !(Object.keys(prod).length)) throw new Error('KPI ' + day + ': statistica giochi vuota');
     const summary = {
       p: prod, u: Object.keys(acc).filter((id) => acc[id][0] > 0 || acc[id][1] !== 0).length,
-      reg, ftd, ftdAmt: r2(ftdAmt), ch,
+      reg, ftd, ftdReg, ftdAmt: r2(ftdAmt), ch,
       dep: [r2(dep), nDep, depIds.size], wd: [r2(wd), nWd, wdIds.size],
       rake: r2(totRake),
     };
