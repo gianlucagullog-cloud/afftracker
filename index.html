@@ -912,6 +912,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     <div id="vip-bday" style="margin-bottom:16px"></div>
     <div id="vip-newlab" style="margin-bottom:16px"></div>
     <div id="vip-churnpred" style="margin-bottom:16px"></div>
+    <div id="vip-cmp" style="margin-bottom:16px"></div>
     <div id="kpi-vip" class="kpi-grid"></div>
     <div id="vip-insights"></div>
     <div id="vip-churn" style="margin-bottom:16px"></div>
@@ -6123,7 +6124,7 @@ function renderVip(){
   })();
 
   vipAiRender(period);
-  if(typeof vipSub==="undefined" || vipSub!=="watch"){ vipChurnRender(period); vipBdayRender(); try{ vipNewRender(); }catch(e){ console.warn('[nuovi VIP]',e); } }
+  if(typeof vipSub==="undefined" || vipSub!=="watch"){ vipChurnRender(period); vipBdayRender(); try{ vipNewRender(); }catch(e){ console.warn('[nuovi VIP]',e); } try{ vipCmpRender(); }catch(e){ console.warn('[confronto periodi]',e); } }
 
   rows.sort(function(a,b){ const va=vipVal(a,vipSort.col), vb=vipVal(b,vipSort.col); return (typeof va==='string' ? va.localeCompare(vb) : (vb-va))*vipSort.dir; });
   const sh=function(col,label){ return '<th class="sortable th-num" onclick="vipSortBy(\''+col+'\')">'+label+(vipSort.col===col?(vipSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
@@ -6476,6 +6477,175 @@ function vipNewRender(){
         ' '+tL('"Cambio" = etichetta cambiata (es. POTENTIAL → VIP). Clic su un conto per la scheda.','"Change" = label changed (e.g. POTENTIAL → VIP). Click an account for its card.')+'</div></div>';
   }
   el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(74,222,128,.4);border-left:4px solid #4ade80">'+hdr+body+'</div>';
+}
+
+/* ── Confronto periodi: coorte di VIP del mese base e cosa hanno fatto nel mese di confronto ──
+   Base: rows del mese base (filtrate per criterio ed etichetta). Confronto: stesso ID conto nel mese di confronto.
+   Mesi parziali: ritmo giornaliero (valore / giorni coperti), proiezione a fine mese o valori assoluti.
+   Depositi "stessi giorni": dai movimenti giornalieri del mese base (snapshot.daily), se ci sono. */
+let vipCmpOpen=false, vipCmpCfg={base:'', cmp:'', crit:'act', norm:'pace', label:'', status:'', sort:'dDep', dir:1}, vipCmpLast=null;
+function vipCmpToggle(){ vipCmpOpen=!vipCmpOpen; vipCmpRender(); }
+function vipCmpSet(k,v){ vipCmpCfg[k]=v; if(k!=='sort') vipCmpOpen=true; vipCmpRender(); }
+function vipCmpSortBy(c){ if(vipCmpCfg.sort===c) vipCmpCfg.dir*=-1; else { vipCmpCfg.sort=c; vipCmpCfg.dir=1; } vipCmpRender(); }
+function vipCmpDays(p){ const s=vipDb[p]; const a=p.split('-').map(Number); const n=new Date(Date.UTC(a[0],a[1],0)).getUTCDate(); return {cov:(s&&s.partialTo)?+s.partialTo:n, n:n}; }
+function vipCmpCompute(){
+  const C=vipCmpCfg, ps=Object.keys(vipDb).sort();
+  if(ps.length<2) return null;
+  if(!ps.includes(C.cmp)) C.cmp=ps[ps.length-1];
+  if(!ps.includes(C.base) || C.base>=C.cmp){ const i=ps.indexOf(C.cmp); C.base=ps[Math.max(0,i-1)]; }
+  if(C.base===C.cmp) return null;
+  const B=vipDb[C.base], K=vipDb[C.cmp];
+  const dB=vipCmpDays(C.base), dK=vipCmpDays(C.cmp);
+  const kMap={}; (K.rows||[]).forEach(function(r){ kMap[r.id]=r; });
+  const ggr=function(m){ return (m.sGgr||0)+(m.cGgr||0); }, turn=function(m){ return (m.sTurn||0)+(m.cTurn||0); };
+  const inCrit=function(r){ const m=r.m||{};
+    if(C.crit==='dep') return (m.dep||0)>0;
+    if(C.crit==='all') return true;
+    return (m.dep||0)>0 || turn(m)>0 || ggr(m)!==0; };
+  /* depositi del mese base negli stessi giorni coperti dal mese di confronto */
+  const sameLim=dK.cov<dB.cov && B.daily ? String(dK.cov).padStart(2,'0') : null;
+  const sameDep=function(id){ const D=B.daily&&B.daily[id]; if(!D) return 0; let s=0; Object.keys(D).forEach(function(dd){ if(dd<=sameLim) s+=D[dd][0]||0; }); return s; };
+  const labels=[...new Set((B.rows||[]).map(function(r){ return r.label; }))].sort();
+  if(C.label && !labels.includes(C.label)) C.label='';
+  const list=(B.rows||[]).filter(function(r){ return inCrit(r) && (!C.label || r.label===C.label); }).map(function(r){
+    const k=kMap[r.id], km=k?k.m:{};
+    const o={id:r.id, nick:r.nick, label:r.label, labelK:k?k.label:'', inK:!!k,
+      bDep:r.m.dep||0, bGgr:ggr(r.m), bBon:(r.m.sBon||0)+(r.m.cBon||0),
+      kDep:km.dep||0, kGgr:ggr(km), kBon:(km.sBon||0)+(km.cBon||0), kTurn:turn(km)};
+    o.status=!k?'out':(o.kDep>0?'dep':((o.kTurn>0||o.kGgr!==0)?'play':'idle'));
+    o.bSame=sameLim?sameDep(r.id):null;
+    /* variazione del ritmo dei depositi (media giornaliera) */
+    o.pace=o.bDep>0 ? (o.kDep/dK.cov)/(o.bDep/dB.cov)-1 : null;
+    return o; });
+  return {C:C, ps:ps, B:B, K:K, dB:dB, dK:dK, list:list, labels:labels, sameLim:sameLim};
+}
+const VIP_CMP_ST={dep:['Depositato','Deposited','#4ade80'], play:['Solo gioco','Played only','#38bdf8'], idle:['Inattivo','Inactive','#f87171'], out:['Fuori elenco VIP','Off the VIP list','#a78bfa']};
+function vipCmpStTxt(s){ const x=VIP_CMP_ST[s]; return x?tL(x[0],x[1]):s; }
+function vipCmpNorm(v, d){ const N=vipCmpCfg.norm; if(N==='abs') return v; if(N==='proj') return v/d.cov*d.n; return v/d.cov; }
+function vipCmpRender(){
+  const el=document.getElementById('vip-cmp'); if(!el) return;
+  const R=vipCmpCompute(); vipCmpLast=R;
+  if(!R){ el.innerHTML=''; return; }
+  const C=R.C, L=R.list;
+  const sum=function(a,k){ return a.reduce(function(s,x){ return s+(x[k]||0); },0); };
+  const cnt=function(s){ return L.filter(function(x){ return x.status===s; }).length; };
+  const pct=function(v){ return v==null||!isFinite(v)?'—':(v>0?'+':'')+Math.round(v*100)+'%'; };
+  const pctCol=function(v){ return v==null||!isFinite(v)?'':(v<0?'color:#f87171':'color:#4ade80'); };
+  const neg=function(v){ return v<0?'color:#f87171':''; };
+  const bL=ml(C.base)+(R.B.partialTo?' (1–'+R.B.partialTo+')':''), kL=ml(C.cmp)+(R.K.partialTo?' (1–'+R.K.partialTo+')':'');
+  const chip=function(t,n,col){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+'">'+t+' '+n+'</span>'; };
+  const hdr='<div onclick="if(event.target.closest(\'button,select\'))return;vipCmpToggle()" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(167,139,250,.14),rgba(167,139,250,.03))">'+
+    '<span style="font-size:11px;color:#c4b5fd;display:inline-block;transition:transform .15s;transform:rotate('+(vipCmpOpen?'90':'0')+'deg)">▶</span>'+
+    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🔁 '+tL('CONFRONTO PERIODI','PERIOD COMPARISON')+'</span>'+
+    '<span style="font-size:11px;color:var(--text3)">'+bL+' → '+kL+' · '+L.length+' VIP</span>'+
+    chip(tL('Depositato','Deposited'),cnt('dep'),'#4ade80')+chip(tL('Solo gioco','Played only'),cnt('play'),'#38bdf8')+chip(tL('Inattivi','Inactive'),cnt('idle'),'#f87171')+
+    (cnt('out')?chip(tL('Fuori elenco','Off list'),cnt('out'),'#a78bfa'):'')+
+    '<span style="flex:1"></span>'+
+    '<button type="button" class="header-btn" onclick="vipCmpToggle()" style="padding:4px 12px;font-size:11px;border-color:#a78bfa">'+(vipCmpOpen?tL('Chiudi ▲','Close ▲'):tL('Apri ▼','Open ▼'))+'</button></div>';
+  let body='';
+  if(vipCmpOpen){
+    const opt=function(arr,cur){ return arr.map(function(x){ return '<option value="'+vipEsc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+vipEsc(x[1])+'</option>'; }).join(''); };
+    const mOpts=function(f){ return R.ps.filter(f).slice().reverse().map(function(p){ return [p, ml(p)+(vipDb[p].partialTo?' ('+tL('al ','to ')+vipDb[p].partialTo+')':'')]; }); };
+    const field=function(lab,html){ return '<div><label class="field-label">'+lab+'</label>'+html+'</div>'; };
+    const ctl='<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px">'+
+      field(tL('Mese base','Base month'),'<select class="tbl-select" onchange="vipCmpSet(\'base\',this.value)">'+opt(mOpts(function(p){ return p<C.cmp; }),C.base)+'</select>')+
+      field(tL('Mese di confronto','Comparison month'),'<select class="tbl-select" onchange="vipCmpSet(\'cmp\',this.value)">'+opt(mOpts(function(p){ return p>R.ps[0]; }),C.cmp)+'</select>')+
+      field(tL('VIP da seguire (nel mese base)','VIPs to follow (in base month)'),'<select class="tbl-select" onchange="vipCmpSet(\'crit\',this.value)">'+opt([['act',tL('Attivi (depositi o giocate)','Active (deposits or bets)')],['dep',tL('Con depositi','With deposits')],['all',tL('Tutti i VIP','All VIPs')]],C.crit)+'</select>')+
+      field(tL('Etichetta','Label'),'<select class="tbl-select" onchange="vipCmpSet(\'label\',this.value)">'+opt([['',tL('Tutte','All')]].concat(R.labels.map(function(l){ return [l,l]; })),C.label)+'</select>')+
+      field(tL('Mesi parziali','Partial months'),'<select class="tbl-select" onchange="vipCmpSet(\'norm\',this.value)">'+opt([['pace',tL('Media giornaliera','Daily average')],['proj',tL('Proiezione a fine mese','Month-end projection')],['abs',tL('Valori assoluti','Absolute values')]],C.norm)+'</select>')+
+      '<div style="margin-left:auto;display:flex;gap:8px"><button type="button" class="header-btn" onclick="vipCmpExport()" style="border-color:#4ade80">⬇ Excel</button><button type="button" class="header-btn" onclick="vipCmpExportIdle()">⬇ CSV '+tL('inattivi','inactive')+'</button></div></div>';
+    /* riepilogo */
+    const nT=tL({pace:'al giorno',proj:'proiettati',abs:''}[C.norm],{pace:'per day',proj:'projected',abs:''}[C.norm]);
+    const bD=sum(L,'bDep'), kD=sum(L,'kDep'), bG=sum(L,'bGgr'), kG=sum(L,'kGgr');
+    const nb=function(v){ return vipCmpNorm(v,R.dB); }, nk=function(v){ return vipCmpNorm(v,R.dK); };
+    const varr=function(a,b){ return a? b/a-1 : null; };
+    const kc=function(l,v,sub,st){ return '<div class="kpi-card"><div class="kpi-label">'+l+'</div><div class="kpi-value" style="font-size:20px;'+(st||'')+'">'+v+'</div>'+(sub?'<div style="font-size:10.5px;color:var(--text3);margin-top:4px">'+sub+'</div>':'')+'</div>'; };
+    const kpis='<div class="kpi-grid" style="margin-bottom:12px">'+
+      kc(tL('VIP seguiti','VIPs followed'),L.length,bL)+
+      kc(tL('Hanno depositato','Deposited'),cnt('dep'),Math.round(cnt('dep')/(L.length||1)*100)+'% · '+tL('solo gioco ','played only ')+cnt('play'),'color:#4ade80')+
+      kc(tL('Inattivi','Inactive'),cnt('idle')+(cnt('out')?' + '+cnt('out'):''),tL('nel mese base: depositi ','in base month: deposits ')+fe(sum(L.filter(function(x){ return x.status==='idle'||x.status==='out'; }),'bDep'))+(cnt('out')?' · '+cnt('out')+' '+tL('fuori elenco','off list'):''),'color:#f87171')+
+      kc(tL('Depositi','Deposits')+(nT?' ('+nT+')':''),fe(nb(bD))+' → '+fe(nk(kD)),'<span style="'+pctCol(varr(nb(bD),nk(kD)))+'">'+pct(varr(nb(bD),nk(kD)))+'</span> · '+tL('totali ','totals ')+fe(bD)+' / '+fe(kD))+
+      (R.sameLim?kc(tL('Depositi stessi giorni','Deposits same days'),fe(sum(L,'bSame'))+' → '+fe(kD),'1–'+(+R.sameLim)+' · <span style="'+pctCol(varr(sum(L,'bSame'),kD))+'">'+pct(varr(sum(L,'bSame'),kD))+'</span>'):'')+
+      kc('GGR'+(nT?' ('+nT+')':''),fe(nb(bG))+' → '+fe(nk(kG)),'<span style="'+pctCol(varr(nb(bG),nk(kG)))+'">'+pct(varr(nb(bG),nk(kG)))+'</span> · '+tL('totali ','totals ')+fe(bG)+' / '+fe(kG))+
+      '</div>';
+    /* concentrazione */
+    let warn='';
+    const top=L.slice().sort(function(a,b){ return b.kGgr-a.kGgr; })[0];
+    if(top && kG>0 && top.kGgr/kG>=0.4) warn+='<div style="font-size:12px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.4);margin-bottom:10px">⚠️ <b>'+vipEsc(top.nick)+'</b> '+tL('da solo fa il ','alone makes ')+Math.round(top.kGgr/kG*100)+'% '+tL('del GGR di ','of the GGR of ')+ml(C.cmp)+' ('+fe(top.kGgr)+'). '+tL('Senza di lui: GGR ','Without them: GGR ')+fe(kG-top.kGgr)+', '+tL('depositi ','deposits ')+fe(kD-top.kDep)+'.</div>';
+    /* per etichetta */
+    const byL={}; L.forEach(function(x){ const o=byL[x.label]||(byL[x.label]={n:0,dep:0,bD:0,kD:0,bG:0,kG:0}); o.n++; if(x.status==='dep'||x.status==='play') o.dep++; o.bD+=x.bDep; o.kD+=x.kDep; o.bG+=x.bGgr; o.kG+=x.kGgr; });
+    const labT='<div style="overflow:auto;margin-bottom:14px"><table style="width:100%;font-size:12.5px"><thead><tr><th>'+tL('Etichetta','Label')+'</th><th class="th-num">VIP</th><th class="th-num">'+tL('Attivi in ','Active in ')+ml(C.cmp)+'</th><th class="th-num">'+tL('Depositi ','Deposits ')+ml(C.base)+'</th><th class="th-num">'+tL('Depositi ','Deposits ')+ml(C.cmp)+'</th><th class="th-num">'+tL('Var. depositi','Deposits change')+'</th><th class="th-num">GGR '+ml(C.base)+'</th><th class="th-num">GGR '+ml(C.cmp)+'</th><th class="th-num">'+tL('Var. GGR','GGR change')+'</th></tr></thead><tbody>'+
+      Object.keys(byL).sort(function(a,b){ return byL[b].bD-byL[a].bD; }).map(function(l){ const o=byL[l]; const vd=varr(nb(o.bD),nk(o.kD)), vg=o.bG>0?varr(nb(o.bG),nk(o.kG)):null;
+        return '<tr><td>'+vipEsc(l)+'</td><td class="td-num">'+o.n+'</td><td class="td-num">'+o.dep+'</td><td class="td-num">'+fe(o.bD)+'</td><td class="td-num">'+fe(o.kD)+'</td><td class="td-num" style="'+pctCol(vd)+'">'+pct(vd)+'</td><td class="td-num" style="'+neg(o.bG)+'">'+fe(o.bG)+'</td><td class="td-num" style="'+neg(o.kG)+'">'+fe(o.kG)+'</td><td class="td-num" style="'+pctCol(vg)+'">'+(o.kG<0?'<span style="color:#f87171">'+tL('negativo','negative')+'</span>':pct(vg))+'</td></tr>'; }).join('')+
+      '</tbody></table></div>';
+    /* dettaglio */
+    const sb=function(s,t){ const on=C.status===s; const col=s?VIP_CMP_ST[s][2]:'#a78bfa'; return '<button type="button" class="header-btn" onclick="vipCmpSet(\'status\',\''+s+'\')" style="padding:4px 12px;font-size:11px;'+(on?'border-color:'+col+';background:'+col+'22;font-weight:700':'')+'">'+t+'</button>'; };
+    let D=L.filter(function(x){ return !C.status || x.status===C.status; });
+    const val=function(x,c){ const v=x[c]; return v==null?-Infinity:v; };
+    D.sort(function(a,b){ const c=C.sort; if(c==='nick'||c==='label'||c==='status') return String(a[c]).localeCompare(String(b[c]))*C.dir; return (val(b,c)-val(a,c))*C.dir; });
+    const sh=function(c,t){ return '<th class="sortable th-num" onclick="vipCmpSortBy(\''+c+'\')">'+t+(C.sort===c?(C.dir>0?' ▼':' ▲'):'')+'</th>'; };
+    const detT='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+sb('',tL('Tutti','All')+' ('+L.length+')')+sb('dep',tL('Depositato','Deposited')+' ('+cnt('dep')+')')+sb('play',tL('Solo gioco','Played only')+' ('+cnt('play')+')')+sb('idle',tL('Inattivi','Inactive')+' ('+cnt('idle')+')')+(cnt('out')?sb('out',tL('Fuori elenco','Off list')+' ('+cnt('out')+')'):'')+'</div>'+
+      '<div style="overflow:auto;max-height:520px"><table style="width:100%;font-size:12.5px"><thead><tr><th class="sortable" onclick="vipCmpSortBy(\'nick\')">VIP</th><th class="sortable" onclick="vipCmpSortBy(\'status\')">'+tL('Stato in ','Status in ')+ml(C.cmp)+'</th>'+
+      sh('bDep',tL('Depositi ','Deposits ')+ml(C.base))+(R.sameLim?sh('bSame',tL('Dep. stessi giorni','Dep. same days')):'')+sh('kDep',tL('Depositi ','Deposits ')+ml(C.cmp))+sh('pace',tL('Var. ritmo dep.','Dep. pace change'))+sh('bGgr','GGR '+ml(C.base))+sh('kGgr','GGR '+ml(C.cmp))+sh('kBon',tL('Bonus ','Bonus ')+ml(C.cmp))+'</tr></thead><tbody>'+
+      D.map(function(x){ const st=VIP_CMP_ST[x.status];
+        return '<tr class="clickable-row" style="cursor:pointer" onclick="openVipPopup(\''+x.id+'\')"><td><div class="aff-code" style="color:var(--sky)">'+vipEsc(x.nick)+'</div><div style="font-size:10px;color:var(--text3)">'+vipEsc(x.label)+(x.labelK&&x.labelK!==x.label?' → '+vipEsc(x.labelK):'')+' · #'+vipEsc(x.id)+'</div></td>'+
+          '<td><span style="font-size:11px;font-weight:700;color:'+st[2]+'">'+vipCmpStTxt(x.status)+'</span></td>'+
+          '<td class="td-num">'+fe(x.bDep)+'</td>'+(R.sameLim?'<td class="td-num">'+fe(x.bSame)+'</td>':'')+'<td class="td-num">'+fe(x.kDep)+'</td><td class="td-num" style="'+pctCol(x.pace)+'">'+pct(x.pace)+'</td>'+
+          '<td class="td-num" style="'+neg(x.bGgr)+'">'+fe(x.bGgr)+'</td><td class="td-num" style="'+neg(x.kGgr)+'">'+fe(x.kGgr)+'</td><td class="td-num" style="color:#fbbf24">'+fe(x.kBon)+'</td></tr>'; }).join('')+
+      '</tbody></table></div>';
+    const note='<div style="font-size:10.5px;color:var(--text3);margin-top:8px">'+
+      tL('Mese base: ','Base month: ')+R.dB.cov+'/'+R.dB.n+tL(' giorni · mese di confronto: ',' days · comparison month: ')+R.dK.cov+'/'+R.dK.n+tL(' giorni. ',' days. ')+
+      tL('"Depositato" = almeno un deposito nel mese di confronto; "Solo gioco" = giocate senza depositi; "Fuori elenco VIP" = conto non presente tra i VIP del mese di confronto (etichetta tolta). Var. ritmo = media giornaliera dei depositi del mese di confronto rispetto al mese base.','"Deposited" = at least one deposit in the comparison month; "Played only" = bets without deposits; "Off the VIP list" = account not among the comparison month VIPs (label removed). Pace change = daily average of deposits in the comparison month vs the base month.')+
+      (R.sameLim?' '+tL('"Stessi giorni" = depositi del mese base dal 1 al ','"Same days" = base month deposits from day 1 to ')+(+R.sameLim)+tL(', dai movimenti giornalieri.',', from daily transactions.'):'')+' '+tL('Clic su un VIP per la scheda.','Click a VIP for their card.')+'</div>';
+    body='<div style="padding:12px 16px 14px;border-top:1px solid var(--border)">'+ctl+kpis+warn+
+      '<div style="font-size:12px;font-weight:700;margin:4px 0 6px">'+tL('Per etichetta','By label')+'</div>'+labT+
+      '<div style="font-size:12px;font-weight:700;margin:4px 0 6px">'+tL('Dettaglio per VIP','Detail by VIP')+'</div>'+detT+note+'</div>';
+  }
+  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(167,139,250,.4);border-left:4px solid #a78bfa">'+hdr+body+'</div>';
+}
+function vipCmpRowsOut(L,R){
+  const b=ml(R.C.base), k=ml(R.C.cmp);
+  return L.map(function(x){ const o={};
+    o['Utente']=x.nick; o['ID conto']=x.id; o['Etichetta']=x.label; o['Etichetta '+k]=x.labelK||'';
+    o['Stato '+k]=vipCmpStTxt(x.status);
+    o['Depositi '+b]=x.bDep; if(R.sameLim) o['Depositi '+b+' 1-'+(+R.sameLim)]=x.bSame; o['Depositi '+k]=x.kDep;
+    o['Var. ritmo depositi']=x.pace==null?'':Math.round(x.pace*1000)/1000;
+    o['GGR '+b]=x.bGgr; o['GGR '+k]=x.kGgr; o['Bonus '+b]=x.bBon; o['Bonus '+k]=x.kBon;
+    return o; });
+}
+function vipCmpExport(){
+  const R=vipCmpLast; if(!R) return;
+  if(!window.XLSX||!XLSX.utils){ alert(tL('Libreria Excel non disponibile.','Excel library not available.')); return; }
+  const L=R.list, C=R.C, b=ml(C.base), k=ml(C.cmp);
+  const sum=function(a,f){ return a.reduce(function(s,x){ return s+(x[f]||0); },0); };
+  const cnt=function(s){ return L.filter(function(x){ return x.status===s; }).length; };
+  const crit={act:'Attivi (depositi o giocate)',dep:'Con depositi',all:'Tutti i VIP'}[C.crit];
+  const aoa=[['Confronto periodi VIP'],[],
+    ['Mese base', b+(R.B.partialTo?' (1-'+R.B.partialTo+')':'')],['Mese di confronto', k+(R.K.partialTo?' (1-'+R.K.partialTo+')':'')],
+    ['VIP seguiti', crit+(C.label?' · '+C.label:'')],['Esportato il', new Date().toLocaleString('it-IT')],[],
+    ['VIP', L.length],['Depositato in '+k, cnt('dep')],['Solo gioco', cnt('play')],['Inattivi', cnt('idle')],['Fuori elenco VIP', cnt('out')],[],
+    ['', b, k],['Depositi', sum(L,'bDep'), sum(L,'kDep')],['GGR', sum(L,'bGgr'), sum(L,'kGgr')],['Bonus', sum(L,'bBon'), sum(L,'kBon')],
+    ['Depositi al giorno', Math.round(sum(L,'bDep')/R.dB.cov), Math.round(sum(L,'kDep')/R.dK.cov)],['GGR al giorno', Math.round(sum(L,'bGgr')/R.dB.cov), Math.round(sum(L,'kGgr')/R.dK.cov)],
+    ['Giorni coperti', R.dB.cov, R.dK.cov]];
+  if(R.sameLim) aoa.push(['Depositi stessi giorni (1-'+(+R.sameLim)+')', sum(L,'bSame'), sum(L,'kDep')]);
+  const byL={}; L.forEach(function(x){ const o=byL[x.label]||(byL[x.label]={'Etichetta':x.label,'VIP':0,'Attivi in confronto':0,dB:0,dK:0,gB:0,gK:0}); o['VIP']++; if(x.status==='dep'||x.status==='play') o['Attivi in confronto']++; o.dB+=x.bDep; o.dK+=x.kDep; o.gB+=x.bGgr; o.gK+=x.kGgr; });
+  const labRows=Object.keys(byL).map(function(l){ const o=byL[l]; const r={'Etichetta':l,'VIP':o['VIP']}; r['Attivi in '+k]=o['Attivi in confronto'];
+    r['Depositi '+b]=o.dB; r['Depositi '+k]=o.dK; r['Var. ritmo depositi']=o.dB?Math.round(((o.dK/R.dK.cov)/(o.dB/R.dB.cov)-1)*1000)/1000:''; r['GGR '+b]=o.gB; r['GGR '+k]=o.gK; return r; });
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Riepilogo');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(labRows), 'Per etichetta');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vipCmpRowsOut(L.slice().sort(function(a,b){ return b.bDep-a.bDep; }),R)), 'Dettaglio');
+  XLSX.writeFile(wb, 'mbt_vip_confronto_'+C.base+'_'+C.cmp+'.xlsx');
+}
+function vipCmpExportIdle(){
+  const R=vipCmpLast; if(!R) return;
+  const L=R.list.filter(function(x){ return x.status==='idle'||x.status==='out'; }).sort(function(a,b){ return b.bDep-a.bDep; });
+  const rows=vipCmpRowsOut(L,R); if(!rows.length){ alert(tL('Nessun VIP inattivo.','No inactive VIPs.')); return; }
+  const cols=Object.keys(rows[0]);
+  const q=function(v){ if(typeof v==='number') return String(v).replace('.',','); v=v==null?'':String(v); if(/^[=+\-@]/.test(v)) v="'"+v; return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const csv='﻿'+[cols.join(';')].concat(rows.map(function(r){ return cols.map(function(c){ return q(r[c]); }).join(';'); })).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='mbt_vip_inattivi_'+R.C.base+'_'+R.C.cmp+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }
 
 let vipBdayOpen=false, vipBdayDays=7;
