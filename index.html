@@ -5572,8 +5572,8 @@ async function importVipWebanagrafica(labels, monthly, lifetime, asOf){
   return Object.keys(vipDb).sort();
 }
 async function loadVipFromFirestore(){
-  try{ const raw=sessionStorage.getItem('mbt_vip_db'); if(raw) vipDb=JSON.parse(raw)||{}; }catch(e){}
-  try{ const raw=sessionStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=JSON.parse(raw)||vipMeta; }catch(e){}
+  try{ const raw=sessionStorage.getItem('mbt_vip_db'); if(raw) vipDb=nmMask(JSON.parse(raw))||{}; }catch(e){}
+  try{ const raw=sessionStorage.getItem('mbt_vip_meta'); if(raw) vipMeta=nmMask(JSON.parse(raw))||vipMeta; }catch(e){}
   if(!fbDb||!currentUser) return;
   /* non-admin users read the VIP data of the admin who created them (same as P&L / Operatori) */
   const readUid = (!isAdminUser && userPerms && userPerms.ownerUid) ? userPerms.ownerUid : currentUser.uid;
@@ -9859,7 +9859,7 @@ function loadDB(){
   try{
     const s=sessionStorage.getItem('mbt_aff_db');
     if(!s)return;
-    const raw=JSON.parse(s);
+    const raw=nmMask(JSON.parse(s));
     db={};
     Object.entries(raw).forEach(([k,v])=>{db[normalizeKey(k)]=filterRowsByNetworkPerm(v);});
     normalizeAffNetworks();
@@ -10656,6 +10656,7 @@ function nmMaskStr(v){
   const U=tr.toUpperCase();
   if((typeof AFF_LEGACY_NETWORKS!=='undefined' && AFF_LEGACY_NETWORKS[U]) || U==='MARATHONBET' || U==='ALTRO_PVR') return s;
   if(NM_MAP.has(tr)) return NM_MAP.get(tr);
+  if(NM_USED.has(tr)) return s; /* già mascherato: non rimascherare */
   const c=Array.from(tr), L=c.length;
   const base = L<=2 ? c[0]+'*' : L<=4 ? c[0]+'*'.repeat(L-2)+c[L-1] : c[0]+c[1]+'*'.repeat(L-3)+c[L-1];
   let out=base, n=2; while(NM_USED.has(out)) out=base+'·'+(n++);
@@ -10691,7 +10692,8 @@ function secPatchSources(){
   try{
     const F=firebase.firestore;
     [F.DocumentSnapshot, F.QueryDocumentSnapshot].forEach(function(C){
-      if(!C || !C.prototype || C.prototype.__secPatched) return;
+      /* hasOwnProperty: QueryDocumentSnapshot eredita il flag da DocumentSnapshot e prima restava senza patch */
+      if(!C || !C.prototype || Object.prototype.hasOwnProperty.call(C.prototype,'__secPatched')) return;
       const orig=C.prototype.data;
       C.prototype.data=function(){ const d=orig.apply(this, arguments); return d ? nmMask(secClean(d)) : d; };
       C.prototype.__secPatched=true;
@@ -10845,9 +10847,9 @@ async function onLoginSuccess(user){
   maskNamesOn = !isAdminUser && !!(userPerms && userPerms.maskNames);
   try{
     /* le copie di sessione salvate prima che i nomi fossero nascosti non si riusano */
-    const was=sessionStorage.getItem('mbt_mask_on')==='1';
-    if(maskNamesOn!==was) SEC_DATA_KEYS.forEach(function(k){ sessionStorage.removeItem(k); });
-    sessionStorage.setItem('mbt_mask_on', maskNamesOn?'1':'0');
+    const want=maskNamesOn?'2':'0';
+    if(sessionStorage.getItem('mbt_mask_on')!==want) SEC_DATA_KEYS.forEach(function(k){ sessionStorage.removeItem(k); });
+    sessionStorage.setItem('mbt_mask_on', want);
   }catch(e){}
 
   appInit();
