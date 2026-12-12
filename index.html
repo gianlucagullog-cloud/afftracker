@@ -5809,16 +5809,21 @@ function vipActivityStrip(id, period){
   const closed=vals.filter(function(v,i){ return i!==partIdx; });
   /* mesi fermi consecutivi alla fine (solo mesi chiusi) */
   let idle=0; for(let i=closed.length-1;i>=0;i--){ if(isOn(closed[i])) break; idle++; }
+  const firstOn=vals.findIndex(isOn), partOn=partIdx>=0 && isOn(vals[partIdx]);
+  const onlyNow = firstOn===partIdx && partIdx>=0; /* attivo solo nel mese in corso: conto nuovo o ripreso */
+  if(firstOn>=0 && idle>closed.length-firstOn) idle=closed.length-firstOn;
   const avg=function(arr){ return arr.length?arr.reduce(function(s,v){ return s+(v?v.t:0); },0)/arr.length:0; };
   const last3=closed.slice(-3), prev3=closed.slice(-6,-3);
   const a3=avg(last3), p3=avg(prev3);
   const pct = p3>0 ? (a3-p3)/p3*100 : null;
   let col='#22c55e', lab;
   if(act===0){ col='rgba(148,163,184,.5)'; lab='nessuna attività'; }
+  else if(onlyNow){ col='#38bdf8'; lab='<span style="color:#38bdf8;font-weight:600">'+(firstOn===0&&ps.length<12?'nuovo':'attivo solo questo mese')+'</span>'; }
+  else if(idle>=2 && partOn){ col='#38bdf8'; lab='<span style="color:#38bdf8;font-weight:600">↩︎ ripreso dopo '+idle+' mesi</span>'; }
   else if(idle>=2){ col='#ef4444'; lab='<span style="color:#f87171;font-weight:600">fermo da '+idle+' mesi</span>'; }
   else {
     if(pct!==null && pct<-50) col='#ef4444'; else if(pct!==null && pct<-20) col='#f59e0b';
-    const pc = pct===null ? '' : ' · <span style="font-weight:600;color:'+(pct>=-20?'#4ade80':pct>=-50?'#fbbf24':'#f87171')+'">'+(pct>=0?'▲ +':'▼ ')+Math.abs(Math.round(pct))+'% 3m</span>';
+    const pc = pct===null ? '' : ' · <span style="font-weight:600;color:'+(pct>=-20?'#4ade80':pct>=-50?'#fbbf24':'#f87171')+'">'+(pct>=0?'▲ +':'▼ ')+(pct>999?'>999':Math.abs(Math.round(pct)))+'% 3m</span>';
     lab='attivo '+act+'/'+ps.length+pc;
   }
   let pk=-1, pkv=0; vals.forEach(function(v,i){ if(v && v.t>pkv){ pkv=v.t; pk=i; } });
