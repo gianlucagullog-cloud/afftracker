@@ -2977,8 +2977,12 @@ AUTO_EN_PRE.push(
   [/^Su (\d+) VIP/, 'Of $1 VIPs'],
   [/^Pagina (\d+) di (\d+)$/, 'Page $1 of $2'],
   [/^basso · (\d+) autoesclusi$/, 'low · $1 self-excluded'],
-  [/^su (?=\d)/, 'of ']
+  [/^su (?=\d)/, 'of '],
+  [/(per il livello) (critico|alto|medio|basso)\b/i, function(m,a,l){ return a+' '+({critico:'critical',alto:'high',medio:'medium',basso:'low'})[l.toLowerCase()]; }]
 );
+AUTO_EN_POST.push([/(\d) di (\d)/g, '$1 of $2']);
+Object.assign(AUTO_EN,{"· periodo del limite":"· limit period"});
+AUTO_EN_EXACT['sì']='yes';
 let _autoEnRe=null; const _autoEnCache=new Map();
 function _autoEnEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
 function _autoEnBuild(){
