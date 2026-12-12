@@ -1177,6 +1177,18 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
     <!-- EXISTING USERS LIST -->
     <div class="section-label" data-i18n="utentiEsistenti">Utenti esistenti</div>
     <div class="table-wrap"><div id="existing-users-list"></div></div>
+
+    <!-- ACCESS LOG -->
+    <div class="section-label" style="margin-top:28px">Cronologia accessi</div>
+    <div class="table-wrap">
+      <div style="padding:14px 18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div><label class="field-label">Utente</label><select class="tbl-select" id="acc-user" onchange="accRender()"><option value="">Tutti</option></select></div>
+        <div><label class="field-label">Periodo</label><select class="tbl-select" id="acc-days" onchange="accLoad()"><option value="7">Ultimi 7 giorni</option><option value="30" selected>Ultimi 30 giorni</option><option value="90">Ultimi 90 giorni</option><option value="366">Ultimo anno</option></select></div>
+        <button class="btn-confirm" onclick="accLoad()">↻ Aggiorna</button>
+        <button class="header-btn" onclick="accCsv()">⬇ CSV</button>
+      </div>
+      <div id="acc-list" style="padding:0 0 8px"></div>
+    </div>
   </div>
 </div>
 
@@ -2984,6 +2996,8 @@ AUTO_EN_PRE.push(
 AUTO_EN_POST.push([/(\d) di (\d)/g, '$1 of $2']);
 Object.assign(AUTO_EN,{"· periodo del limite":"· limit period"});
 AUTO_EN_EXACT['sì']='yes';
+Object.assign(AUTO_EN,{"Cronologia accessi":"Access history","Ultimi 7 giorni":"Last 7 days","Ultimi 30 giorni":"Last 30 days","Ultimi 90 giorni":"Last 90 days","Ultimo anno":"Last year","↻ Aggiorna":"↻ Refresh","Ultima attività":"Last activity","Schede aperte":"Tabs opened","Dispositivo":"Device","Sessione ripresa":"Session resumed","Inattività":"Inactivity","Nessun accesso nel periodo":"No access in the period","Senza accessi:":"No access:","Mostrate le 1.000 più recenti: il CSV le contiene tutte.":"Showing the 1,000 most recent: the CSV has them all.","Cronologia non disponibile: la funzione di registrazione non risponde.":"History not available: the logging function is not responding.","sessioni · ultima":"sessions · last","Nessun accesso da esportare":"No access to export","Carica dati":"Upload data"});
+Object.assign(AUTO_EN_EXACT,{'Inizio':'Start','Uscita':'Exit','Durata':'Duration','Utente':'User','Periodo':'Period'});
 let _autoEnRe=null; const _autoEnCache=new Map();
 function _autoEnEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
 function _autoEnBuild(){
@@ -3335,6 +3349,7 @@ function renderHome(){
 }
 
 function switchTab(name,btn){
+  accTab(name==='trend'?'affiliati':name);
   if(name==='trend'){ afSub='perf'; name='affiliati'; btn=document.querySelector(".tabs .tab[onclick*=\"switchTab('affiliati'\"]")||btn; }
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
@@ -7688,9 +7703,49 @@ function openAccountPopup(){
   if(!isAdminUser){ return; }
   populateNetworkCheckboxes();
   renderExistingUsersList();
+  accLoad();
   document.getElementById('account-popup-overlay').style.display='block';
   document.getElementById('account-popup').style.display='block';
   document.body.style.overflow='hidden';
+}
+let accRows=[];
+function accFmt(iso){ if(!iso) return '—'; const d=new Date(iso); return d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}); }
+function accDur(r){ const a=new Date(r.start).getTime(), b=new Date(r.end||r.last||r.start).getTime(); const m=Math.max(0,Math.round((b-a)/60000)); return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'; }
+function accDev(ua){ ua=ua||''; const os=/iPhone|iPad/.test(ua)?'iOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Mac OS X/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'?';
+  const br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Firefox\//.test(ua)?'Firefox':/Chrome\//.test(ua)?'Chrome':/Safari\//.test(ua)?'Safari':'?'; return br+' · '+os; }
+function accName(r){ return r.uid===currentUser.uid?'admin ('+(currentUser.email||'')+')':(r.username||r.email||r.uid); }
+const ACC_TABN={overview:'Overview',kpi:'KPI',affiliati:'Affiliati',categorie:'Categorie',operatori:'Operatori',pnl:'P&L',investimenti:'Investimenti',vip:'VIP',rg:'Gioco responsabile',upload:'Carica dati'};
+async function accLoad(){
+  const box=document.getElementById('acc-list'); if(!box||!isAdminUser) return;
+  box.innerHTML='<div style="padding:12px 18px;color:var(--text3);font-size:13px">Caricamento…</div>';
+  const r=await accCall({op:'list', days:document.getElementById('acc-days').value});
+  if(!r.rows){ box.innerHTML='<div style="padding:12px 18px;color:var(--text3);font-size:13px">Cronologia non disponibile: la funzione di registrazione non risponde.</div>'; return; }
+  accRows=r.rows;
+  const sel=document.getElementById('acc-user'), cur=sel.value; const seen={};
+  accRows.forEach(function(x){ if(!seen[x.uid]) seen[x.uid]=accName(x); });
+  Object.keys(umUsers||{}).forEach(function(id){ if(!seen[id]) seen[id]=umUsers[id].username||id; });
+  sel.innerHTML='<option value="">Tutti</option>'+Object.keys(seen).sort(function(a,b){ return String(seen[a]).localeCompare(String(seen[b])); }).map(function(id){ return '<option value="'+umEsc(id)+'"'+(id===cur?' selected':'')+'>'+umEsc(seen[id])+'</option>'; }).join('');
+  accRender();
+}
+function accFiltered(){ const u=document.getElementById('acc-user').value; return accRows.filter(function(x){ return !u||x.uid===u; }); }
+function accRender(){
+  const box=document.getElementById('acc-list'); if(!box) return;
+  const rows=accFiltered();
+  const by={}; rows.forEach(function(x){ const k=x.uid; if(!by[k]) by[k]={n:0,last:x.start,name:accName(x)}; by[k].n++; });
+  const sum=Object.keys(by).map(function(k){ return '<span style="display:inline-block;margin:0 14px 6px 0"><b>'+umEsc(by[k].name)+'</b> <span style="color:var(--text3)">· '+by[k].n+' sessioni · ultima '+accFmt(by[k].last)+'</span></span>'; }).join('');
+  const never=Object.keys(umUsers||{}).filter(function(id){ return !by[id] && (!document.getElementById('acc-user').value||document.getElementById('acc-user').value===id); }).map(function(id){ return umEsc(umUsers[id].username||id); });
+  if(!rows.length){ box.innerHTML='<div style="padding:12px 18px;color:var(--text3);font-size:13px">Nessun accesso nel periodo.'+(never.length?' Senza accessi: '+never.join(', ')+'.':'')+'</div>'; return; }
+  box.innerHTML='<div style="padding:4px 18px 10px;font-size:12px">'+sum+(never.length?'<div style="color:var(--text3)">Nessun accesso nel periodo: '+never.join(', ')+'</div>':'')+'</div>'+
+   '<div style="max-height:420px;overflow:auto"><table class="rg-tbl"><thead><tr><th>Inizio</th><th>Utente</th><th>Tipo</th><th>Ultima attività</th><th>Durata</th><th>Uscita</th><th>Schede aperte</th><th>Dispositivo</th><th>IP</th></tr></thead><tbody>'+
+   rows.slice(0,1000).map(function(x){ return '<tr><td style="white-space:nowrap">'+accFmt(x.start)+'</td><td>'+umEsc(accName(x))+'</td><td>'+(x.how==='login'?'Login':'Sessione ripresa')+'</td><td style="white-space:nowrap">'+accFmt(x.last)+'</td><td style="white-space:nowrap">'+accDur(x)+'</td><td>'+(x.endWhy==='idle'?'Inattività':x.endWhy==='logout'?'Logout':'—')+'</td><td style="white-space:normal">'+umEsc((x.tabs||[]).map(function(t){ return ACC_TABN[t]||t; }).join(', ')||'—')+'</td><td style="white-space:nowrap" title="'+umEsc(x.ua)+'">'+umEsc(accDev(x.ua))+'</td><td>'+umEsc(x.ip)+'</td></tr>'; }).join('')+
+   '</tbody></table></div>'+(rows.length>1000?'<div style="padding:8px 18px;color:var(--text3);font-size:12px">Mostrate le 1.000 più recenti: il CSV le contiene tutte.</div>':'');
+}
+function accCsv(){
+  const rows=accFiltered(); if(!rows.length){ showToast('Nessun accesso da esportare','error'); return; }
+  const c=function(v){ v=String(v==null?'':v); return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const head=['Inizio','Utente','Tipo','Ultima attività','Durata','Uscita','Schede aperte','Browser','IP'];
+  const lines=[head.join(';')].concat(rows.map(function(x){ return [accFmt(x.start),accName(x),x.how==='login'?'Login':'Sessione ripresa',accFmt(x.last),accDur(x),x.endWhy==='idle'?'Inattività':x.endWhy==='logout'?'Logout':'',(x.tabs||[]).map(function(t){ return ACC_TABN[t]||t; }).join(', '),x.ua,x.ip].map(c).join(';'); }));
+  const b=new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='cronologia_accessi_'+new Date().toISOString().slice(0,10)+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }
 function closeAccountPopup(){
   document.getElementById('account-popup-overlay').style.display='none';
@@ -10918,6 +10973,32 @@ function showToast(msg, type='success'){
 }
 
 /* ── LOGIN ── */
+/* ── Cronologia accessi: ogni sessione è registrata dalla funzione Firebase accessLog
+   (inizio, schede aperte, ultima attività, uscita, IP e browser). La lista la vede solo l'amministratore. ── */
+let accSid=null, accLoginFlag=false, accPingT=null; const accTabsDone={};
+function accCall(d){
+  try{ return firebase.app().functions('europe-west8').httpsCallable('accessLog',{timeout:15000})(d).then(function(r){ return (r&&r.data)||{}; }).catch(function(e){ console.warn('[accessi]', e&&e.message); return {}; }); }
+  catch(e){ return Promise.resolve({}); }
+}
+async function accStart(user){
+  try{ const o=JSON.parse(sessionStorage.getItem('mbt_acc')||'null'); if(o&&o.uid===user.uid&&o.sid){ accSid=o.sid; (o.tabs||[]).forEach(function(t){ accTabsDone[t]=1; }); accCall({op:'ping',sid:accSid}); } }catch(e){}
+  if(!accSid){
+    const r=await accCall({op:'start', how:accLoginFlag?'login':'resume'}); accLoginFlag=false;
+    if(r.sid){ accSid=r.sid; try{ sessionStorage.setItem('mbt_acc', JSON.stringify({uid:user.uid, sid:r.sid, tabs:[]})); }catch(e){} }
+  }
+  const act=document.querySelector('.tabs .tab.active'); const m=act&&/switchTab\('([a-z]+)'/.exec(act.getAttribute('onclick')||''); if(m) accTab(m[1]);
+  if(!accPingT) accPingT=setInterval(function(){ if(accSid && currentUser && !document.hidden && !secIdleExpired()) accCall({op:'ping',sid:accSid}); }, 10*60000);
+}
+function accTab(t){
+  if(!accSid || accTabsDone[t]) return; accTabsDone[t]=1;
+  try{ const o=JSON.parse(sessionStorage.getItem('mbt_acc')||'null'); if(o){ o.tabs=Object.keys(accTabsDone); sessionStorage.setItem('mbt_acc', JSON.stringify(o)); } }catch(e){}
+  accCall({op:'tab', sid:accSid, tab:t});
+}
+async function accEnd(reason){
+  if(accSid) await Promise.race([accCall({op:'end', sid:accSid, why:reason==='idle'?'idle':'logout'}), new Promise(function(r){ setTimeout(r,2500); })]);
+  accSid=null; try{ sessionStorage.removeItem('mbt_acc'); }catch(e){}
+}
+
 async function doLogin(){
   let email = document.getElementById('login-email').value.trim();
   const pass  = document.getElementById('login-password').value;
@@ -10934,6 +11015,7 @@ async function doLogin(){
   errEl.textContent = '';
   try{
     secTouch(true); /* nuovo accesso: riparte il conteggio dell'inattività */
+    accLoginFlag=true; try{ sessionStorage.removeItem('mbt_acc'); }catch(e){}
     const cred = await fbAuth.signInWithEmailAndPassword(email, pass);
     /* onLoginSuccess called by auth state listener */
   }catch(e){
@@ -10988,9 +11070,11 @@ async function onLoginSuccess(user){
 
   appInit();
   applyTabPermissions();
+  accStart(user);
 }
 
 async function doLogout(reason){
+  await accEnd(reason);
   secWipeLocal();
   try{ await fbAuth.signOut(); }catch(e){}
   currentUser = null;
