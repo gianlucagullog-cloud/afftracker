@@ -403,6 +403,10 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 .rg-g{display:flex;align-items:center;gap:8px;margin:18px 0 4px;font-size:14px;font-weight:800}.rg-g i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .rg-k4{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 @media(max-width:700px){.rg-k4{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.rg-lv.C{background:#7f1d1d;color:#fff}.rg-lv.o.C{color:#fca5a5}
+.rg-docv{overflow-x:auto}.rg-docv h1{font-size:20px;font-weight:800;margin-bottom:4px}.rg-docv h2{font-size:14px;font-weight:800;margin:16px 0 6px}.rg-docv p{font-size:13px;line-height:1.55;margin:4px 0;color:var(--text2)}
+.rg-docv .meta{font-size:11px;color:var(--text3)}.rg-docv table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.rg-docv th,.rg-docv td{border:1px solid var(--border2);padding:6px 8px;text-align:left;vertical-align:top}.rg-docv th{background:var(--navy3)}
+.rg-docv .todo{background:rgba(250,204,21,.25);color:var(--text);padding:0 4px;border-radius:3px}
 .rg-rgl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px;align-items:start}
 @media(max-width:900px){.rg-rgl{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -12205,75 +12209,118 @@ function homeKpi(){
 
 
 /* ═════════════════════════════════════════════════════════════════════════════
-   GIOCO RESPONSABILE (Presidio RG) — sezione indipendente.
-   Usa SOLO i dati della sezione VIP (vipDb / vipMeta della lista VIP principale,
-   mai quelli della Watchlist): movimenti mensili e giornalieri, lifetime, limiti di
-   deposito, consensi, autoesclusioni, data di registrazione.
-   Regole, registro interventi e monitoraggi: Firestore operatorData/<uid>_rg
+   GIOCO RESPONSABILE (Presidio RG) — sezione indipendente, solo conti VIP.
+   Livello 1 Data collection: dati della sezione VIP (lista principale, mai la Watchlist) +
+     giocate giornaliere dei VIP (operatorData/<uid>_rg_day_<YYYY-MM>, sincronizzazione delle 5:00).
+   Livello 2 Risk engine: indicatori → punteggio comportamentale (0–100) + punteggio predittivo
+     (probabilità, regressione logistica addestrata sullo storico dei VIP, con validazione).
+   Livello 3 Classificazione: Basso, Medio, Alto, Critico (+ Autoescluso).
+   Livello 4 Intervention engine: alert, matrice alert/interventi, interventi, follow-up, esiti.
+   Regole, alert, interventi, monitoraggi, validazioni e audit: operatorData/<uid>_rg
    (scrive solo l'amministratore; gli altri utenti leggono quelli del loro amministratore).
    ═════════════════════════════════════════════════════════════════════════════ */
-const RG_GR={dep:{n:'Depositi e prelievi',c:'#38bdf8'},loss:{n:'Perdite e bonus',c:'#f87171'},rg:{n:'Limiti e autoesclusione',c:'#fbbf24'},plus:{n:'Segnali avanzati',c:'#a78bfa'}};
-const RG_DEF={medio:35,alto:65,k:12,esc:{r1:true,r2:true,r3:true},sig:[
- {k:'depGrowth',g:'dep',n:'Crescita depositi',d:'mese proiettato vs media dei 3 mesi prima',u:'%',lo:20,hi:150,w:5},
- {k:'depDays',g:'dep',n:'Giorni con deposito',d:'quota dei giorni del mese',u:'%',lo:30,hi:80,w:5},
- {k:'streak',g:'dep',n:'Giorni consecutivi con deposito',d:'serie più lunga nel mese',u:'gg',lo:4,hi:12,w:4},
- {k:'peak',g:'dep',n:'Picco di deposito giornaliero',d:'volte la media giornaliera dei 3 mesi prima',u:'x',lo:3,hi:10,w:3},
- {k:'noWd',g:'dep',n:'Depositi senza prelievi',d:'quota dei depositi del mese non ritirata',u:'%',lo:85,hi:100,w:2},
- {k:'cf',g:'loss',n:'Perdita netta del mese',d:'depositi meno prelievi',u:'€',lo:2000,hi:20000,w:5},
- {k:'lossGrowth',g:'loss',n:'Perdita in crescita',d:'mese proiettato vs media dei 3 mesi prima',u:'%',lo:30,hi:200,w:4},
- {k:'ltLoss',g:'loss',n:'Quota persa lifetime',d:'depositi non ritirati sul totale depositato',u:'%',lo:70,hi:95,w:3},
- {k:'bonus',g:'loss',n:'Gioco trainato dai bonus',d:'bonus sul GGR del mese',u:'%',lo:20,hi:50,w:2},
- {k:'casino',g:'loss',n:'Quota casinò',d:'giocato casinò sul totale giocato',u:'%',lo:60,hi:95,w:2},
- {k:'limUp',g:'rg',n:'Limite di deposito alzato o tolto',d:'rispetto al limite precedente',u:'',lo:0,hi:1,w:6},
- {k:'limUse',g:'rg',n:'Uso del limite di deposito',d:'depositi del periodo sul limite attivo',u:'%',lo:60,hi:100,w:4},
- {k:'partSE',g:'rg',n:'Autoescluso su alcuni prodotti',d:'continua a giocare sugli altri',u:'',lo:0,hi:1,w:5},
- {k:'seBack',g:'rg',n:'Rientro da autoesclusione',d:'autoesclusione finita negli ultimi 12 mesi',u:'',lo:0,hi:1,w:6},
- {k:'dev',g:'plus',n:'Scostamento dal proprio storico',d:'depositi del mese vs i suoi 6 mesi prima (z)',u:'',lo:1,hi:3,w:5},
- {k:'upM',g:'plus',n:'Mesi consecutivi in crescita',d:'depositi in aumento mese su mese',u:'',lo:1,hi:4,w:3},
- {k:'newAcc',g:'plus',n:'Conto recente',d:'giorni dalla registrazione (meno giorni, più peso)',u:'gg',lo:365,hi:60,w:3}
-]};
-const RG_ESC={r1:'Limite alzato o tolto e uso del limite oltre il 90%',r2:'Rientro da autoesclusione e perdita del mese oltre 5.000 €',r3:'Depositi in almeno l’80% dei giorni e crescita depositi oltre il 100%'};
-const RG_ACT={se:['Proponi autoesclusione',3],tel:['Contatto telefonico',3],lim:['Limita i depositi',3],pau:['Proponi una pausa',3],bon:['Sospendi bonus e promozioni',2],vol:['Suggerisci giochi meno volatili',2],plim:['Proponi un limite di deposito',2],msg:['Messaggio gioco responsabile',1],none:['Nessuna azione',0],aut:['Autoescluso: niente contatti commerciali',0]};
-const RG_CH=['Telefono','Email','SMS','Chat','Di persona (PVR)'], RG_OP=['Compliance','VIP manager','Customer care','Country manager'], RG_ES=['In attesa','Accettato','Rifiutato','Nessuna risposta'];
-const RG_LVN={B:'Basso',M:'Medio',A:'Alto',S:'Autoescluso'};
-let RGC=JSON.parse(JSON.stringify(RG_DEF)), RGLOG=[], RGLISTS=[], rgLoaded=false, rgLoading=null, rgCanWrite=false;
-let RGD=null, RGP=[], rgV='dash', rgF={q:'',cur:'',pred:'',act:'',grp:'',lab:''}, rgPg=0, rgIF={q:'',a:'',es:''}, rgTries=0;
+const RG_GR={dep:{n:'Depositi e prelievi',c:'#38bdf8'},loss:{n:'Perdite e recupero',c:'#f87171'},int:{n:'Tempo e intensità',c:'#34d399'},rg:{n:'Autolimitazioni e interazioni',c:'#fbbf24'},plus:{n:'Cambiamento rispetto allo storico',c:'#a78bfa'}};
+/* f = finestra temporale, s = fonte, day = serve il dato giornaliero di gioco */
+const RG_SIG=[
+ {k:'depGrowth',g:'dep',n:'Crescita dei depositi',d:'Depositi del mese proiettati sul mese intero rispetto alla media dei 3 mesi precedenti',f:'mese vs 3 mesi',s:'Movimenti mensili',u:'%',lo:20,hi:150,w:5},
+ {k:'depDays',g:'dep',n:'Giorni con deposito',d:'Quota dei giorni del mese con almeno un deposito',f:'mese',s:'Movimenti giornalieri',u:'%',lo:30,hi:80,w:5},
+ {k:'streak',g:'dep',n:'Giorni consecutivi con deposito',d:'Serie più lunga di giorni consecutivi con deposito nel mese',f:'mese',s:'Movimenti giornalieri',u:'gg',lo:4,hi:12,w:4},
+ {k:'peak',g:'dep',n:'Picco di deposito giornaliero',d:'Deposito giornaliero massimo diviso per la media giornaliera dei 3 mesi precedenti',f:'mese vs 3 mesi',s:'Movimenti giornalieri',u:'x',lo:3,hi:10,w:3},
+ {k:'nDepMax',g:'dep',n:'Depositi ripetuti nello stesso giorno',d:'Numero massimo di depositi fatti in un solo giorno',f:'30 giorni',s:'Giocate giornaliere VIP',u:'n',lo:3,hi:8,w:3,day:1},
+ {k:'noWd',g:'dep',n:'Depositi senza prelievi',d:'Quota dei depositi del mese non ritirata',f:'mese',s:'Movimenti mensili',u:'%',lo:85,hi:100,w:2},
+ {k:'cf',g:'loss',n:'Perdita netta mensile',d:'Depositi meno prelievi nel mese',f:'mese',s:'Movimenti mensili',u:'€',lo:2000,hi:20000,w:5},
+ {k:'lossWeek',g:'loss',n:'Spesa netta settimanale',d:'Giocato meno vincite e rimborsi negli ultimi 7 giorni',f:'7 giorni',s:'Giocate giornaliere VIP',u:'€',lo:1000,hi:10000,w:4,day:1},
+ {k:'lossDayMax',g:'loss',n:'Spesa netta giornaliera massima',d:'Giorno peggiore: giocato meno vincite e rimborsi',f:'30 giorni',s:'Giocate giornaliere VIP',u:'€',lo:300,hi:3000,w:4,day:1},
+ {k:'lossGrowth',g:'loss',n:'Perdita in crescita',d:'Perdita netta del mese proiettata rispetto alla media dei 3 mesi precedenti',f:'mese vs 3 mesi',s:'Movimenti mensili',u:'%',lo:30,hi:200,w:4},
+ {k:'chase',g:'loss',n:'Recupero delle perdite',d:'Quota dei giorni dopo una perdita (≥ 50 €) in cui il giocato sale di oltre il 50%',f:'30 giorni',s:'Giocate giornaliere VIP',u:'%',lo:30,hi:70,w:6,day:1},
+ {k:'ltLoss',g:'loss',n:'Quota persa lifetime',d:'Depositi non ritirati sul totale depositato da sempre',f:'lifetime',s:'Lifetime VIP',u:'%',lo:70,hi:95,w:3},
+ {k:'bonus',g:'loss',n:'Gioco trainato dai bonus',d:'Bonus sul GGR del mese',f:'mese',s:'Giocate mensili',u:'%',lo:20,hi:50,w:2},
+ {k:'casino',g:'loss',n:'Giochi più volatili',d:'Quota del giocato su casinò sul totale giocato',f:'mese',s:'Giocate mensili',u:'%',lo:60,hi:95,w:2},
+ {k:'actDays',g:'int',n:'Frequenza di gioco',d:'Quota dei giorni con giocate',f:'30 giorni',s:'Giocate giornaliere VIP',u:'%',lo:50,hi:90,w:3,day:1},
+ {k:'betsDay',g:'int',n:'Giocate al giorno',d:'Numero medio di giocate nei giorni di gioco',f:'30 giorni',s:'Giocate giornaliere VIP',u:'n',lo:50,hi:300,w:2,day:1},
+ {k:'betsJump',g:'int',n:'Aumento improvviso dell’intensità',d:'Giocate al giorno negli ultimi 7 giorni rispetto ai 23 giorni prima',f:'7 vs 23 giorni',s:'Giocate giornaliere VIP',u:'x',lo:1.5,hi:4,w:4,day:1},
+ {k:'opsDays',g:'int',n:'Giorni oltre la soglia di spesa',d:'Giorni con spesa netta sopra la soglia giornaliera della fascia d’età (Controlli operativi)',f:'30 giorni',s:'Giocate giornaliere VIP',u:'gg',lo:1,hi:8,w:4,day:1},
+ {k:'limUp',g:'rg',n:'Limite di deposito alzato o tolto',d:'Il limite attivo è più alto del precedente, o il limite è stato tolto',f:'stato attuale',s:'Autolimitazioni',u:'',lo:0,hi:1,w:6},
+ {k:'limUse',g:'rg',n:'Uso del limite di deposito',d:'Depositi del periodo del limite sul limite attivo',f:'periodo del limite',s:'Autolimitazioni + movimenti',u:'%',lo:60,hi:100,w:4},
+ {k:'partSE',g:'rg',n:'Autoescluso su alcuni prodotti',d:'Autoesclusione su uno o più prodotti, continua a giocare sugli altri',f:'stato attuale',s:'Scheda conto',u:'',lo:0,hi:1,w:5},
+ {k:'seBack',g:'rg',n:'Rientro da autoesclusione',d:'Autoesclusione terminata negli ultimi 12 mesi',f:'12 mesi',s:'Scheda conto',u:'',lo:0,hi:1,w:6},
+ {k:'refused',g:'rg',n:'Interventi rifiutati o senza risposta',d:'Esiti «Rifiutato» o «Nessuna risposta» registrati',f:'90 giorni',s:'Registro interventi',u:'n',lo:0,hi:2,w:4},
+ {k:'csFlag',g:'rg',n:'Segnalazioni dal servizio clienti',d:'Segnalazioni registrate (richieste di credito, toni di disagio, reclami)',f:'90 giorni',s:'Registro interventi',u:'n',lo:0,hi:2,w:6},
+ {k:'dev',g:'plus',n:'Scostamento dal proprio storico',d:'Depositi del mese rispetto ai 6 mesi precedenti del conto (z-score)',f:'mese vs 6 mesi',s:'Movimenti mensili',u:'z',lo:1,hi:3,w:5},
+ {k:'upM',g:'plus',n:'Mesi consecutivi in crescita',d:'Mesi di fila con depositi in aumento di oltre il 5%',f:'fino a 6 mesi',s:'Movimenti mensili',u:'n',lo:1,hi:4,w:3},
+ {k:'newAcc',g:'plus',n:'Conto recente',d:'Giorni dalla registrazione: meno giorni, più peso',f:'stato attuale',s:'Anagrafica',u:'gg',lo:365,hi:60,w:3}
+];
+/* indicatori richiesti ma non presenti nei dati disponibili: restano nel catalogo come lacune */
+const RG_GAP=[
+ ['Durata delle sessioni e sessioni prolungate','Tempo','Log delle sessioni della piattaforma di gioco'],
+ ['Gioco notturno (orario delle giocate)','Orari','Orario delle singole giocate o delle sessioni'],
+ ['Gioco continuativo oltre 1 ora','Tempo (Convenzione)','Log delle sessioni in tempo reale'],
+ ['Spesa per sessione oltre 100 €','Spesa (Convenzione)','Spesa per sessione in tempo reale'],
+ ['Velocità di gioco (giocate al minuto)','Intensità','Orario delle singole giocate'],
+ ['Cambi del mezzo di pagamento','Depositi','Movimenti per metodo di pagamento'],
+ ['Risposte agli alert in gioco (pop-up, reality check)','Interazioni','Eventi della piattaforma di gioco']
+];
+const RG_ESC={r1:'Limite alzato o tolto e uso del limite oltre il 90%',r2:'Rientro da autoesclusione e perdita del mese oltre 5.000 €',r3:'Depositi in almeno l’80% dei giorni e crescita dei depositi oltre il 100%',r4:'Almeno una segnalazione dal servizio clienti negli ultimi 90 giorni',r5:'Recupero delle perdite oltre il 50% e almeno 5 giorni oltre la soglia di spesa'};
+const RG_ACT={se:['Proponi autoesclusione',3],sosp:['Sospensione cautelativa del conto',3],ver:['Verifica (fonte dei fondi, documenti)',3],tel:['Contatto telefonico',3],lim:['Riduci i limiti di deposito',3],pau:['Proponi una pausa',3],bon:['Sospendi bonus e promozioni',2],vol:['Suggerisci giochi meno volatili',2],plim:['Proponi un limite di deposito',2],msg:['Messaggio gioco responsabile',1],fu:['Follow-up',1],cs:['Segnalazione dal servizio clienti',2],none:['Nessuna azione',0],aut:['Autoescluso: niente contatti commerciali',0]};
+const RG_CH=['Telefono','Email','SMS','Chat','Di persona (PVR)','Interno'], RG_OP=['Compliance','VIP manager','Customer care','Country manager'], RG_ES=['In attesa','Accettato','Rifiutato','Nessuna risposta','Completato'];
+const RG_LVN={B:'Basso',M:'Medio',A:'Alto',C:'Critico',S:'Autoescluso'}, RG_RK={B:0,M:1,A:2,C:3,S:-1};
+const RG_ALT={lv:'Livello di rischio',esc:'Escalation',ops:'Controllo operativo',pred:'Previsione'};
+const RG_DEF={medio:35,alto:65,crit:85,k:12,predThr:50,
+ ops:{d25:100,d18:50,h25:3,h18:2,sess:100,cont:1},
+ esc:{r1:true,r2:true,r3:true,r4:true,r5:true},
+ mx:{B:{acts:['none'],sla:0,fu:0},M:{acts:['msg','plim','bon','vol'],sla:7,fu:30},A:{acts:['tel','lim','pau','bon','vol','plim'],sla:3,fu:14},C:{acts:['se','tel','ver','sosp','lim'],sla:1,fu:7}},
+ sig:RG_SIG.map(function(s){ return {k:s.k,lo:s.lo,hi:s.hi,w:s.w}; })};
+let RGC=JSON.parse(JSON.stringify(RG_DEF)), RGLOG=[], RGLISTS=[], RGAL=[], RGAUD=[], RGVAL=[], RGDAY={}, rgLoaded=false, rgLoading=null, rgCanWrite=false;
+let RGD=null, RGP=[], RGM=null, rgV='dash', rgF={q:'',cur:'',pred:'',act:'',grp:'',lab:''}, rgPg=0, rgIF={q:'',a:'',es:''}, rgAF={st:'open',t:''}, rgTries=0, rgRulesBase=null;
 
 function rgMerge(r){ const o=JSON.parse(JSON.stringify(RG_DEF)); if(!r) return o;
-  ['medio','alto','k'].forEach(function(k){ if(typeof r[k]==='number') o[k]=r[k]; });
-  o.esc=Object.assign(o.esc, r.esc||{});
-  o.sig=o.sig.map(function(s){ const x=(r.sig||[]).find(function(y){ return y.k===s.k; }); return x?Object.assign(s,{lo:+x.lo,hi:+x.hi,w:+x.w}):s; });
+  ['medio','alto','crit','k','predThr'].forEach(function(k){ if(typeof r[k]==='number') o[k]=r[k]; });
+  o.esc=Object.assign(o.esc, r.esc||{}); o.ops=Object.assign(o.ops, r.ops||{});
+  if(r.mx) Object.keys(o.mx).forEach(function(l){ if(r.mx[l]) o.mx[l]=Object.assign(o.mx[l], r.mx[l]); });
+  o.sig=o.sig.map(function(s){ const x=(r.sig||[]).find(function(y){ return y.k===s.k; }); return x?{k:s.k,lo:+x.lo,hi:+x.hi,w:+x.w}:s; });
   return o; }
+function rgSig(k){ return RG_SIG.find(function(s){ return s.k===k; }); }
+function rgCfg(k){ return RGC.sig.find(function(s){ return s.k===k; }); }
 function rgE(s){ return vipEsc(s); }
 function rgN(n,d){ return (+n||0).toLocaleString('it-IT',{maximumFractionDigits:d||0}); }
 function rgIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function rgToday(){ const d=new Date(); d.setHours(12,0,0,0); return d; }
+function rgTd(){ return rgIso(rgToday()); }
 function rgAgo(n){ const d=rgToday(); d.setDate(d.getDate()-n); return rgIso(d); }
+function rgAdd(iso,n){ const d=new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n); return rgIso(d); }
+function rgDiff(a,b){ return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5); }
 function rgDt(s){ return s?String(s).slice(0,10).split('-').reverse().join('/'):''; }
+function rgMonth(p){ return (typeof ml==='function')?ml(p):p; }
+function rgWho(){ return (currentUser&&currentUser.email)||''; }
+function rgAudit(what,det){ RGAUD.unshift({t:new Date().toISOString(), by:rgWho(), what:what, det:String(det).slice(0,600)}); if(RGAUD.length>800) RGAUD.length=800; }
 
 /* ── persistenza ── */
+function rgUid(){ return (!isAdminUser&&userPerms&&userPerms.ownerUid)?userPerms.ownerUid:currentUser.uid; }
 function rgLoad(){
   if(rgLoaded) return Promise.resolve(); if(rgLoading) return rgLoading;
   rgCanWrite=!!(typeof fbDb!=='undefined'&&fbDb&&currentUser&&isAdminUser);
   if(typeof fbDb==='undefined'||!fbDb||!currentUser){ rgLoaded=true; return Promise.resolve(); }
-  const uid=(!isAdminUser&&userPerms&&userPerms.ownerUid)?userPerms.ownerUid:currentUser.uid;
-  rgLoading=fbDb.collection('operatorData').doc(uid+'_rg').get().then(function(d){
-    if(d.exists){ const x=d.data(); RGC=rgMerge(x.rules); RGLOG=x.log||[]; RGLISTS=x.lists||[]; }
-  }).catch(function(e){ console.warn('[RG] lettura:', e.message); }).then(function(){ rgLoaded=true; rgLoading=null; });
+  const uid=rgUid(); const col=fbDb.collection('operatorData');
+  const t=rgToday(); const ps=[0,1,2,3].map(function(i){ const d=new Date(t.getFullYear(), t.getMonth()-i, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); });
+  rgLoading=Promise.all([
+    col.doc(uid+'_rg').get().then(function(d){ if(d.exists){ const x=d.data(); RGC=rgMerge(x.rules); RGLOG=x.log||[]; RGLISTS=x.lists||[]; RGAL=x.alerts||[]; RGAUD=x.audit||[]; RGVAL=x.vals||[]; } }).catch(function(e){ console.warn('[RG] lettura:', e.message); })
+  ].concat(ps.map(function(p){ return col.doc(uid+'_rg_day_'+p).get().then(function(d){ if(d.exists&&d.data().days) RGDAY[p]=d.data().days; }).catch(function(){}); })))
+  .then(function(){ rgLoaded=true; rgLoading=null; rgRulesBase=JSON.stringify(RGC); });
   return rgLoading;
 }
 let rgSaveT=null;
-function rgSave(){
-  if(!rgCanWrite){ showToast('Sola lettura: solo l’amministratore può salvare modifiche.','error'); return false; }
+function rgSave(quiet){
+  if(!rgCanWrite){ if(!quiet) showToast('Sola lettura: solo l’amministratore può salvare modifiche.','error'); return false; }
   clearTimeout(rgSaveT);
   rgSaveT=setTimeout(function(){
-    fbDb.collection('operatorData').doc(currentUser.uid+'_rg').set({userId:currentUser.uid, kind:'rg', rules:RGC, log:RGLOG, lists:RGLISTS, updatedAt:new Date().toISOString()})
+    const cut=rgAgo(400); RGAL=RGAL.filter(function(a){ return a.st!=='chiuso'||(a.d||'')>=cut; });
+    fbDb.collection('operatorData').doc(currentUser.uid+'_rg').set({userId:currentUser.uid, kind:'rg', rules:RGC, log:RGLOG, lists:RGLISTS, alerts:RGAL, audit:RGAUD, vals:RGVAL, updatedAt:new Date().toISOString()})
       .catch(function(e){ console.error('[RG] salvataggio:', e); showToast('Errore nel salvataggio: '+e.message,'error'); });
   },500);
   return true;
 }
 
-/* ── dati: solo lista VIP principale ── */
+/* ── Livello 1: dati (solo lista VIP principale) ── */
 function rgData(){
   const S=(typeof vipSub!=='undefined'&&vipSub==='watch') ? vipSetMain : {db:vipDb, meta:vipMeta};
   const db=(S&&S.db)||{}, meta=(S&&S.meta)||{};
@@ -12282,26 +12329,26 @@ function rgData(){
   const labels=meta.labels||{};
   let ids=Object.keys(labels);
   if(!ids.length && ps.length) ids=Array.from(idx[ps[ps.length-1]].keys());
-  return {db:db, meta:meta, ps:ps, idx:idx, labels:labels, ids:ids};
+  const lp=ps[ps.length-1]; const sl=lp&&db[lp];
+  const asOf=(meta.dep&&meta.dep.asOf)||(sl&&sl.dailyTo)||(lp&&sl&&sl.partialTo?lp+'-'+String(sl.partialTo).padStart(2,'0'):null)||rgAgo(1);
+  return {db:db, meta:meta, ps:ps, idx:idx, labels:labels, ids:ids, asOf:asOf, hasDay:Object.keys(RGDAY).some(function(p){ return Object.keys(RGDAY[p]).length; })};
 }
 function rgDays(p){ return new Date(+p.slice(0,4), +p.slice(5,7), 0).getDate(); }
 function rgUpTo(D,p){ const s=D.db[p]||{}; if(s.dailyTo&&String(s.dailyTo).slice(0,7)===p) return +String(s.dailyTo).slice(8,10); if(s.partialTo) return +s.partialTo; return rgDays(p); }
+function rgAge(D,id){ const c=D.meta.cons&&D.meta.cons.rows&&D.meta.cons.rows[id]; return c&&c.by?(+D.asOf.slice(0,4)-c.by):null; }
+function rgDay(id,iso){ const M=RGDAY[iso.slice(0,7)]; if(!M) return null; const d=M[iso.slice(8,10)]; if(!d) return null; return d[id]||[0,0,0,0,0]; }
 function rgLim(D,id){
   const L=D.meta.lim&&D.meta.lim.rows&&D.meta.lim.rows[id]; if(!L||!L.length) return null;
   const act=L.filter(function(x){ return !x.old; }), prev=L.filter(function(x){ return x.old; })[0]||null;
-  const a=act[0]||null; const per=a?String(a.p).charAt(0):null;
-  const mult={D:30,W:4.33,M:1};
+  const a=act[0]||null; const per=a?String(a.p).charAt(0):null; const mult={D:30,W:4.33,M:1};
   const up=!!(prev && (!a || (a.v*(mult[per]||1)) > (prev.v*(mult[String(prev.p).charAt(0)]||1))));
   let use=null;
-  if(a && a.v>0){
-    const asOf=(D.meta.dep&&D.meta.dep.asOf)||D.meta.asOf;
-    if(asOf){ const end=new Date(asOf+'T00:00:00Z'); let start;
-      if(per==='M') start=new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
-      else if(per==='W'){ const wd=(end.getUTCDay()+6)%7; start=new Date(end.getTime()-wd*864e5); } else start=end;
-      let sum=0, ok=false;
-      for(let d=new Date(start); d<=end; d=new Date(d.getTime()+864e5)){ const p=d.toISOString().slice(0,7), dd=d.toISOString().slice(8,10); const s=D.db[p]; if(!s||!s.daily) continue; ok=true; const v=s.daily[id]&&s.daily[id][dd]; if(v) sum+=+v[0]||0; }
-      if(ok) use=sum/a.v*100; }
-  }
+  if(a && a.v>0){ const end=new Date(D.asOf+'T00:00:00Z'); let start;
+    if(per==='M') start=new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
+    else if(per==='W'){ const wd=(end.getUTCDay()+6)%7; start=new Date(end.getTime()-wd*864e5); } else start=end;
+    let sum=0, ok=false;
+    for(let d=new Date(start); d<=end; d=new Date(d.getTime()+864e5)){ const p=d.toISOString().slice(0,7), dd=d.toISOString().slice(8,10); const s=D.db[p]; if(!s||!s.daily) continue; ok=true; const v=s.daily[id]&&s.daily[id][dd]; if(v) sum+=+v[0]||0; }
+    if(ok) use=sum/a.v*100; }
   return {act:a, prev:prev, up:up, use:use};
 }
 function rgSE(D,id){
@@ -12309,12 +12356,25 @@ function rgSE(D,id){
   const st=!c?null:(c.tr?'all':(c.se&&c.se.length?'part':'none'));
   let dt=D.meta.seDates&&D.meta.seDates.rows&&D.meta.seDates.rows[id];
   if(!(dt&&(dt.da||dt.a)) && c && c.ae){ const f=function(s){ s=String(s||''); let m=s.match(/^(\d{4})-?(\d{2})-?(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]; m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m?m[3]+'-'+m[2]+'-'+m[1]:null; }; dt={da:f(c.ae.da), a:f(c.ae.a)}; }
-  const t=rgIso(rgToday()); const back=!!(dt&&dt.a&&dt.a<t&&dt.a>=rgAgo(365)&&st!=='all');
+  const t=rgTd(); const back=!!(dt&&dt.a&&dt.a<t&&dt.a>=rgAgo(365)&&st!=='all');
   return {st:st, prods:(c&&c.se)||[], dt:dt||null, back:back, mkt:c?!!(c.e||c.s):null, e:c?!!c.e:null, s:c?!!c.s:null};
 }
+function rgOpsThr(age){ return age!==null&&age<25?RGC.ops.d18:RGC.ops.d25; }
+function rgDaily(id,end,age){
+  const v=[]; let known=0;
+  for(let k=29;k>=0;k--){ const x=rgDay(id,rgAdd(end,-k)); if(x) known++; v.push(x||[0,0,0,0,0]); }
+  if(known<7) return null;
+  const thr=rgOpsThr(age); let lossMax=0, lossW=0, act=0, nSum=0, nDepMax=0, ops=0, L=0, C=0, n7=0, n23=0, opsLast=null;
+  v.forEach(function(x,i){ lossMax=Math.max(lossMax,x[1]); if(i>=23){ lossW+=x[1]; n7+=x[2]; } else n23+=x[2]; if(x[0]>0) act++; nSum+=x[2]; nDepMax=Math.max(nDepMax,x[4]||0); if(x[1]>thr){ ops++; opsLast=rgAdd(end,-(29-i)); }
+    if(i<29&&x[1]>=50){ L++; if(v[i+1][0]>x[0]*1.5) C++; } });
+  const hasN=nSum>0;
+  return {lossDayMax:lossMax, lossWeek:Math.max(0,lossW), actDays:act/known*100, betsDay:hasN&&act?nSum/act:null, betsJump:hasN&&n23>0?(n7/7)/(n23/23):(hasN?0:null), opsDays:ops, nDepMax:nDepMax, chase:L>=3?C/L*100:0, opsLast:opsLast, lastLoss:v[29][1], thr:thr, known:known};
+}
+function rgLogCount(id,end,fn){ const a=rgAdd(end,-90); return RGLOG.filter(function(l){ return String(l.p)===id&&l.d>a&&l.d<=end&&fn(l); }).length; }
 function rgFeat(D,id,i,cur){
   const p=D.ps[i], r=D.idx[p].get(id); if(!r) return null;
   const n=rgDays(p), up=Math.max(1,Math.min(n,rgUpTo(D,p))), pr=n/up;
+  const end=cur?D.asOf:(p+'-'+String(up).padStart(2,'0'));
   const prev=D.ps.slice(Math.max(0,i-6),i).map(function(q){ return D.idx[q].get(id); }).filter(Boolean);
   const p3=prev.slice(-3), avg=function(a){ return a.length?a.reduce(function(s,x){ return s+x; },0)/a.length:0; };
   const m=r.m||{}, dep=+m.dep||0, wd=+m.wd||0, cf=dep-wd;
@@ -12333,67 +12393,140 @@ function rgFeat(D,id,i,cur){
   v.ltLoss=ld>0?Math.max(0,(ld-(+lt.wd||0))/ld)*100:0;
   const ggr=(+m.sGgr||0)+(+m.cGgr||0), bon=(+m.sBon||0)+(+m.cBon||0); v.bonus=ggr>0?bon/ggr*100:0;
   const tt=(+m.sTurn||0)+(+m.cTurn||0); v.casino=tt>0?(+m.cTurn||0)/tt*100:0;
-  /* stato attuale del conto: vale solo per il mese più recente */
+  const age=rgAge(D,id); const dl=rgDaily(id,end,age);
+  ['lossWeek','lossDayMax','chase','actDays','betsDay','betsJump','opsDays','nDepMax'].forEach(function(k){ v[k]=dl?dl[k]:null; });
   const L=cur?rgLim(D,id):null, S=cur?rgSE(D,id):null;
   v.limUp=L&&L.up?1:0; v.limUse=L?(L.act?L.use:0):0;
   v.partSE=S&&S.st==='part'?1:0; v.seBack=S&&S.back?1:0;
+  v.refused=rgLogCount(id,end,function(l){ return l.es==='Rifiutato'||l.es==='Nessuna risposta'; });
+  v.csFlag=rgLogCount(id,end,function(l){ return l.a==='cs'; });
   const hv=prev.map(function(x){ return +x.m.dep||0; });
   if(hv.length>=2){ const mu=avg(hv); const sd=Math.max(Math.sqrt(avg(hv.map(function(x){ return (x-mu)*(x-mu); }))), mu*0.25, 50); v.dev=Math.max(0,(dep*pr-mu)/sd); } else v.dev=0;
   const seq=hv.concat([dep*pr]); let u=0; for(let k=seq.length-1;k>0;k--){ if(seq[k]>seq[k-1]*1.05&&seq[k]>0) u++; else break; } v.upM=u;
-  const inf=D.meta.info&&D.meta.info[id]; v.newAcc=inf&&inf.reg?Math.max(0,Math.round((new Date(rgIso(rgToday())+'T00:00:00Z')-new Date(inf.reg+'T00:00:00Z'))/864e5)):null;
-  return {v:v, r:r, p:p, dep:dep, wd:wd, cf:cf, pr:pr, up:up, n:n, L:L, S:S, daily:!!DD};
+  const inf=D.meta.info&&D.meta.info[id]; v.newAcc=inf&&inf.reg?Math.max(0,rgDiff(inf.reg,end)):null;
+  return {v:v, r:r, p:p, dep:dep, wd:wd, cf:cf, pr:pr, up:up, n:n, L:L, S:S, dl:dl, age:age, end:end};
 }
-function rgScore(f){
+
+/* ── Livello 2: punteggio comportamentale ── */
+/* mOnly: solo indicatori mensili, disponibili per tutti i mesi → storico e modello predittivo confrontabili nel tempo */
+function rgScore(f,mOnly){
   let raw=0; const parts=[], gs={};
-  RGC.sig.forEach(function(s){ const x=f.v[s.k]; let n=0; if(x!==null&&x!==undefined&&isFinite(x)) n=Math.max(0,Math.min(1,(x-s.lo)/((s.hi-s.lo)||1))); const c=n*s.w; raw+=c; parts.push({s:s,x:x,n:n,c:c}); gs[s.g]=(gs[s.g]||0)+c; });
+  RGC.sig.forEach(function(c){ const s=rgSig(c.k); if(mOnly&&s.day) return; const x=f.v[c.k]; let n=0; if(x!==null&&x!==undefined&&isFinite(x)) n=Math.max(0,Math.min(1,(x-c.lo)/((c.hi-c.lo)||1))); const w=n*c.w; raw+=w; parts.push({s:s,c:c,x:x,n:n,w:w}); gs[s.g]=(gs[s.g]||0)+w; });
   let sc=Math.round(100*(1-Math.exp(-raw/Math.max(1,RGC.k)))); const fl=[], v=f.v;
   if(RGC.esc.r1&&v.limUp&&v.limUse!==null&&v.limUse>=90) fl.push('r1');
   if(RGC.esc.r2&&v.seBack&&v.cf>=5000) fl.push('r2');
   if(RGC.esc.r3&&v.depDays!==null&&v.depDays>=80&&v.depGrowth>=100) fl.push('r3');
+  if(RGC.esc.r4&&v.csFlag>=1) fl.push('r4');
+  if(RGC.esc.r5&&v.chase!==null&&v.chase>=50&&v.opsDays>=5) fl.push('r5');
   if(fl.length) sc=Math.max(sc,RGC.alto);
   return {sc:sc, lv:rgLvOf(sc), parts:parts, gs:gs, fl:fl};
 }
-function rgLvOf(sc){ return sc>=RGC.alto?'A':sc>=RGC.medio?'M':'B'; }
+function rgLvOf(sc){ return sc>=RGC.crit?'C':sc>=RGC.alto?'A':sc>=RGC.medio?'M':'B'; }
+
+/* ── Livello 2: punteggio predittivo (regressione logistica sullo storico) ──
+   esempio = (conto, mese t) con t+1 chiuso; esito = livello Alto o Critico nel mese t+1 */
+function rgX(e,prev){ const mw={}; RGC.sig.forEach(function(c){ const g=rgSig(c.k).g; mw[g]=(mw[g]||0)+c.w; });
+  return Object.keys(RG_GR).map(function(g){ return mw[g]?Math.min(1,(e.gs[g]||0)/mw[g]*2):0; }).concat([e.sc/100, prev===null?0:(e.sc-prev)/100, e.fl.length?1:0]); }
+function rgSigm(z){ return 1/(1+Math.exp(-z)); }
+function rgFit(X,Y){ const d=X[0].length; const w=new Array(d+1).fill(0); const n=X.length; if(!n) return w;
+  const pos=Y.reduce(function(s,y){ return s+y; },0), wp=pos?n/(2*pos):1, wn=(n-pos)?n/(2*(n-pos)):1; /* classi bilanciate */
+  for(let it=0; it<400; it++){ const g=new Array(d+1).fill(0);
+    for(let i=0;i<n;i++){ let z=w[d]; for(let j=0;j<d;j++) z+=w[j]*X[i][j]; const er=(rgSigm(z)-Y[i])*(Y[i]?wp:wn); for(let j=0;j<d;j++) g[j]+=er*X[i][j]; g[d]+=er; }
+    for(let j=0;j<=d;j++) w[j]-=0.8*(g[j]/n+(j<d?0.01*w[j]:0)); }
+  return w; }
+function rgPred(w,x){ let z=w[x.length]; for(let j=0;j<x.length;j++) z+=w[j]*x[j]; return rgSigm(z); }
+function rgAuc(P,Y){ const pos=[],neg=[]; P.forEach(function(p,i){ (Y[i]?pos:neg).push(p); }); if(!pos.length||!neg.length) return null; let s=0; pos.forEach(function(a){ neg.forEach(function(b){ s+=a>b?1:a===b?0.5:0; }); }); return s/(pos.length*neg.length); }
+function rgMetrics(P,Y,thr){ let tp=0,fp=0,tn=0,fn=0; P.forEach(function(p,i){ const h=p>=thr; if(h&&Y[i]) tp++; else if(h) fp++; else if(Y[i]) fn++; else tn++; });
+  const n=P.length||1; return {n:P.length, pos:tp+fn, tp:tp, fp:fp, tn:tn, fn:fn, acc:(tp+tn)/n, prec:tp+fp?tp/(tp+fp):null, rec:tp+fn?tp/(tp+fn):null, spec:tn+fp?tn/(tn+fp):null, auc:rgAuc(P,Y)}; }
+function rgModel(rows,closedIdx){
+  const X=[],Y=[],T=[],B=[];
+  rows.forEach(function(r){ for(let j=1;j<r.he.length;j++){ const a=r.he[j-1], b=r.he[j]; if(!a||!b||!closedIdx[j]) continue; X.push(rgX(a,j>1&&r.he[j-2]?r.he[j-2].sc:null)); Y.push(RG_RK[b.lv]>=2?1:0); T.push(j); B.push(RG_RK[a.lv]>=2?1:0); } });
+  const pos=Y.reduce(function(s,y){ return s+y; },0);
+  const M={n:X.length, pos:pos, ok:X.length>=30&&pos>=5&&X.length-pos>=5, w:null, test:null, base:null, thr:RGC.predThr/100};
+  if(!M.ok) return M;
+  const lastT=Math.max.apply(null,T); const tr=[],te=[];
+  T.forEach(function(t,i){ (t===lastT?te:tr).push(i); });
+  if(tr.length>=20&&te.length){ const wt=rgFit(tr.map(function(i){ return X[i]; }), tr.map(function(i){ return Y[i]; }));
+    const P=te.map(function(i){ return rgPred(wt,X[i]); }), Yt=te.map(function(i){ return Y[i]; });
+    M.test=rgMetrics(P,Yt,M.thr); M.test.month=lastT; M.base=rgMetrics(te.map(function(i){ return B[i]; }),Yt,0.5); }
+  M.w=rgFit(X,Y);
+  return M;
+}
+
+/* ── Livello 4: azione consigliata secondo la matrice ── */
 function rgAction(e,f){
   if(f.S&&f.S.st==='all') return 'aut';
   const top=Object.keys(e.gs).sort(function(a,b){ return e.gs[b]-e.gs[a]; })[0];
-  const ts=e.parts.slice().sort(function(a,b){ return b.c-a.c; })[0].s.k;
-  const hasLim=!!(f.L&&f.L.act);
-  if(e.lv==='A'){ if(e.sc>=88||e.fl.indexOf('r2')>=0) return 'se'; if(top==='rg') return 'tel'; if(top==='dep') return hasLim?'lim':'plim';
-    if(top==='loss'){ if(ts==='bonus') return 'bon'; if(ts==='casino') return 'vol'; return 'pau'; } return 'tel'; }
-  if(e.lv==='M'){ if(top==='dep') return hasLim?'msg':'plim'; if(top==='loss') return ts==='bonus'?'bon':'msg'; if(top==='rg') return 'tel'; return 'msg'; }
-  return 'none';
+  const ts=e.parts.slice().sort(function(a,b){ return b.w-a.w; })[0].s.k;
+  const hasLim=!!(f.L&&f.L.act); let k='none';
+  if(e.lv==='C'){ k=(e.fl.indexOf('r2')>=0||e.fl.indexOf('r4')>=0||f.v.seBack)?'se':'tel'; }
+  else if(e.lv==='A'){ if(top==='rg') k='tel'; else if(top==='dep') k=hasLim?'lim':'plim'; else if(top==='loss') k=ts==='bonus'?'bon':ts==='casino'?'vol':'pau'; else if(top==='int') k='pau'; else k='tel'; }
+  else if(e.lv==='M'){ if(top==='dep') k=hasLim?'msg':'plim'; else if(top==='loss') k=ts==='bonus'?'bon':ts==='casino'?'vol':'msg'; else if(top==='rg') k='tel'; else k='msg'; }
+  const acts=(RGC.mx[e.lv]&&RGC.mx[e.lv].acts)||['none'];
+  return acts.indexOf(k)>=0?k:acts[0];
 }
+
 function rgCompute(){
-  const D=rgData(); RGD=D; RGP=[]; if(!D.ps.length) return;
+  const D=rgData(); RGD=D; RGP=[]; RGM=null; if(!D.ps.length) return;
   const li=D.ps.length-1, i0=Math.max(0,li-11);
+  const closedIdx=[]; for(let i=i0;i<=li;i++) closedIdx.push(!(D.db[D.ps[i]].partialTo));
+  const rows=[];
   D.ids.forEach(function(id){
     const f=rgFeat(D,id,li,true); if(!f) return;
-    const e=rgScore(f);
-    const hist=[]; for(let i=i0;i<=li;i++){ if(i===li){ hist.push(e.sc); continue; } const g=rgFeat(D,id,i,false); hist.push(g?rgScore(g).sc:null); }
-    const pv=hist.slice(0,-1).filter(function(x){ return x!==null; }).slice(-2);
-    const base=pv.length?pv.reduce(function(s,x){ return s+x; },0)/pv.length:e.sc;
-    const psc=Math.max(0,Math.min(100,Math.round(e.sc+0.5*(e.sc-base))));
+    const e=rgScore(f); const he=[];
+    for(let i=i0;i<=li;i++){ if(i===li){ he.push(rgScore(f,true)); continue; } const g=rgFeat(D,id,i,false); he.push(g?rgScore(g,true):null); }
     const top=Object.keys(e.gs).sort(function(a,b){ return e.gs[b]-e.gs[a]; })[0];
     const se=f.S&&f.S.st==='all';
-    RGP.push({id:id, nick:f.r.nick||'', lab:D.labels[id]||f.r.label||'', f:f, e:e, sc:e.sc, lv:se?'S':e.lv, psc:psc, plv:se?'S':(e.fl.length?'A':rgLvOf(psc)), top:top, a:rgAction(e,f), hist:hist});
+    rows.push({id:id, nick:f.r.nick||'', lab:D.labels[id]||f.r.label||'', f:f, e:e, he:he, hist:he.map(function(x){ return x?x.sc:null; }), sc:e.sc, lv:se?'S':e.lv, top:top, a:rgAction(e,f), se:se});
+  });
+  const M=rgModel(rows,closedIdx); RGM=M;
+  rows.forEach(function(r){
+    const prev=r.he.length>1&&r.he[r.he.length-2]?r.he[r.he.length-2].sc:null;
+    let pp;
+    if(M.ok) pp=rgPred(M.w, rgX(r.he[r.he.length-1],prev));
+    else { const pv=r.hist.slice(0,-1).filter(function(x){ return x!==null; }).slice(-2); const base=pv.length?pv.reduce(function(s,x){ return s+x; },0)/pv.length:r.sc; const t=Math.max(0,Math.min(100,r.sc+0.5*(r.sc-base))); pp=t>=RGC.alto?0.5+0.5*(t-RGC.alto)/(100-RGC.alto):0.5*t/RGC.alto; }
+    r.pp=Math.round(pp*100);
+    r.plv=r.se?'S':(r.pp>=RGC.predThr?(r.lv==='C'||r.pp>=90?'C':'A'):(r.pp>=RGC.predThr/2?'M':'B'));
+    RGP.push(r);
   });
   RGP.sort(function(a,b){ return b.sc-a.sc; });
 }
-function rgLastInt(){ const m=new Map(); RGLOG.forEach(function(l){ const c=m.get(String(l.p)); if(!c||l.d>c.d) m.set(String(l.p),l); }); return m; }
+function rgLastInt(){ const m=new Map(); RGLOG.forEach(function(l){ if(l.a==='cs') return; const c=m.get(String(l.p)); if(!c||l.d>c.d) m.set(String(l.p),l); }); return m; }
+
+/* ── Livello 4: alert automatici (data dell'alert = data dei dati, così i tempi di presa in carico sono giusti) ── */
+function rgGenAlerts(){
+  if(!rgCanWrite||!RGD) return 0;
+  const d=RGD.asOf, cut=rgAdd(d,-30); let n=0;
+  const has=function(p,t,key,fn){ return RGAL.some(function(a){ return a.p===p&&a.t===t&&(key?a.k===key:true)&&(a.d||'')>=cut&&(!fn||fn(a)); }); };
+  const add=function(p,t,lv,k,msg){ const sla=(RGC.mx[lv]&&RGC.mx[lv].sla)||3; RGAL.unshift({id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), d:d, p:p, t:t, k:k, lv:lv, msg:msg, st:'aperto', due:rgAdd(d,sla)}); n++; };
+  RGP.forEach(function(p){
+    if(p.se) return;
+    if(RG_RK[p.lv]>=2 && !has(p.id,'lv','',function(a){ return RG_RK[a.lv]>=RG_RK[p.lv]; })) add(p.id,'lv',p.lv,p.lv,'Rischio '+RG_LVN[p.lv].toLowerCase()+' (punteggio '+p.sc+')');
+    p.e.fl.forEach(function(fk){ if(!has(p.id,'esc',fk)) add(p.id,'esc',RG_RK[p.lv]>=2?p.lv:'A',fk,RG_ESC[fk]); });
+    const dl=p.f.dl; if(dl&&dl.lastLoss>dl.thr&&!has(p.id,'ops',d)) add(p.id,'ops',RG_RK[p.lv]>=1?p.lv:'M',d,'Spesa netta del '+rgDt(d)+' di '+fe(dl.lastLoss)+', sopra la soglia di '+fe(dl.thr));
+    if(RG_RK[p.lv]<2 && p.pp>=RGC.predThr && !has(p.id,'pred','')) add(p.id,'pred','M','','Probabilità '+p.pp+'% di passare ad alto rischio nel prossimo mese');
+  });
+  if(n){ rgAudit('alert', n+' nuovi alert generati sui dati al '+rgDt(d)); rgSave(true); }
+  return n;
+}
 
 /* ── UI comune ── */
 function rgLvP(l,o){ return '<span class="rg-lv '+(o?'o ':'')+l+'">'+RG_LVN[l]+'</span>'; }
-function rgActP(k){ return '<span class="rg-act s'+RG_ACT[k][1]+'">'+RG_ACT[k][0]+'</span>'; }
+function rgActP(k){ const a=RG_ACT[k]||[k,0]; return '<span class="rg-act s'+a[1]+'">'+rgE(a[0])+'</span>'; }
 function rgName(p){ return '<b>'+rgE(p.nick||('#'+p.id))+'</b> <span class="rg-mut">'+rgE(p.id)+'</span>'; }
 function rgBars(rows,max){ if(!rows.length) return '<p class="rg-mut">Nessun dato.</p>';
   return rows.map(function(x){ return '<div class="r"><span>'+rgE(x[0])+'</span><span class="t"><i style="width:'+(max?x[1]/max*100:0)+'%;background:'+(x[2]||'#38bdf8')+'"></i></span><span class="v">'+rgN(x[1])+'</span></div>'; }).join(''); }
-function rgDl(name,text){ const b=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500); }
+function rgDl(name,text,mime){ const b=new Blob([(mime?'':'\ufeff')+text],{type:mime||'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500); }
 function rgCsvCell(v){ v=String(v==null?'':v); return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
-function rgMonth(p){ return (typeof ml==='function')?ml(p):p; }
+function rgPct(x){ return x===null||x===undefined?'n/d':Math.round(x*100)+'%'; }
+function rgCard(t,v,sub,col){ return '<div class="kpi-card"><div class="kpi-label">'+t+'</div><div class="kpi-value"'+(col?' style="color:'+col+'"':'')+'>'+v+'</div>'+(sub?'<div class="rg-mut">'+sub+'</div>':'')+'</div>'; }
+function rgHd(t,sub,right){ return '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><div class="rg-h1">'+t+'</div>'+(sub?'<div class="rg-mut" style="max-width:80ch">'+sub+'</div>':'')+'</div>'+(right?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'+right+'</div>':'')+'</div>'; }
 
+const RG_VIEWS={dash:'Dashboard',al:'Alert',conti:'Conti',mon:'Monitoraggi',int:'Interventi',ops:'Controlli operativi',mod:'Modello',reg:'Regole',mx:'Matrice interventi',rep:'Report',doc:'Documenti'};
 function renderRg(){
   const root=document.getElementById('rg-root'); if(!root) return;
+  const sub=document.getElementById('rg-sub');
+  if(sub&&!sub.dataset.built){ sub.innerHTML=Object.keys(RG_VIEWS).map(function(k){ return '<button type="button" class="header-btn" data-rgv="'+k+'" onclick="rgView(\''+k+'\')">'+RG_VIEWS[k]+(k==='al'?' <span id="rg-aln" class="rg-mut"></span>':'')+'</button>'; }).join('')+'<span class="rg-src" id="rg-src"></span>'; sub.dataset.built='1'; }
   if(!rgLoaded){ root.innerHTML='<div class="chart-card rg-mut">Caricamento…</div>'; rgLoad().then(renderRg); return; }
   rgCompute();
   document.querySelectorAll('#rg-sub [data-rgv]').forEach(function(b){ b.classList.toggle('on', b.dataset.rgv===rgV); });
@@ -12403,48 +12536,62 @@ function renderRg(){
     document.getElementById('rg-src').textContent='';
     if(rgTries<10){ rgTries++; setTimeout(function(){ if(document.getElementById('tab-rg').classList.contains('active')) renderRg(); },3000); }
     return; }
+  rgGenAlerts();
+  const op=RGAL.filter(function(a){ return a.st!=='chiuso'; }).length; const an=document.getElementById('rg-aln'); if(an) an.textContent=op?'('+op+')':'';
   const lp=D.ps[D.ps.length-1], s=D.db[lp];
-  document.getElementById('rg-src').textContent='Fonte: sezione VIP · '+RGP.length+' conti · '+rgMonth(lp)+(s.partialTo?' fino al '+s.partialTo:'')+(rgCanWrite?'':' · sola lettura');
-  ({dash:rgDash, conti:rgConti, mon:rgMon, int:rgInt, reg:rgReg, rep:rgRep})[rgV](root);
+  document.getElementById('rg-src').textContent='Solo VIP · '+RGP.length+' conti · dati al '+rgDt(D.asOf)+(D.hasDay?'':' · giocate giornaliere in arrivo')+(rgCanWrite?'':' · sola lettura');
+  ({dash:rgDash, al:rgAl, conti:rgConti, mon:rgMon, int:rgInt, ops:rgOps, mod:rgMod, reg:rgReg, mx:rgMx, rep:rgRep, doc:rgDoc})[rgV](root);
 }
 function rgView(v){ rgV=v; renderRg(); window.scrollTo(0,0); }
 
 /* ── Dashboard ── */
 function rgDash(root){
-  const c={B:0,M:0,A:0,S:0}, pc={B:0,M:0,A:0,S:0}, mx={};
-  RGP.forEach(function(p){ c[p.lv]++; pc[p.plv]++; if(p.lv!=='S') mx[p.lv+p.plv]=(mx[p.lv+p.plv]||0)+1; });
-  const tot=RGP.length, worse=(mx.BA||0)+(mx.MA||0);
-  const LI=rgLastInt(), lim=rgAgo(30);
-  const q=RGP.filter(function(p){ const l=LI.get(p.id); return p.lv==='A'&&!(l&&l.d>=lim); });
-  const L=['B','M','A'], rk={B:0,M:1,A:2};
-  const mxH='<div></div>'+L.map(function(l){ return '<div>'+RG_LVN[l]+'</div>'; }).join('')+L.map(function(a){ return '<div>'+RG_LVN[a]+'</div>'+L.map(function(b){ const n=mx[a+b]||0; return '<button onclick="rgGo(\''+a+'\',\''+b+'\')" class="'+(!n?'':rk[b]>rk[a]?'up':rk[b]<rk[a]?'dn':'')+'">'+n+'<span>'+(a===b?'stabili':rk[b]>rk[a]?'peggiorano':'migliorano')+'</span></button>'; }).join(''); }).join('');
+  const c={B:0,M:0,A:0,C:0,S:0}, pc={B:0,M:0,A:0,C:0,S:0}, mx={};
+  RGP.forEach(function(p){ c[p.lv]++; pc[p.plv]++; if(!p.se) mx[p.lv+p.plv]=(mx[p.lv+p.plv]||0)+1; });
+  const tot=RGP.length, hi=c.A+c.C, worse=RGP.filter(function(p){ return !p.se&&RG_RK[p.lv]<2&&RG_RK[p.plv]>=2; }).length;
+  const today=rgTd(), opn=RGAL.filter(function(a){ return a.st==='aperto'; }), late=opn.filter(function(a){ return a.due&&a.due<today; });
+  const fu=rgFollowUps();
+  const L=['B','M','A','C'];
+  const mxH='<div></div>'+L.map(function(l){ return '<div>'+RG_LVN[l]+'</div>'; }).join('')+L.map(function(a){ return '<div>'+RG_LVN[a]+'</div>'+L.map(function(b){ const n=mx[a+b]||0; return '<button onclick="rgGo(\''+a+'\',\''+b+'\')" class="'+(!n?'':RG_RK[b]>RG_RK[a]?'up':RG_RK[b]<RG_RK[a]?'dn':'')+'">'+n+'<span>'+(a===b?'stabili':RG_RK[b]>RG_RK[a]?'peggiorano':'migliorano')+'</span></button>'; }).join(''); }).join('');
   const D=RGD, li=D.ps.length-1, i0=Math.max(0,li-11), ms=D.ps.slice(i0);
-  const cols=ms.map(function(p,j){ const k={B:0,M:0,A:0}; let n=0; RGP.forEach(function(x){ const v=x.hist[j]; if(v===null||v===undefined) return; n++; k[rgLvOf(v)]++; }); return {k:k,n:n}; });
-  const evo='<div class="rg-evo" style="--n:'+ms.length+'">'+cols.map(function(o){ const t=o.n||1; return '<div class="c" title="Alto '+o.k.A+', Medio '+o.k.M+', Basso '+o.k.B+'"><i style="height:'+o.k.B/t*100+'%;background:#16a34a"></i><i style="height:'+o.k.M/t*100+'%;background:#f59e0b"></i><i style="height:'+o.k.A/t*100+'%;background:#dc2626"></i></div>'; }).join('')+'</div>'+
-    '<div class="rg-evx" style="--n:'+ms.length+'">'+ms.map(function(p,j){ const o=cols[j]; return '<span>'+rgMonth(p).split(' ')[0].slice(0,3)+'<br><b style="color:#f87171">'+(o.n?Math.round(o.k.A/o.n*100):0)+'%</b></span>'; }).join('')+'</div>';
-  const sg={}; RGP.forEach(function(p){ if(p.lv==='A') p.e.parts.forEach(function(x){ if(x.n>0) sg[x.s.k]=(sg[x.s.k]||0)+1; }); });
-  const sr=RGC.sig.map(function(s){ return [s.n, sg[s.k]||0, RG_GR[s.g].c]; }).filter(function(x){ return x[1]>0; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0,8);
-  const ac={}; RGP.forEach(function(p){ if(p.a!=='none') ac[p.a]=(ac[p.a]||0)+1; });
-  const ar=Object.keys(ac).map(function(k){ return [RG_ACT[k][0], ac[k], ['#64748b','#38bdf8','#f59e0b','#dc2626'][RG_ACT[k][1]]]; }).sort(function(a,b){ return b[1]-a[1]; });
+  const cols=ms.map(function(p,j){ const k={B:0,M:0,A:0,C:0}; let n=0; RGP.forEach(function(x){ const v=x.hist[j]; if(v===null||v===undefined) return; n++; k[rgLvOf(v)]++; }); return {k:k,n:n}; });
+  const evo='<div class="rg-evo" style="--n:'+ms.length+'">'+cols.map(function(o){ const t=o.n||1; return '<div class="c" title="Critico '+o.k.C+', Alto '+o.k.A+', Medio '+o.k.M+', Basso '+o.k.B+'"><i style="height:'+o.k.B/t*100+'%;background:#16a34a"></i><i style="height:'+o.k.M/t*100+'%;background:#f59e0b"></i><i style="height:'+o.k.A/t*100+'%;background:#dc2626"></i><i style="height:'+o.k.C/t*100+'%;background:#7f1d1d"></i></div>'; }).join('')+'</div>'+
+    '<div class="rg-evx" style="--n:'+ms.length+'">'+ms.map(function(p,j){ const o=cols[j]; return '<span>'+rgMonth(p).split(' ')[0].slice(0,3)+'<br><b style="color:#f87171">'+(o.n?Math.round((o.k.A+o.k.C)/o.n*100):0)+'%</b></span>'; }).join('')+'</div>';
+  const sg={}; RGP.forEach(function(p){ if(RG_RK[p.lv]>=2) p.e.parts.forEach(function(x){ if(x.n>0) sg[x.s.k]=(sg[x.s.k]||0)+1; }); });
+  const sr=RG_SIG.map(function(s){ return [s.n, sg[s.k]||0, RG_GR[s.g].c]; }).filter(function(x){ return x[1]>0; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0,8);
+  const byP=new Map(RGP.map(function(p){ return [p.id,p]; }));
+  const qa=opn.slice().sort(function(a,b){ return RG_RK[b.lv]-RG_RK[a.lv]||(a.due||'').localeCompare(b.due||''); });
   root.innerHTML=
-   '<div class="rg-grid2"><div class="chart-card"><div class="rg-mut" style="font-weight:600">Stato del rischio dei VIP · oggi</div>'+
-     '<div class="rg-h1" style="font-size:26px;margin:6px 0">'+c.A+' VIP ad alto rischio, '+worse+' in arrivo nei prossimi 30 giorni</div>'+
-     '<div class="rg-mut">Su '+tot+' VIP: '+(tot?Math.round(c.A/tot*100):0)+'% ad alto rischio'+(c.S?', '+c.S+' autoesclusi su tutti i prodotti':'')+'. Previsione a 30 giorni: '+pc.A+' ad alto rischio.</div>'+
-     '<div class="kpi-grid rg-k4" style="margin:16px 0 0">'+
-       '<div class="kpi-card"><div class="kpi-label">VIP monitorati</div><div class="kpi-value">'+tot+'</div></div>'+
-       '<div class="kpi-card"><div class="kpi-label">Rischio alto</div><div class="kpi-value" style="color:#f87171">'+c.A+'</div><div class="rg-mut">'+(pc.A-c.A>=0?'+':'')+(pc.A-c.A)+' previsti</div></div>'+
-       '<div class="kpi-card"><div class="kpi-label">Rischio medio</div><div class="kpi-value" style="color:#fbbf24">'+c.M+'</div><div class="rg-mut">'+(pc.M-c.M>=0?'+':'')+(pc.M-c.M)+' previsti</div></div>'+
-       '<div class="kpi-card"><div class="kpi-label">Rischio basso</div><div class="kpi-value" style="color:#4ade80">'+c.B+'</div><div class="rg-mut">'+(pc.B-c.B>=0?'+':'')+(pc.B-c.B)+' previsti</div></div>'+
-     '</div></div>'+
-   '<div class="chart-card"><div style="font-weight:800">Dove andranno i VIP nei prossimi 30 giorni</div><div class="rg-mut">Righe: rischio di oggi. Colonne: rischio previsto dalla tendenza degli ultimi mesi. Clic su una cella per vedere i conti.</div><div class="rg-mx">'+mxH+'</div></div></div>'+
-   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Evoluzione del rischio, ultimi '+ms.length+' mesi</div><div class="rg-mut">Punteggio ricalcolato mese per mese con i dati mensili dei VIP.</div>'+evo+'</div>'+
-   '<div class="chart-card"><div style="font-weight:800">Da prendere in carico</div><div class="rg-mut">VIP ad alto rischio senza interventi negli ultimi 30 giorni.</div><ul class="rg-q">'+
-     q.slice(0,8).map(function(p){ return '<li><button class="rg-link" onclick="rgOpen(\''+rgE(p.id)+'\')">'+rgE(p.nick||('#'+p.id))+'</button><span class="rg-sc">'+p.sc+'</span>'+(p.e.fl.length?'<span style="color:#f87171;font-size:11px;font-weight:700">escalation</span>':'')+'<span style="margin-left:auto">'+rgActP(p.a)+'</span></li>'; }).join('')+
-     '<li class="rg-mut">'+q.length+' VIP in coda. <button class="rg-link" onclick="rgGo(\'A\',\'\')">Vedi tutti</button></li></ul></div></div>'+
-   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Segnali più frequenti nei VIP ad alto rischio</div><div class="rg-bars" style="margin-top:10px">'+rgBars(sr,c.A)+'</div></div>'+
-   '<div class="chart-card"><div style="font-weight:800">Azioni consigliate oggi</div><div class="rg-bars" style="margin-top:10px">'+rgBars(ar,ar.length?ar[0][1]:0)+'</div></div></div>';
+   (D.hasDay?'':'<div class="rg-flag" style="border-color:#38bdf8;background:rgba(56,189,248,.1);margin-bottom:14px">Le giocate giornaliere dei VIP (spesa netta, giocate, recupero delle perdite) arrivano con la sincronizzazione delle 5:00, a partire dal prossimo giro, con il recupero dello storico degli ultimi 90 giorni. Fino ad allora quei segnali risultano n/d.</div>')+
+   '<div class="rg-grid2"><div class="chart-card"><div class="rg-mut" style="font-weight:600">Stato del rischio dei VIP · dati al '+rgDt(D.asOf)+'</div>'+
+     '<div class="rg-h1" style="font-size:26px;margin:6px 0">'+hi+' VIP ad alto rischio o critici, '+worse+' in arrivo nel prossimo mese</div>'+
+     '<div class="rg-mut">Su '+tot+' VIP'+(c.S?' ('+c.S+' autoesclusi su tutti i prodotti)':'')+'. '+opn.length+' alert aperti'+(late.length?', <b style="color:#f87171">'+late.length+' oltre il tempo di presa in carico</b>':'')+'.</div>'+
+     '<div class="kpi-grid rg-k4" style="margin:16px 0 0">'+rgCard('Critico',c.C,(pc.C-c.C>=0?'+':'')+(pc.C-c.C)+' previsti','#fca5a5')+rgCard('Alto',c.A,(pc.A-c.A>=0?'+':'')+(pc.A-c.A)+' previsti','#f87171')+rgCard('Medio',c.M,(pc.M-c.M>=0?'+':'')+(pc.M-c.M)+' previsti','#fbbf24')+rgCard('Basso',c.B,(pc.B-c.B>=0?'+':'')+(pc.B-c.B)+' previsti','#4ade80')+'</div></div>'+
+   '<div class="chart-card"><div style="font-weight:800">Dove andranno i VIP nel prossimo mese</div><div class="rg-mut">Righe: rischio di oggi (punteggio comportamentale). Colonne: rischio previsto ('+(RGM&&RGM.ok?'modello predittivo addestrato su '+RGM.n+' casi':'tendenza degli ultimi mesi: storico insufficiente per il modello')+'). Clic su una cella per i conti.</div><div class="rg-mx" style="grid-template-columns:auto repeat(4,minmax(0,1fr))">'+mxH+'</div></div></div>'+
+   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Alert da gestire</div><div class="rg-mut">Aperti, dal livello più grave e dalla scadenza più vicina.</div><ul class="rg-q">'+
+     (qa.slice(0,8).map(function(a){ const p=byP.get(a.p); return '<li><span class="rg-lv '+a.lv+'">'+RG_LVN[a.lv]+'</span><button class="rg-link" onclick="rgOpen(\''+rgE(a.p)+'\')">'+rgE(p?(p.nick||'#'+p.id):'#'+a.p)+'</button><span class="rg-mut" style="flex:1">'+rgE(a.msg)+'</span><span style="font-size:11px;white-space:nowrap;'+(a.due<today?'color:#f87171;font-weight:700':'')+'">entro '+rgDt(a.due)+'</span></li>'; }).join('')||'<li class="rg-mut">Nessun alert aperto.</li>')+
+     (opn.length>8?'<li><button class="rg-link" onclick="rgView(\'al\')">Tutti gli alert ('+opn.length+')</button></li>':'')+'</ul></div>'+
+   '<div class="chart-card"><div style="font-weight:800">Follow-up da fare</div><div class="rg-mut">Interventi con data di follow-up passata e nessun intervento successivo.</div><ul class="rg-q">'+
+     (fu.slice(0,8).map(function(l){ const p=byP.get(String(l.p)); return '<li><button class="rg-link" onclick="rgOpen(\''+rgE(l.p)+'\')">'+rgE(p?(p.nick||'#'+p.id):'#'+l.p)+'</button><span class="rg-mut" style="flex:1">'+rgE(RG_ACT[l.a]?RG_ACT[l.a][0]:l.a)+' del '+rgDt(l.d)+'</span><span style="font-size:11px;color:#fbbf24">dal '+rgDt(l.fu)+'</span></li>'; }).join('')||'<li class="rg-mut">Nessun follow-up in scadenza.</li>')+'</ul></div></div>'+
+   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Evoluzione del rischio, ultimi '+ms.length+' mesi</div><div class="rg-mut">Punteggio ricalcolato mese per mese con i soli indicatori mensili, confrontabili nel tempo. In rosso la quota alto + critico.</div>'+evo+'</div>'+
+   '<div class="chart-card"><div style="font-weight:800">Segnali più frequenti nei VIP ad alto rischio e critici</div><div class="rg-bars" style="margin-top:10px">'+rgBars(sr,hi)+'</div></div></div>';
 }
 function rgGo(cur,pred){ rgF={q:'',cur:cur,pred:pred,act:'',grp:'',lab:''}; rgPg=0; rgView('conti'); }
+function rgFollowUps(){ const t=rgTd(); return RGLOG.filter(function(l){ return l.fu&&l.fu<=t&&l.a!=='cs'&&!RGLOG.some(function(x){ return String(x.p)===String(l.p)&&x.a!=='cs'&&x.d>l.d; }); }).sort(function(a,b){ return a.fu.localeCompare(b.fu); }); }
+
+/* ── Alert ── */
+function rgAl(root){
+  const byP=new Map(RGP.map(function(p){ return [p.id,p]; })); const t=rgTd();
+  const L=RGAL.filter(function(a){ return (rgAF.st==='all'||(rgAF.st==='open'?a.st!=='chiuso':a.st==='chiuso'))&&(!rgAF.t||a.t===rgAF.t); }).sort(function(a,b){ return (b.d||'').localeCompare(a.d||'')||RG_RK[b.lv]-RG_RK[a.lv]; });
+  root.innerHTML=rgHd('Alert','Generati automaticamente ogni giorno sui dati delle 5:00, quando un VIP sale ad alto rischio o critico, scatta una regola di escalation, supera la soglia di spesa giornaliera o il modello prevede un peggioramento. Il tempo di presa in carico dipende dal livello (Matrice interventi). Registrare un intervento sul conto mette gli alert «in carico».',
+     '<select class="tbl-select" onchange="rgAF.st=this.value;renderRg()"><option value="open"'+(rgAF.st==='open'?' selected':'')+'>Aperti e in carico</option><option value="closed"'+(rgAF.st==='closed'?' selected':'')+'>Chiusi</option><option value="all"'+(rgAF.st==='all'?' selected':'')+'>Tutti</option></select><select class="tbl-select" onchange="rgAF.t=this.value;renderRg()"><option value="">Tutti i tipi</option>'+Object.keys(RG_ALT).map(function(k){ return '<option value="'+k+'"'+(rgAF.t===k?' selected':'')+'>'+RG_ALT[k]+'</option>'; }).join('')+'</select>')+
+   '<div class="table-card"><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Data</th><th>Conto</th><th>Livello</th><th>Tipo</th><th>Motivo</th><th>Entro</th><th>Stato</th><th></th></tr></thead><tbody>'+
+   (L.slice(0,300).map(function(a){ const p=byP.get(a.p);
+     return '<tr><td>'+rgDt(a.d)+'</td><td><button class="rg-link" onclick="rgOpen(\''+rgE(a.p)+'\')">'+rgE(p?(p.nick||'#'+p.id):'#'+a.p)+'</button></td><td><span class="rg-lv '+a.lv+'">'+RG_LVN[a.lv]+'</span></td><td>'+RG_ALT[a.t]+'</td><td>'+rgE(a.msg)+'</td><td style="'+(a.st==='aperto'&&a.due<t?'color:#f87171;font-weight:700':'')+'">'+rgDt(a.due)+'</td><td>'+rgE(a.st)+(a.taken?'<br><span class="rg-mut">dal '+rgDt(a.taken)+'</span>':'')+(a.cl?'<br><span class="rg-mut">'+rgE(a.cl.why)+' · '+rgDt(a.cl.d)+'</span>':'')+'</td><td>'+
+       (rgCanWrite&&a.st!=='chiuso'?'<select class="tbl-select" onchange="if(this.value)rgAlClose(\''+rgE(a.id)+'\',this.value)"><option value="">Chiudi…</option><option>Gestito con intervento</option><option>Falso positivo</option><option>Non necessario</option></select>':'')+'</td></tr>'; }).join('')||'<tr><td colspan="8" class="rg-mut" style="text-align:center;padding:24px">Nessun alert.</td></tr>')+
+   '</tbody></table></div><div class="rg-mut" style="padding:10px 14px">'+L.length+' alert. «Falso positivo» entra nella misura di efficacia e nella validazione del modello.</div></div>';
+}
+function rgAlClose(id,why){ const a=RGAL.find(function(x){ return x.id===id; }); if(!a) return; a.st='chiuso'; a.cl={d:rgTd(), by:rgWho(), why:why}; rgAudit('alert','Alert '+RG_ALT[a.t]+' su '+a.p+' chiuso: '+why); if(rgSave()){ showToast('Alert chiuso'); renderRg(); } }
 
 /* ── Conti ── */
 function rgFiltered(){ const q=rgF.q.trim().toLowerCase();
@@ -12452,14 +12599,14 @@ function rgFiltered(){ const q=rgF.q.trim().toLowerCase();
 function rgSetF(k,v){ rgF[k]=v; rgPg=0; rgContiTable(); }
 function rgConti(root){
   const opt=function(v,t,sel){ return '<option value="'+rgE(v)+'"'+(v===sel?' selected':'')+'>'+rgE(t)+'</option>'; };
-  const lvO=function(sel){ return opt('','Tutti',sel)+['A','M','B','S'].map(function(l){ return opt(l,RG_LVN[l],sel); }).join(''); };
+  const lvO=function(sel){ return opt('','Tutti',sel)+['C','A','M','B','S'].map(function(l){ return opt(l,RG_LVN[l],sel); }).join(''); };
   const labs=Array.from(new Set(RGP.map(function(p){ return p.lab; }).filter(Boolean))).sort();
   root.innerHTML='<div class="chart-card" style="margin-bottom:16px"><div class="rg-flt">'+
     '<div><label class="field-label">Cerca</label><input class="field-input" placeholder="Account o nickname" value="'+rgE(rgF.q)+'" oninput="rgSetF(\'q\',this.value)" style="min-width:200px"></div>'+
     '<div><label class="field-label">Rischio attuale</label><select class="tbl-select" onchange="rgSetF(\'cur\',this.value)">'+lvO(rgF.cur)+'</select></div>'+
     '<div><label class="field-label">Rischio previsto</label><select class="tbl-select" onchange="rgSetF(\'pred\',this.value)">'+lvO(rgF.pred)+'</select></div>'+
-    '<div><label class="field-label">Azione consigliata</label><select class="tbl-select" onchange="rgSetF(\'act\',this.value)">'+opt('','Tutte',rgF.act)+Object.keys(RG_ACT).map(function(k){ return opt(k,RG_ACT[k][0],rgF.act); }).join('')+'</select></div>'+
-    '<div><label class="field-label">Segnale principale</label><select class="tbl-select" onchange="rgSetF(\'grp\',this.value)">'+opt('','Tutti',rgF.grp)+Object.keys(RG_GR).map(function(k){ return opt(k,RG_GR[k].n,rgF.grp); }).join('')+'</select></div>'+
+    '<div><label class="field-label">Azione consigliata</label><select class="tbl-select" onchange="rgSetF(\'act\',this.value)">'+opt('','Tutte',rgF.act)+Object.keys(RG_ACT).filter(function(k){ return k!=='cs'&&k!=='fu'; }).map(function(k){ return opt(k,RG_ACT[k][0],rgF.act); }).join('')+'</select></div>'+
+    '<div><label class="field-label">Area principale</label><select class="tbl-select" onchange="rgSetF(\'grp\',this.value)">'+opt('','Tutte',rgF.grp)+Object.keys(RG_GR).map(function(k){ return opt(k,RG_GR[k].n,rgF.grp); }).join('')+'</select></div>'+
     '<div><label class="field-label">Etichetta VIP</label><select class="tbl-select" onchange="rgSetF(\'lab\',this.value)">'+opt('','Tutte',rgF.lab)+labs.map(function(l){ return opt(l,l,rgF.lab); }).join('')+'</select></div>'+
     '<div><label class="field-label">&nbsp;</label><button class="header-btn" onclick="rgF={q:\'\',cur:\'\',pred:\'\',act:\'\',grp:\'\',lab:\'\'};rgPg=0;renderRg()">Azzera filtri</button></div>'+
     '<div><label class="field-label">&nbsp;</label><button class="header-btn" onclick="rgContiCsv()">⬇ CSV</button></div>'+
@@ -12470,83 +12617,96 @@ function rgContiTable(){
   const el=document.getElementById('rg-ct'); if(!el) return;
   const L=rgFiltered(), PS=25, n=Math.max(1,Math.ceil(L.length/PS)); rgPg=Math.max(0,Math.min(rgPg,n-1));
   const LI=rgLastInt();
-  el.innerHTML='<div style="padding:12px 14px" class="rg-mut">'+L.length+' VIP su '+RGP.length+', dal punteggio più alto</div><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Conto</th><th>Etichetta</th><th>Punteggio</th><th>Attuale</th><th>Previsto</th><th>Segnale principale</th><th>Azione consigliata</th><th>Ultimo intervento</th></tr></thead><tbody>'+
-    (L.slice(rgPg*PS,rgPg*PS+PS).map(function(p){ const li=LI.get(p.id); return '<tr class="cl" onclick="rgOpen(\''+rgE(p.id)+'\')"><td>'+rgName(p)+'</td><td>'+rgE(p.lab)+'</td><td class="rg-sc">'+p.sc+(p.e.fl.length?' <span title="Escalation" style="color:#f87171">●</span>':'')+'</td><td>'+rgLvP(p.lv)+'</td><td>'+rgLvP(p.plv,1)+'</td><td>'+RG_GR[p.top].n+'</td><td>'+rgActP(p.a)+'</td><td>'+(li?rgDt(li.d)+' · '+rgE(RG_ACT[li.a]?RG_ACT[li.a][0]:li.a):'<span class="rg-mut">nessuno</span>')+'</td></tr>'; }).join('')||'<tr><td colspan="8" class="rg-mut" style="text-align:center;padding:24px">Nessun VIP con questi filtri.</td></tr>')+
+  el.innerHTML='<div style="padding:12px 14px" class="rg-mut">'+L.length+' VIP su '+RGP.length+', dal punteggio comportamentale più alto</div><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Conto</th><th>Etichetta</th><th>Comport.</th><th>Attuale</th><th>Predittivo</th><th>Previsto</th><th>Area principale</th><th>Azione consigliata</th><th>Ultimo intervento</th></tr></thead><tbody>'+
+    (L.slice(rgPg*PS,rgPg*PS+PS).map(function(p){ const li=LI.get(p.id); return '<tr class="cl" onclick="rgOpen(\''+rgE(p.id)+'\')"><td>'+rgName(p)+'</td><td>'+rgE(p.lab)+'</td><td class="rg-sc">'+p.sc+(p.e.fl.length?' <span title="Escalation" style="color:#f87171">●</span>':'')+'</td><td>'+rgLvP(p.lv)+'</td><td class="rg-sc">'+p.pp+'%</td><td>'+rgLvP(p.plv,1)+'</td><td>'+RG_GR[p.top].n+'</td><td>'+rgActP(p.a)+'</td><td>'+(li?rgDt(li.d)+' · '+rgE(RG_ACT[li.a]?RG_ACT[li.a][0]:li.a):'<span class="rg-mut">nessuno</span>')+'</td></tr>'; }).join('')||'<tr><td colspan="9" class="rg-mut" style="text-align:center;padding:24px">Nessun VIP con questi filtri.</td></tr>')+
     '</tbody></table></div><div style="display:flex;gap:10px;justify-content:flex-end;align-items:center;padding:12px 14px"><span class="rg-mut">Pagina '+(rgPg+1)+' di '+n+'</span><button class="header-btn" '+(rgPg?'':'disabled')+' onclick="rgPg--;rgContiTable()">◀</button><button class="header-btn" '+(rgPg<n-1?'':'disabled')+' onclick="rgPg++;rgContiTable()">▶</button></div>';
 }
 function rgContiCsv(){
-  const rows=[['account','nickname','etichetta','punteggio','rischio_attuale','punteggio_previsto','rischio_previsto','segnale_principale','azione','escalation']];
-  rgFiltered().forEach(function(p){ rows.push([p.id,p.nick,p.lab,p.sc,RG_LVN[p.lv],p.psc,RG_LVN[p.plv],RG_GR[p.top].n,RG_ACT[p.a][0],p.e.fl.map(function(f){ return RG_ESC[f]; }).join(' | ')]); });
-  rgDl('gioco_responsabile_conti_'+rgIso(rgToday())+'.csv', rows.map(function(r){ return r.map(rgCsvCell).join(';'); }).join('\n'));
+  const rows=[['account','nickname','etichetta','punteggio_comportamentale','rischio_attuale','probabilita_alto_mese_prossimo','rischio_previsto','area_principale','azione','escalation']];
+  rgFiltered().forEach(function(p){ rows.push([p.id,p.nick,p.lab,p.sc,RG_LVN[p.lv],p.pp+'%',RG_LVN[p.plv],RG_GR[p.top].n,RG_ACT[p.a][0],p.e.fl.map(function(f){ return RG_ESC[f]; }).join(' | ')]); });
+  rgDl('gioco_responsabile_conti_'+rgTd()+'.csv', rows.map(function(r){ return r.map(rgCsvCell).join(';'); }).join('\n'));
 }
 
 /* ── Scheda conto ── */
-function rgFmtV(s,x){ if(x===null||x===undefined) return 'n/d'; if(s.k==='limUp'||s.k==='partSE'||s.k==='seBack') return x?'sì':'no'; if(s.u==='€') return fe(x); if(s.u==='x') return rgN(x,1)+'x'; if(s.k==='dev') return rgN(x,1); return rgN(x)+(s.u&&s.u!=='x'?' '+s.u:''); }
+function rgFmtV(s,x){ if(x===null||x===undefined) return 'n/d'; if(s.k==='limUp'||s.k==='partSE'||s.k==='seBack') return x?'sì':'no'; if(s.u==='€') return fe(x); if(s.u==='x') return rgN(x,1)+'x'; if(s.u==='z') return rgN(x,1); return rgN(x)+(s.u&&s.u!=='n'?' '+s.u:''); }
 function rgOpen(id){
   const p=RGP.find(function(x){ return x.id===String(id); }); if(!p) return;
   const f=p.f, e=p.e, D=RGD, li=D.ps.length-1, ms=D.ps.slice(Math.max(0,li-11));
-  const parts=e.parts.slice().sort(function(a,b){ return b.c-a.c; }); const mxW=Math.max.apply(null,RGC.sig.map(function(s){ return s.w; }).concat([1]));
-  const hist=RGLOG.filter(function(l){ return String(l.p)===p.id; });
+  const parts=e.parts.slice().sort(function(a,b){ return b.w-a.w; }); const mxW=Math.max.apply(null,RGC.sig.map(function(s){ return s.w; }).concat([1]));
+  const hist=RGLOG.filter(function(l){ return String(l.p)===p.id; }).sort(function(a,b){ return b.d.localeCompare(a.d); });
+  const al=RGAL.filter(function(a){ return a.p===p.id; }).slice(0,10);
   const inL=RGLISTS.filter(function(l){ return l.ids.indexOf(p.id)>=0; });
   const S=f.S||{}, L=f.L, inf=D.meta.info&&D.meta.info[p.id], dep=D.meta.dep&&D.meta.dep.rows&&D.meta.dep.rows[p.id];
   const seTxt=S.st==='all'?'su tutti i prodotti':S.st==='part'?'su '+S.prods.join(', '):S.st==='none'?'no':'n/d';
   const limTxt=L&&L.act?fe(L.act.v)+' '+({W:'a settimana',M:'al mese',D:'al giorno'}[String(L.act.p).charAt(0)]||'')+(L.use!==null?' · usato '+Math.round(L.use)+'%':''):(L&&L.prev?'tolto (prima '+fe(L.prev.v)+')':'non impostato');
   const mkt=S.mkt===null||S.mkt===undefined?'n/d':(S.mkt?[S.e?'email':'',S.s?'SMS':''].filter(Boolean).join(' + '):'nessuno');
+  const mxl=RGC.mx[p.lv]||RGC.mx.B, acts=Object.keys(RG_ACT).filter(function(k){ return k!=='none'&&k!=='aut'; });
+  const dl=f.dl; let days='';
+  if(dl){ const b=[]; let mx=1; for(let k=29;k>=0;k--){ const x=rgDay(p.id,rgAdd(D.asOf,-k))||[0,0,0,0,0]; b.push(x); mx=Math.max(mx,Math.abs(x[1])); }
+    days='<div><div style="font-weight:800">Spesa netta giornaliera, ultimi 30 giorni</div><div class="rg-mut">Giocato meno vincite e rimborsi. La linea è la soglia giornaliera della fascia d’età ('+fe(dl.thr)+').</div><div style="position:relative;display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;align-items:end;height:80px;margin-top:8px">'+
+      b.map(function(x,i){ const v=x[1]; return '<i title="'+rgDt(rgAdd(D.asOf,-(29-i)))+': '+fe(v)+' · giocato '+fe(x[0])+(x[2]?' · '+x[2]+' giocate':'')+'" style="display:block;height:'+Math.max(2,Math.abs(v)/mx*100)+'%;border-radius:2px 2px 0 0;background:'+(v>dl.thr?'#dc2626':v>0?'#f59e0b':'#16a34a')+'"></i>'; }).join('')+
+      '<span style="position:absolute;left:0;right:0;bottom:'+Math.min(100,dl.thr/mx*100)+'%;border-top:1px dashed #94a3b8"></span></div></div>'; }
   document.getElementById('rg-dlg').innerHTML=
-   '<div class="rg-dh"><div><div class="rg-mut" style="font-weight:600">Scheda gioco responsabile · '+rgE(p.lab)+'</div><div class="rg-h1">'+rgE(p.nick||('#'+p.id))+' <span class="rg-mut" style="font-size:14px">'+rgE(p.id)+'</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">'+rgLvP(p.lv)+'<span class="rg-mut">previsto</span>'+rgLvP(p.plv,1)+rgActP(p.a)+'</div></div><button class="header-btn" style="margin-left:auto" onclick="rgClose()">✕ Chiudi</button></div>'+
+   '<div class="rg-dh"><div><div class="rg-mut" style="font-weight:600">Scheda gioco responsabile · '+rgE(p.lab)+(f.age!==null?' · '+(f.age<25?'18–24 anni':'25 anni e oltre'):'')+'</div><div class="rg-h1">'+rgE(p.nick||('#'+p.id))+' <span class="rg-mut" style="font-size:14px">'+rgE(p.id)+'</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">'+rgLvP(p.lv)+'<span class="rg-mut">previsto</span>'+rgLvP(p.plv,1)+rgActP(p.a)+'</div></div><button class="header-btn" style="margin-left:auto" onclick="rgClose()">✕ Chiudi</button></div>'+
    '<div class="rg-db">'+
     (e.fl.length?'<div class="rg-flag"><b>Escalation attiva.</b> '+e.fl.map(function(x){ return rgE(RG_ESC[x]); }).join('; ')+'.</div>':'')+
-    ((p.lv==='A'||p.lv==='M')&&S.mkt?'<div class="rg-flag" style="border-color:#f59e0b;background:rgba(245,158,11,.1)">Il conto ha il consenso marketing ('+mkt+'): sospendere bonus e promozioni VIP finché il rischio non torna basso.</div>':'')+
-    '<div class="kpi-grid" style="margin:0"><div class="kpi-card"><div class="kpi-label">Punteggio oggi</div><div class="kpi-value">'+p.sc+'</div></div><div class="kpi-card"><div class="kpi-label">Previsto a 30 gg</div><div class="kpi-value">'+p.psc+'</div></div><div class="kpi-card"><div class="kpi-label">Depositi del mese</div><div class="kpi-value">'+fe(f.dep)+'</div><div class="rg-mut">'+(f.up<f.n?'al giorno '+f.up+' di '+f.n:'mese chiuso')+'</div></div><div class="kpi-card"><div class="kpi-label">Perdita netta del mese</div><div class="kpi-value">'+fe(f.cf)+'</div></div></div>'+
-    '<div><div style="font-weight:800">Perché ha questo punteggio</div><div class="rg-mut" style="margin-bottom:6px">Segnali dal più pesante. n/d = dato non disponibile nei dati VIP.</div><div class="rg-ctb">'+
-      parts.map(function(x){ return '<div class="r"><span>'+rgE(x.s.n)+'<br><span class="rg-mut">'+RG_GR[x.s.g].n+'</span></span><span class="v">'+rgFmtV(x.s,x.x)+'</span><span class="t"><i style="width:'+(x.c/mxW*100)+'%;background:'+RG_GR[x.s.g].c+'"></i></span></div>'; }).join('')+'</div></div>'+
-    '<div><div style="font-weight:800">Punteggio mese per mese</div><div class="rg-wk" style="--n:'+ms.length+';margin-top:10px">'+p.hist.map(function(s,j){ return '<i title="'+rgMonth(ms[j])+': '+(s===null?'n/d':s)+'" style="height:'+Math.max(3,s||0)+'%;background:'+(s===null?'transparent':s>=RGC.alto?'#dc2626':s>=RGC.medio?'#f59e0b':'#16a34a')+'"></i>'; }).join('')+'</div><div class="rg-mut" style="margin-top:4px">'+rgMonth(ms[0])+' → '+rgMonth(ms[ms.length-1])+' · soglie: medio '+RGC.medio+', alto '+RGC.alto+'</div></div>'+
+    (RG_RK[p.lv]>=1&&S.mkt?'<div class="rg-flag" style="border-color:#f59e0b;background:rgba(245,158,11,.1)">Il conto ha il consenso marketing ('+mkt+'): sospendere bonus e promozioni VIP finché il rischio non torna basso.</div>':'')+
+    '<div class="kpi-grid rg-k4" style="margin:0">'+rgCard('Punteggio comportamentale',p.sc,'0–100')+rgCard('Probabilità alto rischio',p.pp+'%','nel prossimo mese')+rgCard('Depositi del mese',fe(f.dep),f.up<f.n?'al giorno '+f.up+' di '+f.n:'mese chiuso')+rgCard('Perdita netta del mese',fe(f.cf),'depositi − prelievi')+'</div>'+
+    '<div><div style="font-weight:800">Perché ha questo punteggio</div><div class="rg-mut" style="margin-bottom:6px">Indicatori dal più pesante. n/d = dato non disponibile. Nessun indicatore preso da solo prova un rischio: conta l’insieme.</div><div class="rg-ctb">'+
+      parts.map(function(x){ return '<div class="r"><span>'+rgE(x.s.n)+'<br><span class="rg-mut">'+RG_GR[x.s.g].n+' · '+rgE(x.s.f)+'</span></span><span class="v">'+rgFmtV(x.s,x.x)+'</span><span class="t"><i style="width:'+(x.w/mxW*100)+'%;background:'+RG_GR[x.s.g].c+'"></i></span></div>'; }).join('')+'</div></div>'+
+    days+
+    '<div><div style="font-weight:800">Punteggio mese per mese</div><div class="rg-mut">Solo indicatori mensili, per confrontare i mesi: può differire dal punteggio di oggi, che usa anche i dati giornalieri.</div><div class="rg-wk" style="--n:'+ms.length+';margin-top:10px">'+p.hist.map(function(s,j){ return '<i title="'+rgMonth(ms[j])+': '+(s===null?'n/d':s)+'" style="height:'+Math.max(3,s||0)+'%;background:'+(s===null?'transparent':s>=RGC.crit?'#7f1d1d':s>=RGC.alto?'#dc2626':s>=RGC.medio?'#f59e0b':'#16a34a')+'"></i>'; }).join('')+'</div><div class="rg-mut" style="margin-top:4px">'+rgMonth(ms[0])+' → '+rgMonth(ms[ms.length-1])+' · soglie: medio '+RGC.medio+', alto '+RGC.alto+', critico '+RGC.crit+'</div></div>'+
     '<div><div style="font-weight:800">Profilo</div><div class="rg-prof" style="margin-top:6px">'+
       '<div><span>Registrato il</span><b>'+(inf&&inf.reg?rgDt(inf.reg):'n/d')+'</b></div><div><span>Primo deposito</span><b>'+(inf&&inf.fd?rgDt(inf.fd):'n/d')+'</b></div>'+
       '<div><span>Limite di deposito</span><b>'+rgE(limTxt)+'</b></div><div><span>Consenso marketing</span><b>'+rgE(mkt)+'</b></div>'+
       '<div><span>Autoesclusione</span><b>'+rgE(seTxt)+(S.dt&&S.dt.a?' · fino al '+rgDt(S.dt.a):'')+'</b></div><div><span>Ultimo deposito</span><b>'+(dep&&dep.last?rgDt(dep.last):'n/d')+'</b></div>'+
       '<div><span>Depositi lifetime</span><b>'+fe(((D.meta.lt&&D.meta.lt[p.id])||{}).dep)+'</b></div><div><span>Monitoraggi</span><b>'+(inL.length?inL.map(function(l){ return rgE(l.name); }).join(', '):'nessuno')+'</b></div>'+
     '</div></div>'+
-    '<div><div style="font-weight:800">Interventi</div>'+(hist.length?'<div style="overflow-x:auto"><table class="rg-tbl" style="margin-top:6px"><thead><tr><th>Data</th><th>Azione</th><th>Canale</th><th>Operatore</th><th>Esito</th><th>Note</th></tr></thead><tbody>'+hist.map(function(l){ return '<tr><td>'+rgDt(l.d)+'</td><td>'+rgE(RG_ACT[l.a]?RG_ACT[l.a][0]:l.a)+'</td><td>'+rgE(l.ch)+'</td><td>'+rgE(l.op)+(l.by?'<br><span class="rg-mut">'+rgE(l.by)+'</span>':'')+'</td><td>'+rgE(l.es)+'</td><td>'+rgE(l.n)+'</td></tr>'; }).join('')+'</tbody></table></div>':'<div class="rg-mut" style="margin-top:4px">Nessun intervento registrato.</div>')+
+    (al.length?'<div><div style="font-weight:800">Alert</div><ul class="rg-q">'+al.map(function(a){ return '<li><span class="rg-lv '+a.lv+'">'+RG_LVN[a.lv]+'</span><span>'+rgDt(a.d)+'</span><span class="rg-mut" style="flex:1">'+rgE(a.msg)+'</span><span style="font-size:11px">'+rgE(a.st)+'</span></li>'; }).join('')+'</ul></div>':'')+
+    '<div><div style="font-weight:800">Interventi e interazioni</div>'+(hist.length?'<div style="overflow-x:auto"><table class="rg-tbl" style="margin-top:6px"><thead><tr><th>Data</th><th>Azione</th><th>Canale</th><th>Operatore</th><th>Esito</th><th>Follow-up</th><th>Note</th></tr></thead><tbody>'+hist.map(function(l){ return '<tr><td>'+rgDt(l.d)+'</td><td>'+rgE(RG_ACT[l.a]?RG_ACT[l.a][0]:l.a)+'</td><td>'+rgE(l.ch)+'</td><td>'+rgE(l.op)+(l.by?'<br><span class="rg-mut">'+rgE(l.by)+'</span>':'')+'</td><td>'+rgE(l.es)+'</td><td>'+(l.fu?rgDt(l.fu):'—')+'</td><td>'+rgE(l.n)+'</td></tr>'; }).join('')+'</tbody></table></div>':'<div class="rg-mut" style="margin-top:4px">Nessun intervento registrato.</div>')+
     (rgCanWrite?'<div class="rg-form" style="margin-top:12px">'+
-      '<div><label class="field-label">Azione</label><select class="tbl-select" id="rg-fa" style="width:100%">'+Object.keys(RG_ACT).filter(function(k){ return k!=='none'&&k!=='aut'; }).map(function(k){ return '<option value="'+k+'"'+(k===p.a?' selected':'')+'>'+RG_ACT[k][0]+'</option>'; }).join('')+'</select></div>'+
+      '<div><label class="field-label">Azione</label><select class="tbl-select" id="rg-fa" style="width:100%">'+acts.map(function(k){ return '<option value="'+k+'"'+(k===p.a?' selected':'')+'>'+RG_ACT[k][0]+(mxl.acts.indexOf(k)>=0?' ✓':'')+'</option>'; }).join('')+'</select></div>'+
       '<div><label class="field-label">Canale</label><select class="tbl-select" id="rg-fc" style="width:100%">'+RG_CH.map(function(c){ return '<option>'+c+'</option>'; }).join('')+'</select></div>'+
       '<div><label class="field-label">Operatore</label><select class="tbl-select" id="rg-fo" style="width:100%">'+RG_OP.map(function(c){ return '<option>'+c+'</option>'; }).join('')+'</select></div>'+
       '<div><label class="field-label">Esito</label><select class="tbl-select" id="rg-fe" style="width:100%">'+RG_ES.map(function(c){ return '<option>'+c+'</option>'; }).join('')+'</select></div>'+
-      '<div style="grid-column:span 2"><label class="field-label">Note</label><input class="field-input" id="rg-fn" maxlength="500" placeholder="Cosa è stato detto o concordato"></div>'+
-      '<div class="full" style="display:flex;gap:10px;flex-wrap:wrap"><button class="header-btn" style="background:#0ea5e9;border-color:#0ea5e9;color:#fff;font-weight:700" onclick="rgAddInt(\''+rgE(p.id)+'\')">Registra intervento</button>'+
+      '<div><label class="field-label">Follow-up il</label><input class="field-input" type="date" id="rg-ff" value="'+(mxl.fu?rgAdd(rgTd(),mxl.fu):'')+'"></div>'+
+      '<div><label class="field-label">Note</label><input class="field-input" id="rg-fn" maxlength="500" placeholder="Cosa è stato detto o concordato"></div>'+
+      '<div class="full rg-mut">✓ = azioni previste dalla matrice per il livello '+RG_LVN[p.lv].toLowerCase()+'. La decisione resta all’operatore: il sistema propone, non applica misure da solo. «Segnalazione dal servizio clienti» registra un’interazione e conta come indicatore.</div>'+
+      '<div class="full" style="display:flex;gap:10px;flex-wrap:wrap"><button class="header-btn" style="background:#0ea5e9;border-color:#0ea5e9;color:#fff;font-weight:700" onclick="rgAddInt(\''+rgE(p.id)+'\')">Registra</button>'+
       (RGLISTS.length?'<select class="tbl-select" onchange="rgAddToList(\''+rgE(p.id)+'\',this.value)"><option value="">Aggiungi a un monitoraggio…</option>'+RGLISTS.filter(function(l){ return l.ids.indexOf(p.id)<0; }).map(function(l){ return '<option value="'+rgE(l.id)+'">'+rgE(l.name)+'</option>'; }).join('')+'</select>':'')+'</div></div>':'')+
     '</div></div>';
   document.getElementById('rg-ov').classList.add('on');
 }
-function rgClose(){ document.getElementById('rg-ov').classList.remove('on'); }
+function rgClose(){ const o=document.getElementById('rg-ov'); if(o) o.classList.remove('on'); }
 document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ const o=document.getElementById('rg-ov'); if(o&&o.classList.contains('on')) rgClose(); } });
 function rgAddInt(id){
   const g=function(x){ return document.getElementById(x).value; };
-  RGLOG.unshift({id:'i'+Date.now(), d:rgIso(new Date()), p:String(id), a:g('rg-fa'), ch:g('rg-fc'), op:g('rg-fo'), es:g('rg-fe'), n:String(g('rg-fn')).trim().slice(0,500), by:(currentUser&&currentUser.email)||''});
-  if(rgSave()){ showToast('Intervento registrato'); rgOpen(id); renderRg(); }
+  const p=RGP.find(function(x){ return x.id===String(id); });
+  const it={id:'i'+Date.now(), d:rgTd(), p:String(id), a:g('rg-fa'), ch:g('rg-fc'), op:g('rg-fo'), es:g('rg-fe'), fu:g('rg-ff')||'', n:String(g('rg-fn')).trim().slice(0,500), by:rgWho(), lv:p?p.lv:'', sc:p?p.sc:null};
+  RGLOG.unshift(it);
+  if(it.a!=='cs') RGAL.forEach(function(a){ if(a.p===it.p&&a.st==='aperto'){ a.st='in carico'; a.taken=it.d; a.takenBy=it.by; a.int=it.id; } });
+  if(rgSave()){ showToast('Registrato'); renderRg(); rgOpen(id); }
 }
 function rgAddToList(id,lid){ const l=RGLISTS.find(function(x){ return x.id===lid; }); if(!l) return; l.ids.push(String(id)); if(rgSave()){ showToast('Aggiunto a '+l.name); rgOpen(id); } }
 
 /* ── Monitoraggi ── */
 function rgMon(root){
   const by=new Map(RGP.map(function(p){ return [p.id,p]; }));
-  root.innerHTML='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><div class="rg-h1">Monitoraggi</div><div class="rg-mut">Liste di VIP da seguire da vicino, oltre al punteggio automatico.</div></div>'+
-   (rgCanWrite?'<button class="header-btn" style="margin-left:auto" onclick="document.getElementById(\'rg-nl\').style.display=\'grid\'">+ Nuovo monitoraggio</button>':'')+'</div>'+
+  root.innerHTML=rgHd('Monitoraggi','Liste di VIP da seguire da vicino, oltre al punteggio automatico.',rgCanWrite?'<button class="header-btn" onclick="document.getElementById(\'rg-nl\').style.display=\'grid\'">+ Nuovo monitoraggio</button>':'')+
    '<div class="rg-form" id="rg-nl" style="display:none;margin-bottom:16px"><div><label class="field-label">Nome</label><input class="field-input" id="rg-nn" maxlength="80"></div><div style="grid-column:span 2"><label class="field-label">Descrizione</label><input class="field-input" id="rg-nd" maxlength="200"></div>'+
    '<div class="full"><label class="field-label">Account o nickname, separati da virgola o a capo</label><textarea class="field-input" id="rg-ni" rows="3"></textarea></div><div class="full" style="display:flex;gap:10px"><button class="header-btn" onclick="rgNewList()">Crea</button><button class="header-btn" onclick="document.getElementById(\'rg-nl\').style.display=\'none\'">Annulla</button></div></div>'+
    (RGLISTS.map(function(l){ const m=l.ids.map(function(i){ return by.get(i); }).filter(Boolean).sort(function(a,b){ return b.sc-a.sc; });
-     return '<div class="chart-card" style="margin-bottom:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:15px">'+rgE(l.name)+'</div><span class="rg-lv '+(l.on?'B':'S')+'">'+(l.on?'Attivo':'In pausa')+'</span><span class="rg-mut">'+m.length+' VIP · '+m.filter(function(p){ return p.lv==='A'; }).length+' ad alto rischio · creato il '+rgDt(l.d)+'</span>'+
+     return '<div class="chart-card" style="margin-bottom:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:15px">'+rgE(l.name)+'</div><span class="rg-lv '+(l.on?'B':'S')+'">'+(l.on?'Attivo':'In pausa')+'</span><span class="rg-mut">'+m.length+' VIP · '+m.filter(function(p){ return RG_RK[p.lv]>=2; }).length+' ad alto rischio o critici · creato il '+rgDt(l.d)+'</span>'+
        (rgCanWrite?'<span style="margin-left:auto;display:flex;gap:8px"><button class="header-btn" onclick="rgListTg(\''+rgE(l.id)+'\')">'+(l.on?'Metti in pausa':'Riattiva')+'</button><button class="header-btn" onclick="rgListDel(\''+rgE(l.id)+'\',this)">Elimina</button></span>':'')+'</div>'+
        (l.desc?'<div class="rg-mut" style="margin-top:4px">'+rgE(l.desc)+'</div>':'')+
-       '<div style="overflow-x:auto"><table class="rg-tbl" style="margin-top:8px"><thead><tr><th>Conto</th><th>Punteggio</th><th>Attuale</th><th>Previsto</th><th>Azione consigliata</th><th></th></tr></thead><tbody>'+
+       '<div style="overflow-x:auto"><table class="rg-tbl" style="margin-top:8px"><thead><tr><th>Conto</th><th>Comport.</th><th>Attuale</th><th>Previsto</th><th>Azione consigliata</th><th></th></tr></thead><tbody>'+
        (m.map(function(p){ return '<tr class="cl" onclick="rgOpen(\''+rgE(p.id)+'\')"><td>'+rgName(p)+'</td><td class="rg-sc">'+p.sc+'</td><td>'+rgLvP(p.lv)+'</td><td>'+rgLvP(p.plv,1)+'</td><td>'+rgActP(p.a)+'</td><td>'+(rgCanWrite?'<button class="header-btn" onclick="event.stopPropagation();rgListRm(\''+rgE(l.id)+'\',\''+rgE(p.id)+'\')">Togli</button>':'')+'</td></tr>'; }).join('')||'<tr><td colspan="6" class="rg-mut" style="text-align:center;padding:18px">Nessun VIP in lista.</td></tr>')+'</tbody></table></div></div>'; }).join('')||'<div class="chart-card rg-mut">Nessun monitoraggio. '+(rgCanWrite?'Creane uno con «Nuovo monitoraggio» o dalla scheda di un conto.':'')+'</div>');
 }
 function rgNewList(){
   const name=document.getElementById('rg-nn').value.trim(); if(!name){ showToast('Serve un nome','error'); return; }
   const toks=document.getElementById('rg-ni').value.split(/[\s,;]+/).map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean);
   const ids=[]; toks.forEach(function(t){ const p=RGP.find(function(x){ return x.id.toLowerCase()===t||String(x.nick).toLowerCase()===t; }); if(p&&ids.indexOf(p.id)<0) ids.push(p.id); });
-  RGLISTS.unshift({id:'l'+Date.now(), name:name.slice(0,80), desc:document.getElementById('rg-nd').value.trim().slice(0,200), ids:ids, on:true, d:rgIso(new Date())});
+  RGLISTS.unshift({id:'l'+Date.now(), name:name.slice(0,80), desc:document.getElementById('rg-nd').value.trim().slice(0,200), ids:ids, on:true, d:rgTd()});
   if(rgSave()){ showToast('Monitoraggio creato con '+ids.length+' VIP'+(toks.length>ids.length?' ('+(toks.length-ids.length)+' non trovati tra i VIP)':'')); renderRg(); }
 }
 function rgListTg(id){ const l=RGLISTS.find(function(x){ return x.id===id; }); if(!l) return; l.on=!l.on; if(rgSave()) renderRg(); }
@@ -12558,50 +12718,134 @@ function rgLogF(){ const q=rgIF.q.trim().toLowerCase(); const by=new Map(RGP.map
   return RGLOG.filter(function(l){ const p=by.get(String(l.p)); return (!q||String(l.p).toLowerCase().indexOf(q)>=0||(p&&String(p.nick).toLowerCase().indexOf(q)>=0))&&(!rgIF.a||l.a===rgIF.a)&&(!rgIF.es||l.es===rgIF.es); }).sort(function(a,b){ return b.d.localeCompare(a.d); }); }
 function rgInt(root){
   const opt=function(v,t,sel){ return '<option value="'+rgE(v)+'"'+(v===sel?' selected':'')+'>'+rgE(t)+'</option>'; };
-  root.innerHTML='<div style="margin-bottom:14px"><div class="rg-h1">Registro interventi</div><div class="rg-mut">Chi ha fatto cosa, quando e con quale esito: la traccia da mostrare in caso di verifica. Per registrare un intervento apri la scheda del conto.</div></div>'+
+  root.innerHTML=rgHd('Registro interventi','Chi ha fatto cosa, quando, con quale esito e quale follow-up: la traccia da mostrare in caso di verifica. Per registrare apri la scheda del conto.','<button class="header-btn" onclick="rgIntCsv()">⬇ CSV</button>')+
    '<div class="chart-card" style="margin-bottom:16px"><div class="rg-flt">'+
    '<div><label class="field-label">Cerca</label><input class="field-input" placeholder="Account o nickname" value="'+rgE(rgIF.q)+'" oninput="rgIF.q=this.value;rgIntTable()" style="min-width:200px"></div>'+
    '<div><label class="field-label">Azione</label><select class="tbl-select" onchange="rgIF.a=this.value;rgIntTable()">'+opt('','Tutte',rgIF.a)+Object.keys(RG_ACT).filter(function(k){ return k!=='none'&&k!=='aut'; }).map(function(k){ return opt(k,RG_ACT[k][0],rgIF.a); }).join('')+'</select></div>'+
-   '<div><label class="field-label">Esito</label><select class="tbl-select" onchange="rgIF.es=this.value;rgIntTable()">'+opt('','Tutti',rgIF.es)+RG_ES.map(function(c){ return opt(c,c,rgIF.es); }).join('')+'</select></div>'+
-   '<div><label class="field-label">&nbsp;</label><button class="header-btn" onclick="rgIntCsv()">⬇ CSV</button></div></div></div><div class="table-card" id="rg-it"></div>';
+   '<div><label class="field-label">Esito</label><select class="tbl-select" onchange="rgIF.es=this.value;rgIntTable()">'+opt('','Tutti',rgIF.es)+RG_ES.map(function(c){ return opt(c,c,rgIF.es); }).join('')+'</select></div></div></div><div class="table-card" id="rg-it"></div>';
   rgIntTable();
 }
 function rgIntTable(){
   const el=document.getElementById('rg-it'); if(!el) return; const L=rgLogF(); const by=new Map(RGP.map(function(p){ return [p.id,p]; }));
-  el.innerHTML='<div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Data</th><th>Conto</th><th>Azione</th><th>Canale</th><th>Operatore</th><th>Esito</th><th>Note</th></tr></thead><tbody>'+
-   (L.slice(0,300).map(function(l){ const p=by.get(String(l.p)); return '<tr><td>'+rgDt(l.d)+'</td><td><button class="rg-link" onclick="rgOpen(\''+rgE(l.p)+'\')">'+rgE(p?(p.nick||'#'+p.id):'#'+l.p)+'</button></td><td>'+(RG_ACT[l.a]?rgActP(l.a):rgE(l.a))+'</td><td>'+rgE(l.ch)+'</td><td>'+rgE(l.op)+(l.by?'<br><span class="rg-mut">'+rgE(l.by)+'</span>':'')+'</td><td>'+
-     (rgCanWrite?'<select class="tbl-select" onchange="rgSetEs(\''+rgE(l.id)+'\',this.value)">'+RG_ES.map(function(c){ return '<option'+(c===l.es?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>':rgE(l.es))+'</td><td>'+rgE(l.n)+'</td></tr>'; }).join('')||'<tr><td colspan="7" class="rg-mut" style="text-align:center;padding:24px">Nessun intervento registrato.</td></tr>')+
-   '</tbody></table></div><div class="rg-mut" style="padding:10px 14px">'+L.length+' interventi'+(L.length>300?', mostrati i 300 più recenti':'')+'</div>';
+  el.innerHTML='<div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Data</th><th>Conto</th><th>Livello</th><th>Azione</th><th>Canale</th><th>Operatore</th><th>Esito</th><th>Follow-up</th><th>Note</th></tr></thead><tbody>'+
+   (L.slice(0,300).map(function(l){ const p=by.get(String(l.p)); return '<tr><td>'+rgDt(l.d)+'</td><td><button class="rg-link" onclick="rgOpen(\''+rgE(l.p)+'\')">'+rgE(p?(p.nick||'#'+p.id):'#'+l.p)+'</button></td><td>'+(l.lv&&RG_LVN[l.lv]?rgLvP(l.lv):'')+'</td><td>'+rgActP(l.a)+'</td><td>'+rgE(l.ch)+'</td><td>'+rgE(l.op)+(l.by?'<br><span class="rg-mut">'+rgE(l.by)+'</span>':'')+'</td><td>'+
+     (rgCanWrite?'<select class="tbl-select" onchange="rgSetEs(\''+rgE(l.id)+'\',this.value)">'+RG_ES.map(function(c){ return '<option'+(c===l.es?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>':rgE(l.es))+'</td><td>'+(l.fu?rgDt(l.fu):'—')+'</td><td>'+rgE(l.n)+'</td></tr>'; }).join('')||'<tr><td colspan="9" class="rg-mut" style="text-align:center;padding:24px">Nessun intervento registrato.</td></tr>')+
+   '</tbody></table></div><div class="rg-mut" style="padding:10px 14px">'+L.length+' registrazioni'+(L.length>300?', mostrate le 300 più recenti':'')+'</div>';
 }
-function rgSetEs(id,v){ const l=RGLOG.find(function(x){ return x.id===id; }); if(!l) return; l.es=v; if(rgSave()) showToast('Esito aggiornato'); }
+function rgSetEs(id,v){ const l=RGLOG.find(function(x){ return x.id===id; }); if(!l) return; const o=l.es; l.es=v; rgAudit('intervento','Esito '+l.p+' del '+rgDt(l.d)+': '+o+' → '+v); if(rgSave()) showToast('Esito aggiornato'); }
 function rgIntCsv(){ const by=new Map(RGP.map(function(p){ return [p.id,p]; }));
-  const rows=[['data','account','nickname','azione','canale','operatore','utente','esito','note']].concat(rgLogF().map(function(l){ const p=by.get(String(l.p)); return [l.d,l.p,p?p.nick:'',RG_ACT[l.a]?RG_ACT[l.a][0]:l.a,l.ch,l.op,l.by||'',l.es,l.n]; }));
-  rgDl('gioco_responsabile_interventi_'+rgIso(rgToday())+'.csv', rows.map(function(r){ return r.map(rgCsvCell).join(';'); }).join('\n')); }
+  const rows=[['data','account','nickname','livello','azione','canale','operatore','utente','esito','follow_up','note']].concat(rgLogF().map(function(l){ const p=by.get(String(l.p)); return [l.d,l.p,p?p.nick:'',RG_LVN[l.lv]||'',RG_ACT[l.a]?RG_ACT[l.a][0]:l.a,l.ch,l.op,l.by||'',l.es,l.fu||'',l.n]; }));
+  rgDl('gioco_responsabile_interventi_'+rgTd()+'.csv', rows.map(function(r){ return r.map(rgCsvCell).join(';'); }).join('\n')); }
+
+/* ── Controlli operativi (Convenzione): tenuti distinti dal modello predittivo ── */
+function rgOps(root){
+  const D=RGD; const o=RGC.ops; const rows=[];
+  RGP.forEach(function(p){ const dl=p.f.dl; if(!dl||!dl.opsDays) return; rows.push({p:p, n:dl.opsDays, mx:dl.lossDayMax, last:dl.opsLast, thr:dl.thr}); });
+  rows.sort(function(a,b){ return b.n-a.n||b.mx-a.mx; });
+  const ageKnown=RGP.filter(function(p){ return p.f.age!==null; }).length;
+  const st=function(ok,t){ return '<span class="rg-lv '+(ok==='y'?'B':ok==='p'?'M':'S')+'">'+t+'</span>'; };
+  const dis=rgCanWrite?'':' disabled';
+  root.innerHTML=rgHd('Controlli operativi','Trigger automatici e limiti iniziali richiamati nello Schema di Convenzione. Sono controlli a soglia, distinti dal modello predittivo: non lo sostituiscono e non ne fanno parte. La spesa è al netto di vincite e rimborsi.')+
+   '<div class="table-card" style="margin-bottom:16px"><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Controllo</th><th>Soglia</th><th>Verifica con i dati VIP</th><th>Dove avviene</th></tr></thead><tbody>'+
+   '<tr><td>Gioco continuativo</td><td><input class="field-input" style="width:6em" type="number" step="0.5" value="'+o.cont+'" onchange="rgOpsSet(\'cont\',this.value)"'+dis+'> ore</td><td>'+st('n','Non verificabile')+'<div class="rg-mut">Serve il log delle sessioni in tempo reale.</div></td><td>Piattaforma di gioco, in tempo reale</td></tr>'+
+   '<tr><td>Spesa per sessione</td><td><input class="field-input" style="width:6em" type="number" value="'+o.sess+'" onchange="rgOpsSet(\'sess\',this.value)"'+dis+'> €</td><td>'+st('n','Non verificabile')+'<div class="rg-mut">Serve la spesa per sessione.</div></td><td>Piattaforma di gioco, in tempo reale</td></tr>'+
+   '<tr><td>Limite iniziale 18–24 anni</td><td><input class="field-input" style="width:6em" type="number" value="'+o.h18+'" onchange="rgOpsSet(\'h18\',this.value)"'+dis+'> ore · <input class="field-input" style="width:6em" type="number" value="'+o.d18+'" onchange="rgOpsSet(\'d18\',this.value)"'+dis+'> € al giorno</td><td>'+st('p','Spesa sì, ore no')+'<div class="rg-mut">Spesa netta giornaliera verificata il giorno dopo. Età nota per '+ageKnown+' VIP su '+RGP.length+'.</div></td><td>Qui (D+1) e piattaforma</td></tr>'+
+   '<tr><td>Limite iniziale dai 25 anni</td><td><input class="field-input" style="width:6em" type="number" value="'+o.h25+'" onchange="rgOpsSet(\'h25\',this.value)"'+dis+'> ore · <input class="field-input" style="width:6em" type="number" value="'+o.d25+'" onchange="rgOpsSet(\'d25\',this.value)"'+dis+'> € al giorno</td><td>'+st('p','Spesa sì, ore no')+'<div class="rg-mut">Senza età si applica questa soglia.</div></td><td>Qui (D+1) e piattaforma</td></tr>'+
+   '</tbody></table></div><div class="rg-mut" style="padding:10px 14px">Gli alert «Controllo operativo» nascono quando la spesa netta di ieri supera la soglia della fascia d’età. Le soglie sono quelle riportate nel documento dei requisiti: vanno verificate sul testo vigente della Convenzione.</div></div>'+
+   '<div class="table-card"><div style="padding:12px 14px;font-weight:800">VIP oltre la soglia di spesa giornaliera, ultimi 30 giorni</div><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Conto</th><th>Fascia</th><th>Soglia</th><th>Giorni oltre</th><th>Spesa max</th><th>Ultimo giorno oltre</th><th>Rischio</th></tr></thead><tbody>'+
+   (rows.slice(0,50).map(function(r){ return '<tr class="cl" onclick="rgOpen(\''+rgE(r.p.id)+'\')"><td>'+rgName(r.p)+'</td><td>'+(r.p.f.age===null?'n/d':r.p.f.age<25?'18–24':'25+')+'</td><td>'+fe(r.thr)+'</td><td class="rg-sc">'+r.n+'</td><td>'+fe(r.mx)+'</td><td>'+rgDt(r.last)+'</td><td>'+rgLvP(r.p.lv)+'</td></tr>'; }).join('')||'<tr><td colspan="7" class="rg-mut" style="text-align:center;padding:24px">'+(D.hasDay?'Nessun VIP oltre soglia.':'In attesa delle giocate giornaliere dalla sincronizzazione delle 5:00.')+'</td></tr>')+
+   '</tbody></table></div>'+(rows.length>50?'<div class="rg-mut" style="padding:10px 14px">Mostrati 50 VIP su '+rows.length+', dai più frequenti.</div>':'')+'</div>';
+}
+function rgOpsSet(k,v){ const x=parseFloat(v); if(isNaN(x)||x<=0) return; const o=RGC.ops[k]; RGC.ops[k]=x; rgAudit('regole','Controllo operativo '+k+': '+o+' → '+x); if(rgSave()) renderRg(); }
+
+/* ── Modello: descrizione, validazione, efficacia ── */
+function rgEff(from,to){
+  const inR=function(d){ return d&&d>=from&&d<=to; };
+  const al=RGAL.filter(function(a){ return inR(a.d); });
+  const taken=al.filter(function(a){ return a.taken; });
+  const tt=taken.map(function(a){ return Math.max(0,rgDiff(a.d,a.taken)); });
+  const inSla=taken.filter(function(a){ return a.taken<=a.due; }).length;
+  const closed=al.filter(function(a){ return a.cl; }), fp=closed.filter(function(a){ return a.cl.why==='Falso positivo'; }).length;
+  const ints=RGLOG.filter(function(l){ return inR(l.d)&&l.a!=='cs'; });
+  const intercepted=new Set(al.filter(function(a){ return a.t==='lv'||a.t==='esc'; }).map(function(a){ return a.p; })).size;
+  /* recidiva: VIP con intervento nel periodo, poi sceso sotto Alto in un mese successivo e oggi di nuovo Alto o Critico */
+  const D=RGD, li=D.ps.length-1, ms=D.ps.slice(Math.max(0,li-11)); let rec=0, recBase=0;
+  /* variazione dopo l'intervento: depositi 30 gg dopo vs 30 gg prima (interventi con almeno 30 gg alle spalle) */
+  let dB=0,dA=0,nChg=0;
+  const byP=new Map(RGP.map(function(p){ return [p.id,p]; }));
+  const firstBy={}; ints.forEach(function(l){ if(!firstBy[l.p]||l.d<firstBy[l.p].d) firstBy[l.p]=l; });
+  Object.keys(firstBy).forEach(function(pid){ const l=firstBy[pid], p=byP.get(String(pid)); if(!p) return;
+    const j=ms.indexOf(l.d.slice(0,7)); if(j>=0&&j<ms.length-1){ recBase++; let down=false; for(let k=j+1;k<ms.length-1;k++){ const v=p.hist[k]; if(v!==null&&v<RGC.alto) down=true; } if(down&&RG_RK[p.lv]>=2) rec++; }
+    if(rgDiff(l.d,D.asOf)>=30){ let b=0,a=0,ok=false; for(let k=1;k<=30;k++){ const x=rgDepDay(pid,rgAdd(l.d,-k)), y=rgDepDay(pid,rgAdd(l.d,k)); if(x!==null||y!==null) ok=true; b+=x||0; a+=y||0; } if(ok){ dB+=b; dA+=a; nChg++; } } });
+  return {alerts:al.length, taken:taken.length, pctTaken:al.length?taken.length/al.length:null, avgDays:tt.length?tt.reduce(function(s,x){ return s+x; },0)/tt.length:null, inSla:taken.length?inSla/taken.length:null, closed:closed.length, fp:fp, fpRate:closed.length?fp/closed.length:null, ints:ints.length, intercepted:intercepted, rec:rec, recBase:recBase, depChg:nChg&&dB>0?(dA-dB)/dB:null, nChg:nChg};
+}
+function rgDepDay(id,iso){ const s=RGD.db[iso.slice(0,7)]; if(!s||!s.daily) return null; const x=s.daily[id]&&s.daily[id][iso.slice(8,10)]; return x?+x[0]||0:0; }
+function rgMod(root){
+  const M=RGM||{}; const T=M.test; const D=RGD, li=D.ps.length-1, ms=D.ps.slice(Math.max(0,li-11));
+  const E=rgEff(rgAgo(90),rgTd());
+  const feat=Object.keys(RG_GR).map(function(g){ return 'Peso dell’area «'+RG_GR[g].n+'»'; }).concat(['Punteggio comportamentale','Variazione del punteggio dal mese prima','Escalation attiva']);
+  const wRow=M.w?feat.map(function(n,i){ return '<tr><td>'+n+'</td><td style="text-align:right">'+rgN(M.w[i],2)+'</td></tr>'; }).join('')+'<tr><td>Intercetta</td><td style="text-align:right">'+rgN(M.w[feat.length],2)+'</td></tr>':'';
+  root.innerHTML=rgHd('Modello e validazione','Due punteggi distinti. Comportamentale: quanto il comportamento attuale del VIP è anomalo, anche rispetto al suo storico (0–100, livelli Basso, Medio, Alto, Critico). Predittivo: probabilità che il VIP sia ad alto rischio o critico il mese successivo, stimata con una regressione logistica addestrata sui mesi passati dei VIP. Il modello si riaddestra a ogni apertura sui dati aggiornati.',
+     rgCanWrite?'<button class="header-btn" onclick="rgValSave()">Registra validazione</button>':'')+
+   '<div class="kpi-grid rg-k4">'+rgCard('Casi di addestramento',M.n||0,(M.pos||0)+' esiti alto/critico')+rgCard('Stato del modello',M.ok?'Addestrato':'Non addestrabile',M.ok?'regressione logistica':'servono almeno 30 casi e 5 per classe: si usa la tendenza')+rgCard('AUC sul mese di test',T&&T.auc!==null?rgN(T.auc,2):'n/d',T?rgMonth(ms[T.month])+' · '+T.n+' VIP':'')+rgCard('Soglia di previsione',RGC.predThr+'%','probabilità oltre cui il VIP è previsto alto')+'</div>'+
+   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Validazione sul mese più recente chiuso (fuori campione)</div><div class="rg-mut">Il modello è addestrato sui mesi precedenti e provato sull’ultimo mese chiuso. Confronto con la regola semplice «chi è alto resta alto».</div>'+
+     (T?'<table class="rg-tbl" style="margin-top:8px"><thead><tr><th></th><th>Modello</th><th>Regola semplice</th></tr></thead><tbody>'+
+       [['Accuratezza','acc'],['Precisione (alert giusti)','prec'],['Sensibilità (casi intercettati)','rec'],['Specificità','spec']].map(function(r){ return '<tr><td>'+r[0]+'</td><td>'+rgPct(T[r[1]])+'</td><td>'+rgPct(M.base[r[1]])+'</td></tr>'; }).join('')+
+       '<tr><td>Falsi positivi</td><td>'+T.fp+'</td><td>'+M.base.fp+'</td></tr><tr><td>Falsi negativi</td><td>'+T.fn+'</td><td>'+M.base.fn+'</td></tr><tr><td>AUC</td><td>'+(T.auc===null?'n/d':rgN(T.auc,2))+'</td><td>—</td></tr></tbody></table>':'<p class="rg-mut" style="margin-top:8px">Storico insufficiente per una prova fuori campione.</p>')+
+   '</div><div class="chart-card"><div style="font-weight:800">Efficacia degli interventi, ultimi 90 giorni</div><table class="rg-tbl" style="margin-top:8px"><tbody>'+
+     '<tr><td>VIP intercettati (alert di livello o escalation)</td><td class="rg-sc">'+E.intercepted+'</td></tr><tr><td>Alert generati</td><td class="rg-sc">'+E.alerts+'</td></tr>'+
+     '<tr><td>Alert con intervento</td><td class="rg-sc">'+rgPct(E.pctTaken)+'</td></tr><tr><td>Tempo medio di presa in carico</td><td class="rg-sc">'+(E.avgDays===null?'n/d':rgN(E.avgDays,1)+' gg')+'</td></tr>'+
+     '<tr><td>Presi in carico entro i tempi della matrice</td><td class="rg-sc">'+rgPct(E.inSla)+'</td></tr><tr><td>Falsi positivi sugli alert chiusi</td><td class="rg-sc">'+rgPct(E.fpRate)+' <span class="rg-mut">('+E.fp+' su '+E.closed+')</span></td></tr>'+
+     '<tr><td>Recidiva (tornati alto/critico dopo essere scesi)</td><td class="rg-sc">'+E.rec+' <span class="rg-mut">su '+E.recBase+'</span></td></tr><tr><td>Depositi 30 gg dopo vs prima del primo intervento</td><td class="rg-sc">'+(E.depChg===null?'n/d':(E.depChg>0?'+':'')+Math.round(E.depChg*100)+'%')+' <span class="rg-mut">('+E.nChg+' VIP)</span></td></tr>'+
+   '</tbody></table></div></div>'+
+   '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Coefficienti del modello</div><div class="rg-mut">Positivi = aumentano la probabilità. Classi bilanciate, regolarizzazione L2.</div>'+(wRow?'<table class="rg-tbl" style="margin-top:8px"><tbody>'+wRow+'</tbody></table>':'<p class="rg-mut">Modello non addestrato.</p>')+'</div>'+
+   '<div class="chart-card"><div style="font-weight:800">Validazioni registrate</div><div class="rg-mut">Fotografia periodica delle metriche, per l’audit.</div>'+
+     (RGVAL.length?'<table class="rg-tbl" style="margin-top:8px"><thead><tr><th>Data</th><th>Casi</th><th>AUC</th><th>Sensib.</th><th>Precis.</th><th>FP</th><th>FN</th><th>Da</th></tr></thead><tbody>'+RGVAL.slice(0,12).map(function(v){ return '<tr><td>'+rgDt(v.d)+'</td><td>'+v.n+'</td><td>'+(v.auc==null?'n/d':rgN(v.auc,2))+'</td><td>'+rgPct(v.rec)+'</td><td>'+rgPct(v.prec)+'</td><td>'+(v.fp==null?'—':v.fp)+'</td><td>'+(v.fn==null?'—':v.fn)+'</td><td class="rg-mut">'+rgE(v.by)+'</td></tr>'; }).join('')+'</tbody></table>':'<p class="rg-mut" style="margin-top:8px">Nessuna validazione registrata. Si consiglia una volta al mese.</p>')+'</div></div>';
+}
+function rgValSave(){ const M=RGM||{}, T=M.test||{}; RGVAL.unshift({d:rgTd(), by:rgWho(), n:M.n||0, ok:!!M.ok, auc:T.auc==null?null:T.auc, acc:T.acc==null?null:T.acc, prec:T.prec==null?null:T.prec, rec:T.rec==null?null:T.rec, fp:T.fp==null?null:T.fp, fn:T.fn==null?null:T.fn, thr:RGC.predThr, rules:JSON.stringify(RGC.sig)});
+  rgAudit('validazione','Validazione registrata: '+(M.n||0)+' casi, AUC '+(T.auc==null?'n/d':T.auc.toFixed(2))); if(rgSave()){ showToast('Validazione registrata'); renderRg(); } }
 
 /* ── Regole ── */
 function rgReg(root){
   const dis=rgCanWrite?'':' disabled';
-  root.innerHTML='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><div class="rg-h1">Regole del punteggio</div><div class="rg-mut" style="max-width:70ch">Ogni segnale scatta dalla soglia «da» e pesa al massimo dalla soglia «a». Il peso (0–10) dice quanto conta. Le modifiche valgono subito per tutti i VIP e si salvano per tutti gli utenti.</div></div>'+
-   (rgCanWrite?'<button class="header-btn" style="margin-left:auto" onclick="rgReset(this)">Ripristina predefinite</button>':'')+'</div>'+
-   '<div class="rg-rgl"><div class="chart-card" id="rg-sig">'+Object.keys(RG_GR).map(function(g){ return '<div class="rg-g"><i style="background:'+RG_GR[g].c+'"></i>'+RG_GR[g].n+'</div>'+RGC.sig.filter(function(s){ return s.g===g; }).map(function(s){
-     return '<div class="rg-sr"><div><b>'+rgE(s.n)+'</b><small>'+rgE(s.d)+(s.u?' · '+rgE(s.u):'')+'</small></div><div class="w"><input type="range" min="0" max="10" step="1" value="'+s.w+'" data-k="'+s.k+'" data-f="w"'+dis+'><b>'+s.w+'</b></div><div><label class="field-label">da</label><input class="field-input" type="number" step="any" value="'+s.lo+'" data-k="'+s.k+'" data-f="lo"'+dis+'></div><div><label class="field-label">a</label><input class="field-input" type="number" step="any" value="'+s.hi+'" data-k="'+s.k+'" data-f="hi"'+dis+'></div></div>'; }).join(''); }).join('')+'</div>'+
+  root.innerHTML=rgHd('Regole del punteggio','Ogni indicatore scatta dalla soglia «da» e pesa al massimo dalla soglia «a». Il peso (0–10) dice quanto conta. Le modifiche valgono subito per tutti i VIP, si salvano per tutti gli utenti e restano nel registro di audit.',rgCanWrite?'<button class="header-btn" onclick="rgReset(this)">Ripristina predefinite</button>':'')+
+   '<div class="rg-rgl"><div class="chart-card" id="rg-sig">'+Object.keys(RG_GR).map(function(g){ return '<div class="rg-g"><i style="background:'+RG_GR[g].c+'"></i>'+RG_GR[g].n+'</div>'+RG_SIG.filter(function(s){ return s.g===g; }).map(function(s){ const c=rgCfg(s.k);
+     return '<div class="rg-sr"><div><b>'+rgE(s.n)+'</b><small>'+rgE(s.d)+' · '+rgE(s.f)+(s.u?' · '+rgE(s.u):'')+'</small></div><div class="w"><input type="range" min="0" max="10" step="1" value="'+c.w+'" data-k="'+s.k+'" data-f="w"'+dis+'><b>'+c.w+'</b></div><div><label class="field-label">da</label><input class="field-input" type="number" step="any" value="'+c.lo+'" data-k="'+s.k+'" data-f="lo"'+dis+'></div><div><label class="field-label">a</label><input class="field-input" type="number" step="any" value="'+c.hi+'" data-k="'+s.k+'" data-f="hi"'+dis+'></div></div>'; }).join(''); }).join('')+'</div>'+
    '<div class="chart-card" style="position:sticky;top:120px"><div style="font-weight:800">Effetto delle regole</div><div class="rg-dist" id="rg-dist"></div><div id="rg-distt" style="font-size:12px"></div>'+
-   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px"><div><label class="field-label">Soglia Medio</label><input class="field-input" type="number" id="rg-med" value="'+RGC.medio+'"'+dis+'></div><div><label class="field-label">Soglia Alto</label><input class="field-input" type="number" id="rg-alt" value="'+RGC.alto+'"'+dis+'></div><div><label class="field-label">Sensibilità</label><input class="field-input" type="number" id="rg-k" value="'+RGC.k+'"'+dis+'></div></div>'+
-   '<div class="rg-mut" style="margin-top:6px">Sensibilità più bassa = punteggi più alti a parità di segnali.</div>'+
+   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px"><div><label class="field-label">Soglia Medio</label><input class="field-input" type="number" id="rg-med" value="'+RGC.medio+'"'+dis+'></div><div><label class="field-label">Soglia Alto</label><input class="field-input" type="number" id="rg-alt" value="'+RGC.alto+'"'+dis+'></div><div><label class="field-label">Soglia Critico</label><input class="field-input" type="number" id="rg-crit" value="'+RGC.crit+'"'+dis+'></div><div><label class="field-label">Sensibilità</label><input class="field-input" type="number" id="rg-k" value="'+RGC.k+'"'+dis+'></div><div><label class="field-label">Soglia previsione %</label><input class="field-input" type="number" id="rg-pt" value="'+RGC.predThr+'"'+dis+'></div></div>'+
+   '<div class="rg-mut" style="margin-top:6px">Sensibilità più bassa = punteggi più alti a parità di indicatori.</div>'+
    '<div style="font-weight:800;margin-top:16px">Regole di escalation</div><div class="rg-mut">Se scattano, il VIP va almeno ad Alto qualunque sia il punteggio.</div><div class="rg-esc">'+Object.keys(RG_ESC).map(function(k){ return '<label><input type="checkbox" data-esc="'+k+'"'+(RGC.esc[k]?' checked':'')+dis+'>'+rgE(RG_ESC[k])+'</label>'; }).join('')+'</div></div></div>';
   rgDist();
   const sig=document.getElementById('rg-sig');
-  sig.addEventListener('input',function(e){ const t=e.target; if(!t.dataset.k) return; const s=RGC.sig.find(function(x){ return x.k===t.dataset.k; }); const v=parseFloat(t.value); if(isNaN(v)) return; s[t.dataset.f]=v; if(t.dataset.f==='w') t.nextElementSibling.textContent=v; rgRulesChanged(); });
-  [['rg-med','medio'],['rg-alt','alto'],['rg-k','k']].forEach(function(x){ document.getElementById(x[0]).addEventListener('input',function(e){ const v=parseFloat(e.target.value); if(isNaN(v)||v<=0||v>100) return; RGC[x[1]]=v; rgRulesChanged(); }); });
+  sig.addEventListener('input',function(e){ const t=e.target; if(!t.dataset.k) return; const s=rgCfg(t.dataset.k); const v=parseFloat(t.value); if(isNaN(v)) return; s[t.dataset.f]=v; if(t.dataset.f==='w') t.nextElementSibling.textContent=v; rgRulesChanged(); });
+  [['rg-med','medio'],['rg-alt','alto'],['rg-crit','crit'],['rg-k','k'],['rg-pt','predThr']].forEach(function(x){ document.getElementById(x[0]).addEventListener('input',function(e){ const v=parseFloat(e.target.value); if(isNaN(v)||v<=0||v>100) return; RGC[x[1]]=v; rgRulesChanged(); }); });
   root.querySelectorAll('[data-esc]').forEach(function(cb){ cb.addEventListener('change',function(){ RGC.esc[cb.dataset.esc]=cb.checked; rgRulesChanged(); }); });
 }
-let rgRT=null;
-function rgRulesChanged(){ clearTimeout(rgRT); rgRT=setTimeout(function(){ rgCompute(); rgDist(); rgSave(); },150); }
-function rgDist(){ const c={B:0,M:0,A:0,S:0}; RGP.forEach(function(p){ c[p.lv]++; }); const t=RGP.length||1;
+let rgRT=null, rgAT=null;
+function rgRulesChanged(){ clearTimeout(rgRT); rgRT=setTimeout(function(){ rgCompute(); rgDist(); rgSave(); },150);
+  clearTimeout(rgAT); rgAT=setTimeout(function(){ const before=rgRulesBase?JSON.parse(rgRulesBase):null; const ch=[];
+    if(before){ ['medio','alto','crit','k','predThr'].forEach(function(k){ if(before[k]!==RGC[k]) ch.push(k+' '+before[k]+'→'+RGC[k]); });
+      RGC.sig.forEach(function(s){ const b=(before.sig||[]).find(function(x){ return x.k===s.k; })||{}; ['lo','hi','w'].forEach(function(f){ if(b[f]!==s[f]) ch.push(s.k+'.'+f+' '+b[f]+'→'+s[f]); }); });
+      Object.keys(RGC.esc).forEach(function(k){ if((before.esc||{})[k]!==RGC.esc[k]) ch.push('escalation '+k+' '+(RGC.esc[k]?'attiva':'disattiva')); }); }
+    if(ch.length){ rgAudit('regole',ch.join('; ')); rgRulesBase=JSON.stringify(RGC); rgSave(true); } },4000); }
+function rgDist(){ const c={B:0,M:0,A:0,C:0,S:0}; RGP.forEach(function(p){ c[p.lv]++; }); const t=RGP.length||1;
   const d=document.getElementById('rg-dist'); if(!d) return;
-  d.innerHTML=[['A','#dc2626'],['M','#f59e0b'],['B','#16a34a'],['S','#64748b']].map(function(x){ return '<i style="width:'+c[x[0]]/t*100+'%;background:'+x[1]+'"></i>'; }).join('');
-  document.getElementById('rg-distt').innerHTML='<b style="color:#f87171">'+c.A+'</b> alto · <b style="color:#fbbf24">'+c.M+'</b> medio · <b style="color:#4ade80">'+c.B+'</b> basso'+(c.S?' · '+c.S+' autoesclusi':''); }
-function rgReset(btn){ if(!btn.dataset.ok){ btn.dataset.ok='1'; btn.textContent='Conferma ripristino'; return; } RGC=JSON.parse(JSON.stringify(RG_DEF)); rgSave(); renderRg(); showToast('Regole predefinite ripristinate'); }
+  d.innerHTML=[['C','#7f1d1d'],['A','#dc2626'],['M','#f59e0b'],['B','#16a34a'],['S','#64748b']].map(function(x){ return '<i style="width:'+c[x[0]]/t*100+'%;background:'+x[1]+'"></i>'; }).join('');
+  document.getElementById('rg-distt').innerHTML='<b style="color:#fca5a5">'+c.C+'</b> critico · <b style="color:#f87171">'+c.A+'</b> alto · <b style="color:#fbbf24">'+c.M+'</b> medio · <b style="color:#4ade80">'+c.B+'</b> basso'+(c.S?' · '+c.S+' autoesclusi':''); }
+function rgReset(btn){ if(!btn.dataset.ok){ btn.dataset.ok='1'; btn.textContent='Conferma ripristino'; return; } RGC=JSON.parse(JSON.stringify(RG_DEF)); rgAudit('regole','Regole riportate ai valori predefiniti'); rgRulesBase=JSON.stringify(RGC); rgSave(); renderRg(); showToast('Regole predefinite ripristinate'); }
+
+/* ── Matrice alert e interventi ── */
+function rgMx(root){
+  const dis=rgCanWrite?'':' disabled'; const acts=Object.keys(RG_ACT).filter(function(k){ return k!=='aut'&&k!=='cs'; });
+  root.innerHTML=rgHd('Matrice alert e interventi','Per ogni livello: azioni previste, entro quanti giorni prendere in carico l’alert e dopo quanti giorni fare il follow-up. L’azione consigliata di ogni VIP viene scelta tra quelle previste per il suo livello.')+
+   '<div class="table-card"><div style="overflow-x:auto"><table class="rg-tbl"><thead><tr><th>Livello</th><th>Punteggio</th><th>Azioni previste</th><th>Presa in carico entro</th><th>Follow-up dopo</th></tr></thead><tbody>'+
+   ['C','A','M','B'].map(function(l){ const m=RGC.mx[l]; const rng=l==='C'?'≥ '+RGC.crit:l==='A'?RGC.alto+'–'+(RGC.crit-1):l==='M'?RGC.medio+'–'+(RGC.alto-1):'< '+RGC.medio;
+     return '<tr><td>'+rgLvP(l)+'</td><td>'+rng+'</td><td><div style="display:flex;flex-wrap:wrap;gap:4px 12px">'+acts.map(function(k){ return '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"'+(m.acts.indexOf(k)>=0?' checked':'')+' onchange="rgMxAct(\''+l+'\',\''+k+'\',this.checked)"'+dis+'>'+RG_ACT[k][0]+'</label>'; }).join('')+'</div></td>'+
+       '<td><input class="field-input" style="width:5em" type="number" min="0" value="'+m.sla+'" onchange="rgMxSet(\''+l+'\',\'sla\',this.value)"'+dis+'> gg</td><td><input class="field-input" style="width:5em" type="number" min="0" value="'+m.fu+'" onchange="rgMxSet(\''+l+'\',\'fu\',this.value)"'+dis+'> gg</td></tr>'; }).join('')+
+   '</tbody></table></div><div class="rg-mut" style="padding:10px 14px">L’ordine delle azioni conta: se l’azione suggerita dagli indicatori non è prevista per il livello, si propone la prima prevista. Escalation e controlli operativi generano alert con il livello del conto (almeno Alto per l’escalation).</div></div>';
+}
+function rgMxAct(l,k,on){ const a=RGC.mx[l].acts; const i=a.indexOf(k); if(on&&i<0) a.push(k); if(!on&&i>=0) a.splice(i,1); if(!a.length) a.push('none'); else if(a.length>1&&a.indexOf('none')>=0) a.splice(a.indexOf('none'),1); rgAudit('matrice','Livello '+RG_LVN[l]+': '+(on?'aggiunta':'tolta')+' «'+RG_ACT[k][0]+'»'); rgSave(); }
+function rgMxSet(l,f,v){ const x=parseInt(v,10); if(isNaN(x)||x<0) return; const o=RGC.mx[l][f]; RGC.mx[l][f]=x; rgAudit('matrice','Livello '+RG_LVN[l]+': '+(f==='sla'?'presa in carico':'follow-up')+' '+o+' → '+x+' gg'); rgSave(); }
 
 /* ── Report compliance ── */
 let rgRepP=null;
@@ -12611,27 +12855,101 @@ function rgRep(root){
   if(!rgRepP||opts.indexOf(rgRepP)<0) rgRepP=opts[0];
   const p=rgRepP, j=ms.indexOf(p), s=D.db[p];
   const a=p+'-01', b=p+'-'+String(rgDays(p)).padStart(2,'0');
-  const L=RGLOG.filter(function(l){ return l.d>=a&&l.d<=b; });
-  const c={B:0,M:0,A:0}; const hi=[]; let n=0;
-  RGP.forEach(function(x){ const v=x.hist[j]; if(v===null||v===undefined||(x.lv==='S'&&j===ms.length-1)) return; n++; const lv=rgLvOf(v); c[lv]++; if(lv==='A') hi.push(x.id); });
+  const L=RGLOG.filter(function(l){ return l.d>=a&&l.d<=b&&l.a!=='cs'; }), CS=RGLOG.filter(function(l){ return l.d>=a&&l.d<=b&&l.a==='cs'; });
+  const c={B:0,M:0,A:0,C:0}; const hi=[]; let n=0;
+  const isCur=j===ms.length-1;
+  RGP.forEach(function(x){ const v=x.hist[j]; if(isCur){ if(x.se) return; n++; c[x.lv]++; if(RG_RK[x.lv]>=2) hi.push(x.id); return; } if(v===null||v===undefined) return; n++; const lv=rgLvOf(v); c[lv]++; if(RG_RK[lv]>=2) hi.push(x.id); });
   const done=new Set(L.map(function(l){ return String(l.p); })); const cov=hi.filter(function(x){ return done.has(x); }).length; const pct=hi.length?Math.round(cov/hi.length*100):0;
-  const cnt=function(fn){ const o={}; L.forEach(function(l){ const k=fn(l); o[k]=(o[k]||0)+1; }); return Object.keys(o).map(function(k){ return [k,o[k]]; }).sort(function(x,y){ return y[1]-x[1]; }); };
-  const ac=cnt(function(l){ return RG_ACT[l.a]?RG_ACT[l.a][0]:l.a; }), es=cnt(function(l){ return l.es; }), ch=cnt(function(l){ return l.ch; });
+  const cnt=function(arr,fn){ const o={}; arr.forEach(function(l){ const k=fn(l); o[k]=(o[k]||0)+1; }); return Object.keys(o).map(function(k){ return [k,o[k]]; }).sort(function(x,y){ return y[1]-x[1]; }); };
+  const ac=cnt(L,function(l){ return RG_ACT[l.a]?RG_ACT[l.a][0]:l.a; }), es=cnt(L,function(l){ return l.es; }), ch=cnt(L,function(l){ return l.ch; });
   const se=L.filter(function(l){ return l.a==='se'; }), seOk=se.filter(function(l){ return l.es==='Accettato'; }).length;
-  const selfAll=RGP.filter(function(x){ return x.lv==='S'; }).length;
+  const E=rgEff(a,b); const M=RGM||{}; const T=M.test;
+  const selfAll=RGP.filter(function(x){ return x.se; }).length;
   const txt='Report gioco responsabile – VIP – '+rgMonth(p)+(s.partialTo?' (dati parziali fino al giorno '+s.partialTo+')':'')+'\n\n'+
-   '1. Perimetro\nConti VIP valutati: '+n+'. Fonte: sezione VIP del Performance Tracker (webanagrafica). Il punteggio usa '+RGC.sig.filter(function(x){ return x.w>0; }).length+' segnali in 4 aree (depositi e prelievi, perdite e bonus, limiti e autoesclusione, segnali avanzati) e '+Object.keys(RGC.esc).filter(function(k){ return RGC.esc[k]; }).length+' regole di escalation. Soglie: medio da '+RGC.medio+', alto da '+RGC.alto+'.\n\n'+
-   '2. Distribuzione del rischio\nAlto: '+c.A+' ('+(n?(c.A/n*100).toFixed(1).replace('.',','):'0')+'%). Medio: '+c.M+'. Basso: '+c.B+'.'+(selfAll?' Autoesclusi su tutti i prodotti alla data odierna: '+selfAll+'.':'')+'\n\n'+
-   '3. Interventi\nInterventi registrati nel mese: '+L.length+' su '+done.size+' conti.\n'+(ac.map(function(x){ return '- '+x[0]+': '+x[1]; }).join('\n')||'- nessuno')+'\nEsiti: '+(es.map(function(x){ return x[0].toLowerCase()+' '+x[1]; }).join(', ')||'nessuno')+'.\nProposte di autoesclusione: '+se.length+', accettate: '+seOk+'.\n\n'+
-   '4. Presa in carico dei VIP ad alto rischio\n'+cov+' VIP ad alto rischio su '+hi.length+' hanno ricevuto almeno un intervento nel mese ('+pct+'%).'+(hi.length&&pct<60?' Copertura sotto il 60%: rafforzare la presa in carico.':'')+'\n\n'+
-   '5. Marketing\nAi VIP a rischio medio e alto con consenso marketing vanno sospesi bonus e promozioni finché il livello non torna basso.\n\nBozza generata dal sistema, da verificare a cura della funzione compliance.';
-  root.innerHTML='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><div class="rg-h1">Report per la compliance</div><div class="rg-mut">Riepilogo del mese sui VIP: livelli di rischio, interventi, esiti e presa in carico.</div></div>'+
-   '<div style="margin-left:auto;display:flex;gap:8px;align-items:flex-end"><select class="tbl-select" onchange="rgRepP=this.value;renderRg()">'+opts.map(function(x){ return '<option value="'+x+'"'+(x===p?' selected':'')+'>'+rgMonth(x)+(D.db[x].partialTo?' (in corso)':'')+'</option>'; }).join('')+'</select><button class="header-btn" onclick="rgRepCopy()">Copia testo</button></div></div>'+
-   '<div class="kpi-grid"><div class="kpi-card"><div class="kpi-label">VIP valutati</div><div class="kpi-value">'+n+'</div></div><div class="kpi-card"><div class="kpi-label">Ad alto rischio</div><div class="kpi-value" style="color:#f87171">'+c.A+'</div></div><div class="kpi-card"><div class="kpi-label">Interventi nel mese</div><div class="kpi-value">'+L.length+'</div></div><div class="kpi-card"><div class="kpi-label">Alto rischio con intervento</div><div class="kpi-value" style="color:'+(pct<60?'#f87171':'#4ade80')+'">'+pct+'%</div></div></div>'+
+   '1. Perimetro\nConti VIP valutati: '+n+'. Fonte: sezione VIP del Performance Tracker (webanagrafica) e giocate giornaliere dei VIP. Indicatori: '+RGC.sig.filter(function(x){ return x.w>0; }).length+' in 5 aree; '+Object.keys(RGC.esc).filter(function(k){ return RGC.esc[k]; }).length+' regole di escalation. Soglie: medio '+RGC.medio+', alto '+RGC.alto+', critico '+RGC.crit+'.\n\n'+
+   '2. Distribuzione del rischio (punteggio comportamentale)\nCritico: '+c.C+'. Alto: '+c.A+'. Medio: '+c.M+'. Basso: '+c.B+'.'+(selfAll?' Autoesclusi su tutti i prodotti alla data odierna: '+selfAll+'.':'')+'\n\n'+
+   '3. Alert\nAlert generati: '+E.alerts+'. Con intervento: '+rgPct(E.pctTaken)+'. Tempo medio di presa in carico: '+(E.avgDays===null?'n/d':E.avgDays.toFixed(1).replace('.',',')+' giorni')+'. Entro i tempi della matrice: '+rgPct(E.inSla)+'. Falsi positivi sugli alert chiusi: '+rgPct(E.fpRate)+'.\n\n'+
+   '4. Interventi\nInterventi registrati: '+L.length+' su '+done.size+' conti. Segnalazioni dal servizio clienti: '+CS.length+'.\n'+(ac.map(function(x){ return '- '+x[0]+': '+x[1]; }).join('\n')||'- nessuno')+'\nEsiti: '+(es.map(function(x){ return x[0].toLowerCase()+' '+x[1]; }).join(', ')||'nessuno')+'.\nProposte di autoesclusione: '+se.length+', accettate: '+seOk+'.\n\n'+
+   '5. Presa in carico dei VIP ad alto rischio e critici\n'+cov+' su '+hi.length+' hanno ricevuto almeno un intervento nel mese ('+pct+'%).'+(hi.length&&pct<60?' Copertura sotto il 60%: rafforzare la presa in carico.':'')+'\n\n'+
+   '6. Efficacia\nRecidiva: '+E.rec+' VIP su '+E.recBase+' tornati alto/critico dopo essere scesi. Variazione dei depositi nei 30 giorni dopo il primo intervento: '+(E.depChg===null?'n/d':(E.depChg>0?'+':'')+Math.round(E.depChg*100)+'% ('+E.nChg+' VIP)')+'.\n\n'+
+   '7. Modello predittivo\n'+(M.ok?'Regressione logistica addestrata su '+M.n+' casi. '+(T?'Prova fuori campione su '+T.n+' VIP: AUC '+(T.auc===null?'n/d':T.auc.toFixed(2))+', sensibilità '+rgPct(T.rec)+', precisione '+rgPct(T.prec)+', falsi positivi '+T.fp+', falsi negativi '+T.fn+'.':''):'Storico insufficiente: la previsione usa la tendenza degli ultimi mesi.')+'\n\n'+
+   '8. Marketing\nAi VIP a rischio medio, alto e critico con consenso marketing vanno sospesi bonus e promozioni finché il livello non torna basso.\n\nBozza generata dal sistema, da verificare a cura della funzione compliance.';
+  root.innerHTML=rgHd('Report per la compliance','Riepilogo del mese sui VIP: livelli di rischio, alert, interventi, esiti, efficacia e modello.','<select class="tbl-select" onchange="rgRepP=this.value;renderRg()">'+opts.map(function(x){ return '<option value="'+x+'"'+(x===p?' selected':'')+'>'+rgMonth(x)+(D.db[x].partialTo?' (in corso)':'')+'</option>'; }).join('')+'</select><button class="header-btn" onclick="rgRepCopy()">Copia testo</button><button class="header-btn" onclick="rgDl(\'report_gioco_responsabile_'+p+'.txt\',document.getElementById(\'rg-rt\').value,\'text/plain;charset=utf-8\')">⬇ Scarica</button>')+
+   '<div class="kpi-grid rg-k4">'+rgCard('VIP valutati',n)+rgCard('Alto + critico',hi.length,'','#f87171')+rgCard('Alert / interventi',E.alerts+' / '+L.length)+rgCard('Alto/critico con intervento',pct+'%','',pct<60?'#f87171':'#4ade80')+'</div>'+
    '<div class="rg-grid2"><div class="chart-card"><div style="font-weight:800">Interventi per azione</div><div class="rg-bars" style="margin-top:10px">'+rgBars(ac,ac.length?ac[0][1]:0)+'</div></div><div class="chart-card"><div style="font-weight:800">Esiti</div><div class="rg-bars" style="margin-top:10px">'+rgBars(es.map(function(x){ return [x[0],x[1],'#94a3b8']; }),es.length?es[0][1]:0)+'</div><div style="font-weight:800;margin-top:14px">Canali</div><div class="rg-bars" style="margin-top:10px">'+rgBars(ch.map(function(x){ return [x[0],x[1],'#64748b']; }),ch.length?ch[0][1]:0)+'</div></div></div>'+
-   '<div class="chart-card"><div style="font-weight:800">Testo del report</div><div class="rg-mut">Bozza da verificare con la compliance prima dell’invio.</div><textarea class="field-input" id="rg-rt" readonly style="min-height:260px;margin-top:8px;font-size:12px;line-height:1.5">'+rgE(txt)+'</textarea></div>';
+   '<div class="chart-card"><div style="font-weight:800">Testo del report</div><div class="rg-mut">Bozza da verificare con la compliance prima dell’invio.</div><textarea class="field-input" id="rg-rt" readonly style="min-height:300px;margin-top:8px;font-size:12px;line-height:1.5">'+rgE(txt)+'</textarea></div>';
 }
 function rgRepCopy(){ const t=document.getElementById('rg-rt'); if(!t) return; (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(function(){ showToast('Testo copiato'); }).catch(function(){ t.select(); document.execCommand('copy'); showToast('Testo copiato'); }); }
+
+/* ── Documenti richiesti (generati dalla configurazione e dai dati correnti) ── */
+const RG_DOCS=[
+ ['policy','Responsible Gambling Policy','Traccia della policy: principi, ruoli, processo. Va completata e approvata dall’azienda.'],
+ ['model','Predictive Model Description','Descrizione del modello, dati usati e finalità.'],
+ ['cat','Risk Indicators Catalogue','Elenco degli indicatori con definizione, finestra, fonte e metodo, più gli indicatori non ancora disponibili.'],
+ ['score','Risk Scoring Methodology','Come si calcola il punteggio, soglie, escalation e calibrazione.'],
+ ['mx','Alert & Intervention Matrix','Soglie, alert e interventi per livello, controlli operativi.'],
+ ['val','Model Validation','Prova fuori campione, falsi positivi e negativi, validazioni registrate.'],
+ ['audit','Monitoring & Audit','Controlli periodici, efficacia, tracciabilità e registro delle modifiche.'],
+ ['dpia','Data Protection Assessment','Traccia per la valutazione GDPR: dati, minimizzazione, decisioni automatizzate.']];
+function rgDocHtml(k){
+  const D=RGD, M=RGM||{}, T=M.test, E=rgEff(rgAgo(90),rgTd()), t=rgDt(rgTd());
+  const tb=function(h,rows){ return '<table><thead><tr>'+h.map(function(x){ return '<th>'+rgE(x)+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr>'+r.map(function(x){ return '<td>'+rgE(x)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table>'; };
+  const P=function(x){ return '<p>'+x+'</p>'; }, H=function(x){ return '<h2>'+rgE(x)+'</h2>'; };
+  const todo='<span class="todo">[da completare]</span>';
+  const lv=[['Basso','< '+RGC.medio],['Medio',RGC.medio+'–'+(RGC.alto-1)],['Alto',RGC.alto+'–'+(RGC.crit-1)],['Critico','≥ '+RGC.crit]];
+  let h='';
+  if(k==='policy') h=H('1. Scopo')+P('Marathonbet Italia tutela i giocatori dal gioco problematico con un sistema di monitoraggio del comportamento e di analisi predittiva, con interventi proporzionati al rischio. '+todo)+
+    H('2. Riferimenti')+P('D.Lgs. 41/2024 art. 15; Schema di Convenzione per il gioco a distanza art. 20 c. 3; regole tecniche ADM; FAQ ADM del 24 marzo 2025, quesito 12; UNI EN 18144:2025 come riferimento per gli indicatori. Testi da verificare nella versione vigente.')+
+    H('3. Ambito')+P('Il sistema descritto in questo pacchetto copre oggi i conti con etichetta VIP. Estensione agli altri conti: '+todo)+
+    H('4. Ruoli e responsabilità')+tb(['Ruolo','Responsabilità','Nominativo'],[['Responsabile gioco responsabile','Approva regole e matrice, verifica periodica','[da completare]'],['Compliance','Gestione alert e interventi, report mensile','[da completare]'],['VIP manager','Contatti con i VIP, sospensione promozioni','[da completare]'],['Customer care','Segnalazione dei casi, registrazione delle interazioni','[da completare]'],['DPO','Valutazione privacy','[da completare]']])+
+    H('5. Processo')+P('Raccolta dati giornaliera (5:00) → calcolo dei punteggi → alert → presa in carico entro i tempi della matrice → intervento registrato con esito → follow-up → verifica dell’efficacia e validazione periodica del modello.')+
+    H('6. Principi')+P('Il sistema propone, l’operatore decide e registra. Nessun indicatore preso da solo prova un rischio di dipendenza. Ai giocatori a rischio non si inviano promozioni.')+
+    H('7. Approvazione')+P('Approvata da '+todo+' il '+todo+'. Prossima revisione: '+todo+'.');
+  if(k==='model') h=H('1. Finalità')+P('Individuare in anticipo i VIP con comportamenti associati a un possibile rischio di gioco problematico, per intervenire in modo proporzionato.')+
+    H('2. Architettura')+tb(['Livello','Contenuto'],[['1. Data collection','Movimenti mensili e giornalieri, giocate giornaliere (giocato, spesa netta, numero di giocate, casinò), lifetime, autolimitazioni, consensi, autoesclusioni, anagrafica, registro interventi'],['2. Risk engine','Indicatori, rilevazione delle anomalie rispetto allo storico del conto, punteggio comportamentale, modello predittivo'],['3. Risk classification','Basso, Medio, Alto, Critico (+ Autoescluso)'],['4. Intervention engine','Alert, matrice degli interventi, presa in carico, follow-up, esiti']])+
+    H('3. Punteggio comportamentale')+P('Somma pesata di '+RGC.sig.length+' indicatori normalizzati tra 0 e 1, trasformata in 0–100 con 100 × (1 − e^(−somma/'+RGC.k+')), più '+Object.keys(RG_ESC).length+' regole di escalation. Dettagli nella Risk Scoring Methodology.')+
+    H('4. Punteggio predittivo')+P('Regressione logistica che stima la probabilità che il VIP sia ad alto rischio o critico il mese successivo. Variabili, calcolate con i soli indicatori mensili per avere lo stesso significato in ogni mese: peso di ciascuna delle 5 aree, punteggio mensile, variazione dal mese precedente, escalation. Addestramento sui mesi passati dei VIP (classi bilanciate, regolarizzazione L2), ripetuto a ogni aggiornamento. Stato attuale: '+(M.ok?'addestrato su '+M.n+' casi ('+M.pos+' positivi)':'storico insufficiente, si usa la tendenza degli ultimi mesi')+'.')+
+    H('5. Dati usati')+P('Solo conti VIP, identificati da numero di conto e nickname. Fonte: webanagrafica, sincronizzazione automatica ogni giorno alle 5:00 con i dati fino al giorno prima. Nessun dato sanitario, nessuna categoria particolare di dati.')+
+    H('6. Limiti')+P('Il sistema lavora sul giorno dopo (D+1): non genera avvisi durante la sessione di gioco. I controlli in tempo reale (gioco continuativo, spesa per sessione) restano alla piattaforma di gioco. Mancano oggi i dati di sessione, orario e metodo di pagamento (vedi catalogo). Il punteggio non è una diagnosi di dipendenza.');
+  if(k==='cat') h=H('Indicatori in uso')+tb(['Area','Indicatore','Definizione','Finestra','Fonte','Scatta da','Massimo a','Peso'],RG_SIG.map(function(s){ const c=rgCfg(s.k); return [RG_GR[s.g].n,s.n,s.d,s.f,s.s,c.lo+(s.u?' '+s.u:''),c.hi+(s.u?' '+s.u:''),c.w]; }))+
+    P('Metodo: ogni indicatore è normalizzato tra 0 (sotto «scatta da») e 1 (da «massimo a» in su), in modo lineare. Gli indicatori legati al mese in corso usano il valore proiettato sul mese intero. Le aree vanno allineate alla tassonomia dei Markers of Harm della UNI EN 18144:2025, da verificare sul testo della norma.')+
+    H('Indicatori richiesti ma non ancora disponibili')+tb(['Indicatore','Area','Dato necessario'],RG_GAP);
+  if(k==='score') h=H('1. Normalizzazione e somma')+P('n = min(1, max(0, (valore − da) / (a − da))). Somma = Σ n × peso. Punteggio = round(100 × (1 − e^(−Somma / '+RGC.k+'))). La funzione esponenziale fa crescere il punteggio con più indicatori attivi senza superare 100.')+
+    H('2. Livelli')+tb(['Livello','Punteggio'],lv)+
+    H('3. Regole di escalation')+tb(['Regola','Stato'],Object.keys(RG_ESC).map(function(r){ return [RG_ESC[r],RGC.esc[r]?'attiva (almeno Alto)':'disattiva']; }))+
+    H('4. Previsione')+P('Probabilità ≥ '+RGC.predThr+'%: rischio previsto Alto (Critico se già critico o oltre il 90%); tra '+(RGC.predThr/2)+'% e '+RGC.predThr+'%: Medio; sotto: Basso.')+
+    H('5. Calibrazione')+P('Pesi e soglie di partenza scelti per conti VIP. Si calibrano confrontando la distribuzione dei livelli e le metriche di validazione (sezione Modello) e si registrano nel registro di audit. Ultima modifica delle regole: '+((RGAUD.find(function(a){ return a.what==='regole'; })||{}).t?rgDt(RGAUD.find(function(a){ return a.what==='regole'; }).t):'nessuna')+'.');
+  if(k==='mx') h=H('Matrice per livello')+tb(['Livello','Punteggio','Azioni previste','Presa in carico entro','Follow-up dopo'],[['Critico','C'],['Alto','A'],['Medio','M'],['Basso','B']].map(function(x,i){ const m=RGC.mx[x[1]]; return [x[0],lv[3-i][1],m.acts.map(function(a){ return RG_ACT[a][0]; }).join(', '),m.sla+' giorni',m.fu+' giorni']; }))+
+    H('Alert')+tb(['Tipo','Quando nasce'],[['Livello di rischio','Il VIP sale ad Alto o Critico (uno ogni 30 giorni, salvo peggioramento)'],['Escalation','Scatta una regola di escalation'],['Controllo operativo','La spesa netta di ieri supera la soglia giornaliera della fascia d’età'],['Previsione','Probabilità di alto rischio sopra '+RGC.predThr+'% per un VIP oggi basso o medio']])+
+    H('Controlli operativi (distinti dal modello)')+tb(['Controllo','Soglia','Verifica'],[['Gioco continuativo',RGC.ops.cont+' ora','Piattaforma, in tempo reale'],['Spesa per sessione',RGC.ops.sess+' €','Piattaforma, in tempo reale'],['Limite iniziale 18–24 anni',RGC.ops.h18+' ore e '+RGC.ops.d18+' € al giorno','Spesa: questo sistema (D+1); ore: piattaforma'],['Limite iniziale dai 25 anni',RGC.ops.h25+' ore e '+RGC.ops.d25+' € al giorno','Spesa: questo sistema (D+1); ore: piattaforma']]);
+  if(k==='val') h=H('1. Metodo')+P('Esempio = (VIP, mese t) con il mese t+1 chiuso; esito = livello Alto o Critico nel mese t+1. Prova fuori campione: addestramento sui mesi precedenti, test sull’ultimo mese chiuso. Confronto con la regola «chi è alto resta alto».')+
+    H('2. Risultati attuali')+(T?tb(['Metrica','Modello','Regola semplice'],[['Casi di test',T.n,M.base.n],['Accuratezza',rgPct(T.acc),rgPct(M.base.acc)],['Precisione',rgPct(T.prec),rgPct(M.base.prec)],['Sensibilità',rgPct(T.rec),rgPct(M.base.rec)],['Specificità',rgPct(T.spec),rgPct(M.base.spec)],['Falsi positivi',T.fp,M.base.fp],['Falsi negativi',T.fn,M.base.fn],['AUC',T.auc===null?'n/d':T.auc.toFixed(2),'—']]):P('Storico insufficiente per la prova fuori campione.'))+
+    H('3. Falsi positivi dal campo')+P('Alert chiusi come falso positivo negli ultimi 90 giorni: '+E.fp+' su '+E.closed+' chiusi ('+rgPct(E.fpRate)+').')+
+    H('4. Validazioni registrate')+(RGVAL.length?tb(['Data','Casi','AUC','Sensibilità','Precisione','FP','FN','Da'],RGVAL.map(function(v){ return [rgDt(v.d),v.n,v.auc==null?'n/d':(+v.auc).toFixed(2),rgPct(v.rec),rgPct(v.prec),v.fp==null?'—':v.fp,v.fn==null?'—':v.fn,v.by]; })):P('Nessuna validazione registrata.'))+
+    H('5. Periodicità')+P('Validazione mensile, registrata con il pulsante «Registra validazione» nella sezione Modello. Revisione delle soglie almeno trimestrale.');
+  if(k==='audit') h=H('1. Controlli periodici')+tb(['Controllo','Frequenza','Chi'],[['Gestione degli alert aperti','Ogni giorno','Compliance'],['Follow-up in scadenza','Ogni settimana','Compliance / VIP manager'],['Report mensile','Ogni mese','Compliance'],['Validazione del modello','Ogni mese','Responsabile gioco responsabile'],['Revisione di regole e matrice','Ogni trimestre','Responsabile gioco responsabile']])+
+    H('2. Efficacia, ultimi 90 giorni')+tb(['Misura','Valore'],[['VIP intercettati',E.intercepted],['Alert generati',E.alerts],['Alert con intervento',rgPct(E.pctTaken)],['Tempo medio di presa in carico',E.avgDays===null?'n/d':E.avgDays.toFixed(1)+' gg'],['Entro i tempi della matrice',rgPct(E.inSla)],['Falsi positivi',rgPct(E.fpRate)],['Recidiva',E.rec+' su '+E.recBase],['Depositi dopo vs prima del primo intervento',E.depChg===null?'n/d':Math.round(E.depChg*100)+'%']])+
+    H('3. Tracciabilità')+P('Ogni intervento registra data, conto, livello, azione, canale, ruolo, utente, esito, follow-up e note. Ogni alert registra data, scadenza, presa in carico e chiusura con motivo. Ogni modifica di regole, matrice ed esiti entra nel registro di audit con data e utente.')+
+    H('4. Registro delle modifiche (ultime 100)')+(RGAUD.length?tb(['Data e ora','Utente','Oggetto','Dettaglio'],RGAUD.slice(0,100).map(function(a){ return [a.t.slice(0,16).replace('T',' '),a.by,a.what,a.det]; })):P('Nessuna modifica registrata.'));
+  if(k==='dpia') h=H('1. Trattamento')+P('Monitoraggio del comportamento di gioco dei conti VIP per finalità di tutela del giocatore (obbligo di legge e di concessione). Titolare: Marathonbet Italy S.r.l. DPO: '+todo+'.')+
+    H('2. Dati trattati')+tb(['Categoria','Dati'],[['Identificativi','Numero di conto, nickname'],['Economici','Depositi, prelievi, giocato, vincite, bonus, giornalieri e mensili'],['Strumenti di tutela','Limiti di deposito, autoesclusioni, consensi marketing'],['Anagrafici','Data di registrazione, anno di nascita (solo per la fascia d’età)'],['Interazioni','Interventi, esiti e segnalazioni registrati dagli operatori']])+
+    H('3. Minimizzazione')+P('Solo i conti VIP. Nessun dato sanitario o di categoria particolare. Dell’età si usa solo l’anno di nascita. Gli utenti del Tracker con nomi nascosti vedono i nickname mascherati. Le esportazioni contengono solo numero di conto e nickname. Conservazione dei dati giornalieri: 92 giorni; registro e alert: '+todo+'.')+
+    H('4. Decisioni automatizzate (art. 22 GDPR)')+P('Il sistema calcola punteggi e propone azioni, ma non applica da solo misure che producono effetti sul giocatore: ogni intervento è deciso e registrato da un operatore. Logica, indicatori e pesi sono documentati e consultabili.')+
+    H('5. Sicurezza')+P('Accesso con autenticazione, permessi per scheda, scrittura riservata all’amministratore, logout per inattività, dati in Firebase (Google Cloud, region europea). '+todo)+
+    H('6. Rischi residui e misure')+P(todo)+H('7. Esito della valutazione')+P(todo);
+  const d=RG_DOCS.find(function(x){ return x[0]===k; });
+  return '<h1>'+rgE(d[1])+'</h1><p class="meta">Marathonbet Italia · Presidio gioco responsabile (conti VIP) · generato il '+t+' dalla configurazione in uso · bozza da verificare</p>'+h;
+}
+function rgDocWord(k){ const d=RG_DOCS.find(function(x){ return x[0]===k; });
+  const css='body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#111}h1{font-size:18pt}h2{font-size:13pt;margin-top:16pt}table{border-collapse:collapse;width:100%;margin:6pt 0}th,td{border:1px solid #999;padding:4pt;font-size:9.5pt;text-align:left;vertical-align:top}th{background:#eee}.meta{color:#666;font-size:9pt}.todo{background:#fff3b0}';
+  rgDl(d[1].replace(/[^A-Za-z0-9]+/g,'_')+'_'+rgTd()+'.doc','<html><head><meta charset="utf-8"><title>'+rgE(d[1])+'</title><style>'+css+'</style></head><body>'+rgDocHtml(k)+'</body></html>','application/msword'); }
+let rgDocK='model';
+function rgDoc(root){
+  root.innerHTML=rgHd('Documenti','Gli otto documenti richiesti, generati dalla configurazione e dai dati in uso: si aggiornano da soli quando cambiano regole, matrice e risultati. Policy e valutazione privacy sono tracce da completare e approvare: le parti in giallo sono da compilare.')+
+   '<div class="rg-rgl" style="grid-template-columns:minmax(0,260px) minmax(0,1fr)"><div class="chart-card">'+RG_DOCS.map(function(d){ return '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><button class="rg-link" style="'+(d[0]===rgDocK?'color:var(--text)':'')+'" onclick="rgDocK=\''+d[0]+'\';renderRg()">'+rgE(d[1])+'</button><div class="rg-mut">'+rgE(d[2])+'</div><button class="header-btn" style="margin-top:6px" onclick="rgDocWord(\''+d[0]+'\')">⬇ Word</button></div>'; }).join('')+'</div>'+
+   '<div class="chart-card rg-docv">'+rgDocHtml(rgDocK)+'</div></div>';
+}
+
 </script>
 </body>
 </html>

@@ -197,6 +197,16 @@ function bdOf(v) {
   return null;
 }
 function okBd(mm, dd) { mm = +mm; dd = +dd; return mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 ? String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0') : null; }
+/* anno di nascita (solo l'anno, per la fascia d'età 18–24 / 25+ dei controlli di gioco responsabile) */
+function byFromRow(o) {
+  for (const k of Object.keys(o || {})) if (BD_KEY.test(k)) {
+    const t = String(o[k] == null ? '' : o[k]).trim(); let m;
+    if ((m = t.match(/^(\d{4})-?\d{2}-?\d{2}/))) return +m[1];
+    if ((m = t.match(/^\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})/))) return +m[1];
+    if (/^\d{11,13}$/.test(t)) return new Date(+t).getUTCFullYear();
+  }
+  return null;
+}
 function bdFromRow(o) { for (const k of Object.keys(o || {})) if (BD_KEY.test(k)) { const b = bdOf(o[k]); if (b) return b; } return null; }
 let bdKeysLogged = false;
 
@@ -213,6 +223,7 @@ async function fetchConsents(s, ids, log) {
       const se = SE_PRODUCTS.filter((k) => +o['selfExclusion' + k]); if (se.length) r.se = se;
       if (+o.idTipoAutoesclusione) r.ae = { t: o.descrTipoAutoesclusione || '', da: o.dataInizioAutoesclusione || '', a: o.dataFineAutoesclusione || '' };
       const bd = bdFromRow(o); if (bd) r.bd = bd;
+      const by = byFromRow(o); if (by && by > 1900 && by <= new Date().getUTCFullYear() - 18) r.by = by;
       else if (log && !bdKeysLogged) { bdKeysLogged = true; log.push('compleanno: campo non trovato nella scheda conto (campi: ' + Object.keys(o).filter((k) => /dat|nasc|birth/i.test(k)).join(', ') + ')'); }
       rows[id] = r;
     } catch (e) { err++; }
@@ -370,6 +381,47 @@ async function computeFigures(s, ids, labels, oldMeta, log, what) {
     return { snap: { reportDate: today, period: p, partialTo: b.partialTo, source: 'webanagrafica', rows, daily, dailyTo: b.to }, nGames: Object.keys(G.rows).length, partialTo: b.partialTo };
   }
   return { today, yesterday, cur, lt, dep, info, since, byMonth, snapOf };
+}
+
+/* ── GIOCO RESPONSABILE: giocate giornaliere dei VIP ──
+   operatorData/<uid>_rg_day_<YYYY-MM> = {userId, kind:'rg-day', period, days:{DD:{id:[giocato, spesa netta, giocate, giocato casino, n. depositi]}}}
+   spesa netta = giocato − vincite − rimborsi (al netto, come nella Convenzione). Solo i conti VIP.
+   Ogni giorno: ieri + fino a RG_BACKFILL giorni mancanti degli ultimi RG_DAYS, entro RG_BUDGET_MS. */
+const RG_DAYS = 92, RG_BACKFILL = 10, RG_BUDGET_MS = 300000;
+async function syncRgDaily(s, uid, ids, log) {
+  const t0 = Date.now();
+  const { yesterday } = romeDates();
+  const col = fs.collection('operatorData');
+  const want = []; for (let i = 0; i < RG_DAYS; i++) want.push(addDays(yesterday, -i));
+  const docs = {};
+  for (const p of [...new Set(want.map((d) => d.slice(0, 7)))]) { const d = await col.doc(uid + '_rg_day_' + p).get(); docs[p] = (d.exists && d.data().days) || {}; }
+  const have = (d) => !!docs[d.slice(0, 7)][d.slice(8, 10)];
+  const todo = [yesterday].concat(want.slice(1).filter((d) => !have(d)).slice(0, RG_BACKFILL));
+  const done = []; const touched = new Set();
+  const idSet = new Set(ids);
+  const from = todo.slice().sort()[0];
+  let mv = {}; try { mv = await vipMoves(s, ids, from, yesterday); } catch (e) { log.push('gioco responsabile, depositi giornalieri: ' + e.message); }
+  for (const day of todo) {
+    if (Date.now() - t0 > RG_BUDGET_MS) break;
+    const out = {};
+    for (const part of chunks(ids, 300)) {
+      const rows = await runStat(s, 'giochi', { da_data: ymd(day), a_data: ymd(day), aggregazione: AGG_CONTO_PIATTAFORMA, v_conti: part.join(',') });
+      rows.forEach((x) => {
+        const id = String(x.id_conto); if (!idSet.has(id)) return;
+        const o = out[id] || (out[id] = [0, 0, 0, 0, 0]);
+        const bet = eur(x.bet);
+        o[0] += bet; o[1] += bet - eur(x.won) - eur(x.refund); o[2] += +x.num_ticket || +x.numero || 0;
+        if (!isSport(x.piattaforma)) o[3] += bet;
+      });
+    }
+    Object.keys(mv).forEach((id) => { const v = mv[id][day]; if (v && v[2]) { const o = out[id] || (out[id] = [0, 0, 0, 0, 0]); o[4] = v[2]; } });
+    Object.values(out).forEach((o) => { o[0] = r2(o[0]); o[1] = r2(o[1]); o[3] = r2(o[3]); });
+    docs[day.slice(0, 7)][day.slice(8, 10)] = out; touched.add(day.slice(0, 7)); done.push(day);
+  }
+  for (const p of touched) await col.doc(uid + '_rg_day_' + p).set({ userId: uid, kind: 'rg-day', period: p, days: docs[p], updatedAt: new Date().toISOString() });
+  const missing = want.filter((d) => !have(d)).length;
+  log.push('gioco responsabile: ' + done.length + ' giorni di giocate VIP salvati' + (missing ? ' (' + missing + ' giorni dello storico ancora da recuperare)' : ''));
+  return { days: done.length, missing };
 }
 
 async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
@@ -743,6 +795,10 @@ async function runSync(trigger) {
     /* 2. VIP: mese, lifetime, movimenti giornalieri */
     try { parts.vip = { ok: true, ...(await syncVipFigures(s, uid, ids, labels, meta, log)) }; }
     catch (e) { logger.error('vip figures', e); parts.vip = { ok: false, error: String(e.message || e) }; errors.push('VIP: ' + parts.vip.error); }
+
+    /* 2b. Gioco responsabile: giocate giornaliere dei VIP (spesa netta, giocate, depositi) */
+    try { parts.rg = { ok: true, ...(await syncRgDaily(s, uid, ids, log)) }; }
+    catch (e) { logger.error('rg daily', e); parts.rg = { ok: false, error: String(e.message || e) }; errors.push('gioco responsabile: ' + parts.rg.error); }
 
     /* 4. Watchlist (conti non VIP con depositi rilevanti) */
     try { parts.watch = { ok: true, ...(await syncWatchlist(s, uid, labels, exVip, log)) }; }
