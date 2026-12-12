@@ -5796,18 +5796,44 @@ function vipReacMonths(id, period, idle){
 }
 function vipPrevMonth(p){ const y=+p.slice(0,4), m=+p.slice(5,7); return m===1 ? (y-1)+'-12' : y+'-'+String(m-1).padStart(2,'0'); }
 function vipIdleMonths(r, period){ return r._act&&r._act.last ? vipMonthsBetween(r._act.last, period) : null; }
-/* one bar per month (last 12 up to period): height = turnover relative to the player's own max */
+/* one bar per month (last 12 up to period): height = turnover relative to the player's own max.
+   Colore per trend (ultimi 3 mesi chiusi vs i 3 precedenti), mese in corso a righe, mese di picco segnato,
+   etichetta con attività e trend (o "fermo da N mesi"). */
 function vipActivityStrip(id, period){
   const ps=Object.keys(vipDb).sort().filter(function(p){ return p<=period; }).slice(-12);
   const vals=ps.map(function(p){ const r=(vipDb[p].rows||[]).find(function(x){ return x.id===id; }); if(!r) return null; return {t:r.m.sTurn+r.m.cTurn, d:r.m.dep, p:p}; });
   const mx=Math.max(1, ...vals.map(function(v){ return v?v.t:0; }));
   const act=vals.filter(function(v){ return v && (v.t+v.d)>0; }).length;
+  const isOn=function(v){ return !!(v && (v.t+v.d)>0); };
+  const partIdx=(function(){ const i=ps.length-1; const pt=i>=0&&vipDb[ps[i]]&&vipDb[ps[i]].partialTo; return pt?i:-1; })();
+  const closed=vals.filter(function(v,i){ return i!==partIdx; });
+  /* mesi fermi consecutivi alla fine (solo mesi chiusi) */
+  let idle=0; for(let i=closed.length-1;i>=0;i--){ if(isOn(closed[i])) break; idle++; }
+  const avg=function(arr){ return arr.length?arr.reduce(function(s,v){ return s+(v?v.t:0); },0)/arr.length:0; };
+  const last3=closed.slice(-3), prev3=closed.slice(-6,-3);
+  const a3=avg(last3), p3=avg(prev3);
+  const pct = p3>0 ? (a3-p3)/p3*100 : null;
+  let col='#22c55e', lab;
+  if(act===0){ col='rgba(148,163,184,.5)'; lab='nessuna attività'; }
+  else if(idle>=2){ col='#ef4444'; lab='<span style="color:#f87171;font-weight:600">fermo da '+idle+' mesi</span>'; }
+  else {
+    if(pct!==null && pct<-50) col='#ef4444'; else if(pct!==null && pct<-20) col='#f59e0b';
+    const pc = pct===null ? '' : ' · <span style="font-weight:600;color:'+(pct>=-20?'#4ade80':pct>=-50?'#fbbf24':'#f87171')+'">'+(pct>=0?'▲ +':'▼ ')+Math.abs(Math.round(pct))+'% 3m</span>';
+    lab='attivo '+act+'/'+ps.length+pc;
+  }
+  let pk=-1, pkv=0; vals.forEach(function(v,i){ if(v && v.t>pkv){ pkv=v.t; pk=i; } });
   return '<div style="display:flex;align-items:flex-end;gap:2px;height:20px">'+vals.map(function(v,i){
-    const on=v && (v.t+v.d)>0;
+    const on=isOn(v);
     const h=on ? Math.max(3, Math.round(18*v.t/mx)) : 2;
-    const tip=ml(ps[i])+': '+(v?('giocato '+fe(v.t)+' · depositi '+fe(v.d)):'n/d');
-    return '<span title="'+tip+'" style="width:5px;height:'+h+'px;border-radius:1px;background:'+(on?'#22c55e':'rgba(148,163,184,.3)')+'"></span>'; }).join('')+
-    '</div><div style="font-size:9px;color:var(--text3);margin-top:2px">'+act+' / '+ps.length+' mesi</div>';
+    const part=i===partIdx;
+    const tip=ml(ps[i])+(part?' (fino al '+vipDb[ps[i]].partialTo+')':'')+': '+(v?('giocato '+fe(v.t)+' · depositi '+fe(v.d)):'n/d')+(i===pk&&on?' · mese migliore':'');
+    let st='width:5px;height:'+h+'px;border-radius:1px;';
+    if(!on) st+='background:rgba(148,163,184,.3);';
+    else if(part) st+='background:repeating-linear-gradient(45deg,'+col+' 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px '+col+';';
+    else st+='background:'+col+';';
+    if(i===pk && on && act>1) st+='outline:1.5px solid #fde047;outline-offset:0;';
+    return '<span title="'+tip+'" style="'+st+'"></span>'; }).join('')+
+    '</div><div style="font-size:9px;color:var(--text3);margin-top:2px;white-space:nowrap">'+lab+'</div>';
 }
 /* Daily activity in the reference month: snapshot.daily = {id: {'DD': [deposits, withdrawals]}} (webanagrafica movements) */
 function vipDailyStrip(id, period){
