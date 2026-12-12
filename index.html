@@ -1084,6 +1084,9 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
             <label class="hide-inactive-toggle"><input type="checkbox" value="kpi"> <span>📈 KPI</span></label>
           </div>
         </div>
+        <div style="margin-bottom:14px">
+          <label class="hide-inactive-toggle"><input type="checkbox" id="nu-mask"> <span data-i18n="mascheraNomi">🔒 Nascondi con asterischi i nomi degli affiliati e gli username degli utenti</span></label>
+        </div>
         <button class="btn-confirm" onclick="createNewUser()" data-i18n="creaUtente">✓ Crea utente</button>
       </div>
       <div id="nu-msg" style="padding:0 18px 14px;font-size:12px"></div>
@@ -1192,6 +1195,7 @@ const I18N = {
     passwordAggiornata: '✓ Password aggiornata con successo.',
     passwordAttualeErrata: 'Password attuale errata.',
     creaNuovoUtente: 'Crea nuovo utente',
+    mascheraNomi: '🔒 Nascondi con asterischi i nomi degli affiliati e gli username degli utenti',
     username: 'Username',
     passwordLbl: 'Password',
     retiConsentite: 'Reti consentite',
@@ -1414,6 +1418,7 @@ const I18N = {
     passwordAggiornata: '✓ Password updated successfully.',
     passwordAttualeErrata: 'Current password is incorrect.',
     creaNuovoUtente: 'Create new user',
+    mascheraNomi: '🔒 Mask affiliate names and player usernames with asterisks',
     username: 'Username',
     passwordLbl: 'Password',
     retiConsentite: 'Allowed networks',
@@ -7669,6 +7674,7 @@ async function createNewUser(){
   if(password.length<6){ msgEl.style.color='#fca5a5'; msgEl.textContent=t('passwordTroppoCorta'); return; }
   const allowedNetworks = Array.from(document.querySelectorAll('.nu-net-cb:checked')).map(function(cb){return cb.value;});
   const allowedTabs     = Array.from(document.querySelectorAll('#nu-tabs input:checked')).map(function(cb){return cb.value;});
+  const maskNames       = !!(document.getElementById('nu-mask')||{}).checked;
   try{
     let uid, rt;
     try{
@@ -7692,13 +7698,14 @@ async function createNewUser(){
     }
     await fbDb.collection('userPermissions').doc(uid).set({
       ownerUid: currentUser.uid, username: username,
-      allowedNetworks: allowedNetworks, allowedTabs: allowedTabs,
+      allowedNetworks: allowedNetworks, allowedTabs: allowedTabs, maskNames: maskNames,
       createdAt: new Date().toISOString(), authRt: rt
     });
     msgEl.style.color='#86efac';
     msgEl.textContent=t('utenteCreato')+' "'+username+'"';
     document.getElementById('nu-username').value='';
     document.getElementById('nu-password').value='';
+    const nuMask=document.getElementById('nu-mask'); if(nuMask) nuMask.checked=false;
     if(oldPassEl) oldPassEl.value='';
     document.getElementById('nu-oldpass-wrap').style.display='none';
     renderExistingUsersList();
@@ -7727,7 +7734,7 @@ async function renderExistingUsersList(){
       const d = umUsers[id];
       const linked = d.authRt ? '' : ` <span title="${umEn()?'Credentials not linked yet':'Credenziali non ancora collegate'}" style="color:#fcd34d;font-size:11px">●</span>`;
       const row = `<tr>
-        <td><strong>${umEsc(d.username||'—')}</strong>${linked}</td>
+        <td><strong>${umEsc(d.username||'—')}</strong>${linked}${d.maskNames?` <span title="${umEn()?'Affiliate names and usernames masked':'Nomi affiliati e username nascosti'}">🔒</span>`:''}</td>
         <td style="white-space:normal;font-size:12px">${umEsc((d.allowedNetworks||[]).join(', ')||'—')}</td>
         <td style="white-space:normal;font-size:12px">${umEsc((d.allowedTabs||[]).join(', ')||'—')}</td>
         <td style="white-space:nowrap">
@@ -7763,6 +7770,7 @@ function umEditorHtml(id){
     </div>
     <div style="margin-bottom:12px"><label class="field-label">${umEn()?'Allowed networks':'Reti consentite'}</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${nets||'—'}</div></div>
     <div style="margin-bottom:12px"><label class="field-label">${umEn()?'Visible tabs':'Tab visibili'}</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${tabs}</div></div>
+    <div style="margin-bottom:12px"><label class="hide-inactive-toggle"><input type="checkbox" id="ue-mask"${d.maskNames?' checked':''}> <span>${umEn()?'🔒 Mask affiliate names and player usernames with asterisks':'🔒 Nascondi con asterischi i nomi degli affiliati e gli username degli utenti'}</span></label></div>
     <button class="btn-confirm" onclick="umSaveEdit('${id}')">✓ ${umEn()?'Save':'Salva'}</button>
     <button class="btn-cancel" onclick="umCloseEdit()">${umEn()?'Cancel':'Annulla'}</button>
     <div id="ue-msg" style="margin-top:8px;font-size:12px"></div>
@@ -7781,6 +7789,7 @@ async function umSaveEdit(id){
   const curPass = curEl ? curEl.value : '';
   const nets = Array.from(document.querySelectorAll('.ue-net:checked')).map(function(cb){return cb.value;});
   const tabs = Array.from(document.querySelectorAll('.ue-tab:checked')).map(function(cb){return cb.value;});
+  const mask = !!(document.getElementById('ue-mask')||{}).checked;
   if(!newUser){ say(t('compilaTuttiCampi')); return; }
   if(newPass && newPass.length<6){ say(t('passwordTroppoCorta')); return; }
   const renamed = newUser!==d.username;
@@ -7793,7 +7802,7 @@ async function umSaveEdit(id){
       const oldTok = await umIdToken(id, d, curPass).catch(function(){ return null; });
       const res = await umSignUp(newUser, newPass);
       await fbDb.collection('userPermissions').doc(res.localId).set({
-        ownerUid: currentUser.uid, username: newUser, allowedNetworks: nets, allowedTabs: tabs,
+        ownerUid: currentUser.uid, username: newUser, allowedNetworks: nets, allowedTabs: tabs, maskNames: mask,
         createdAt: d.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), authRt: res.refreshToken
       });
       await fbDb.collection('userPermissions').doc(id).delete();
@@ -7803,7 +7812,7 @@ async function umSaveEdit(id){
       renderExistingUsersList();
       return;
     }
-    const upd = {allowedNetworks: nets, allowedTabs: tabs, updatedAt: new Date().toISOString()};
+    const upd = {allowedNetworks: nets, allowedTabs: tabs, maskNames: mask, updatedAt: new Date().toISOString()};
     if(newPass){
       const tok = await umIdToken(id, d, curPass);
       if(!tok){ say(umNeedPassMsg()); return; }
@@ -10636,6 +10645,34 @@ function secClean(v){
   }
   return v;
 }
+/* ── NOMI NASCOSTI: per gli utenti con maskNames=true (Account → utente) i codici/nomi degli affiliati
+   (aff, padre; a/p nelle righe compatte) e gli username dei giocatori (nick) arrivano già con gli asterischi
+   da ogni lettura Firestore, quindi in tutte le schede, nelle esportazioni e nelle analisi AI.
+   Lo stesso nome dà sempre lo stesso mascherato (i raggruppamenti restano giusti); le reti restano visibili. */
+let maskNamesOn=false;
+const NM_MAP=new Map(), NM_USED=new Set();
+function nmMaskStr(v){
+  const s=String(v), tr=s.trim(); if(!tr) return s;
+  const U=tr.toUpperCase();
+  if((typeof AFF_LEGACY_NETWORKS!=='undefined' && AFF_LEGACY_NETWORKS[U]) || U==='MARATHONBET' || U==='ALTRO_PVR') return s;
+  if(NM_MAP.has(tr)) return NM_MAP.get(tr);
+  const c=Array.from(tr), L=c.length;
+  const base = L<=2 ? c[0]+'*' : L<=4 ? c[0]+'*'.repeat(L-2)+c[L-1] : c[0]+c[1]+'*'.repeat(L-3)+c[L-1];
+  let out=base, n=2; while(NM_USED.has(out)) out=base+'·'+(n++);
+  NM_USED.add(out); NM_MAP.set(tr,out); return out;
+}
+function nmMask(v){
+  if(!maskNamesOn || !v || typeof v!=='object') return v;
+  if(Array.isArray(v)){ for(let i=0;i<v.length;i++) v[i]=nmMask(v[i]); return v; }
+  const pr=Object.getPrototypeOf(v); if(pr!==Object.prototype && pr!==null) return v;
+  const compact=('a' in v) && ('gg' in v); /* righe affiliati compatte {a,p,c,n,g,r,gg,k,b} */
+  Object.keys(v).forEach(function(k){
+    const x=v[k];
+    if(typeof x==='string'){ if(k==='aff'||k==='padre'||k==='nick'||(compact&&(k==='a'||k==='p'))) v[k]=nmMaskStr(x); }
+    else if(x && typeof x==='object') nmMask(x);
+  });
+  return v;
+}
 function aiEnabled(){ return !!currentUser; }
 async function claudeApi(body){
   try{
@@ -10656,7 +10693,7 @@ function secPatchSources(){
     [F.DocumentSnapshot, F.QueryDocumentSnapshot].forEach(function(C){
       if(!C || !C.prototype || C.prototype.__secPatched) return;
       const orig=C.prototype.data;
-      C.prototype.data=function(){ const d=orig.apply(this, arguments); return d ? secClean(d) : d; };
+      C.prototype.data=function(){ const d=orig.apply(this, arguments); return d ? nmMask(secClean(d)) : d; };
       C.prototype.__secPatched=true;
     });
   }catch(e){ console.warn('[sicurezza] patch Firestore', e); }
@@ -10805,6 +10842,13 @@ async function onLoginSuccess(user){
     const acctBtn=document.getElementById('btn-account');
     if(acctBtn) acctBtn.style.display='none';
   }
+  maskNamesOn = !isAdminUser && !!(userPerms && userPerms.maskNames);
+  try{
+    /* le copie di sessione salvate prima che i nomi fossero nascosti non si riusano */
+    const was=sessionStorage.getItem('mbt_mask_on')==='1';
+    if(maskNamesOn!==was) SEC_DATA_KEYS.forEach(function(k){ sessionStorage.removeItem(k); });
+    sessionStorage.setItem('mbt_mask_on', maskNamesOn?'1':'0');
+  }catch(e){}
 
   appInit();
   applyTabPermissions();
