@@ -2237,7 +2237,7 @@ const AUTO_EN = {"ADM • Italia":"ADM • Italy",
 "⚪ n.d. · GGR ≤ 0":"⚪ n/a · GGR ≤ 0",
 "ALERT COSTO":"COST ALERT",
 "rossi nel mese ·":"red in month ·",
-"Bonus sul GGR. Mese: solo i VIP attivi nel mese (giocate o depositi). Lifetime: tutti. Clic su un riquadro: filtro combinabile · elenco ›: lista dei conti.":"Bonus on GGR. Month: only VIPs active in the month (bets or deposits). Lifetime: all. Click a box: combinable filter · list ›: account list.",
+"Bonus sul GGR, mese e lifetime. Attivi = con giocate o depositi nel mese. Clic su un riquadro: filtro combinabile · elenco ›: lista dei conti.":"Bonus on GGR, month and lifetime. Active = with bets or deposits in the month. Click a box: combinable filter · list ›: account list.",
 "Rossi":"Red",
 "Arancioni":"Orange",
 "Verdi":"Green",
@@ -3324,10 +3324,10 @@ function homeVip(){
   const ps=Object.keys(vipDb).sort(); if(!ps.length) return homeCard('vip','⭐','VIP','',homeEmpty('Dati VIP non ancora caricati.'));
   const p=ps[ps.length-1], snap=vipDb[p], rows=snap.rows||[];
   const prevP=ps.length>1?ps[ps.length-2]:null;
-  let dep=0, ngr=0, act=0, red=0, redC=0, idle3=0, nodep=0, pDep=null; /* redC: solo attivi nel mese */
+  let dep=0, ngr=0, act=0, red=0, redC=0, idle3=0, nodep=0, pDep=null; /* redC: segue la scelta dell'Alert costo (solo attivi / tutti) */
   rows.forEach(function(r){ dep+=r.m.dep||0; ngr+=(r.m.sNgr||0)+(r.m.cNgr||0);
     try{ r._act=vipActivity(r.id,p); const i=vipIdleMonths(r,p); if(i===0) act++; if(i===null||i>3) idle3++; }catch(e){}
-    try{ if(vipActionLight(r.m).c==='red') red++; if(vipIdleMonths(r,p)===0 && vipRiskLight(vipBonOf(r.m),vipGgrOf(r.m)).c==='red') redC++; }catch(e){}
+    try{ if(vipActionLight(r.m).c==='red') red++; if((!vipCostActive || vipIdleMonths(r,p)===0) && vipRiskLight(vipBonOf(r.m),vipGgrOf(r.m)).c==='red') redC++; }catch(e){}
     try{ const d=vipDepInfo(r.id); if(d&&!d.noData&&(d.days===null||d.days>=30)) nodep++; }catch(e){} });
   if(prevP&&snap.partialTo){ /* stessi giorni del mese prima dai movimenti giornalieri */
     const ps2=vipDb[prevP]; if(ps2&&ps2.daily){ pDep=0; const lim=String(snap.partialTo).padStart(2,'0'); Object.keys(ps2.daily).forEach(function(id){ const D=ps2.daily[id]; Object.keys(D).forEach(function(dd){ if(dd<=lim) pDep+=D[dd][0]||0; }); }); } }
@@ -5990,6 +5990,10 @@ function vipFdCell(id){
 /* ── Days without deposit (from vipMeta.dep, daily movements from webanagrafica) ──
    vipMeta.dep = {asOf:'YYYY-MM-DD', since:'YYYY-MM-DD', rows:{id:{last:'YYYY-MM-DD', d7, d15, d30, n30}}}
    No deposit since `since`: falls back to the days-since-last-deposit of the latest email report (dDep). */
+/* ALERT COSTO: true = solo i VIP attivi nel mese (giocate o depositi), false = tutta la lista VIP. Vale per mese e lifetime. */
+let vipCostActive = true;
+try{ vipCostActive = localStorage.getItem('mbt_vip_costact')!=='0'; }catch(e){}
+function vipCostScope(on){ vipCostActive=!!on; try{ localStorage.setItem('mbt_vip_costact', vipCostActive?'1':'0'); }catch(e){} renderVip(); }
 let vipExcludeNoDep = false;
 try{ vipExcludeNoDep = localStorage.getItem('mbt_vip_nodep')==='1'; }catch(e){}
 function vipToggleNoDep(){ vipExcludeNoDep=!vipExcludeNoDep; try{ localStorage.setItem('mbt_vip_nodep', vipExcludeNoDep?'1':'0'); }catch(e){} renderVip(); }
@@ -6029,7 +6033,7 @@ const VIP_FG={
 let vipF={a:[],r:[],s:[],c:[]};
 function vipPred(g,k,r){
   if(g==='a') return r._aL.c===k;
-  if(g==='r'){ const m=r._rM.c, l=r._rL.c;
+  if(g==='r'){ if(vipCostActive && r._idle!==0) return false; const m=r._rM.c, l=r._rL.c;
     if(k==='red-m') return m==='red'; if(k==='red-lt') return l==='red'; if(k==='orange-m') return m==='orange'; if(k==='orange-lt') return l==='orange'; if(k==='green-m') return m==='green'; if(k==='green-lt') return l==='green'; if(k==='red-any') return m==='red'||l==='red';
     if(k==='orange-any') return !(m==='green'&&l==='green'); if(k==='green') return m==='green'&&l==='green'; return true; }
   if(g==='s'){ const i=r._idle;
@@ -6089,7 +6093,7 @@ function renderVip(){
     r._idle=vipIdleMonths(r, period);
     r._reac=vipReacMonths(r.id, period, r._idle);
     r._aL=vipActionLight(r.m);
-    r._rM=r._idle===0 ? vipRiskLight(vipBonOf(r.m), vipGgrOf(r.m)) : {c:'na', p:null};   /* alert costo del mese: solo gli attivi nel mese */
+    r._rM=(!vipCostActive || r._idle===0) ? vipRiskLight(vipBonOf(r.m), vipGgrOf(r.m)) : {c:'na', p:null};
     r._rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
     r._bud=vipBudgetOf(r.m);
     r._dep=vipDepInfo(r.id);
@@ -6156,15 +6160,17 @@ function renderVip(){
       '</div></div>';
     /* 2. ALERT COSTO */
     use('r');
-    const rP={}; ['red','orange','green'].forEach(function(c){ rP[c+'-m']=function(r){ return r._rM.c===c; }; rP[c+'-lt']=function(r){ return r._rL.c===c; }; });
-    const rAct=cnt(function(r){ return r._idle===0; });
+    const rP={}; ['red','orange','green'].forEach(function(c){ rP[c+'-m']=function(r){ return vipPred('r',c+'-m',r); }; rP[c+'-lt']=function(r){ return vipPred('r',c+'-lt',r); }; });
+    const rAct=cnt(function(r){ return r._idle===0; }), rTot=vipCostActive?rAct:n;
+    const rSeg=function(on, t, v){ const sel=vipCostActive===on; return '<button type="button" aria-pressed="'+sel+'" onclick="vipCostScope('+on+')" style="flex:1;min-width:0;padding:6px 8px;border:0;border-radius:6px;cursor:pointer;font:inherit;font-size:11.5px;font-weight:'+(sel?700:500)+';color:'+(sel?'var(--sky)':'var(--text3)')+';background:'+(sel?'rgba(56,189,248,.16)':'transparent')+'">'+t+' ('+v+')</button>'; };
     const rRow=function(c, name, range){
       return '<div style="display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch">'+
         '<div style="display:flex;flex-direction:column;justify-content:center;padding-left:2px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700"><span style="width:10px;height:10px;border-radius:50%;background:'+AC[c]+'"></span>'+name+'</div><div style="font-size:10.5px;color:var(--text3);margin-top:2px">'+range+'</div></div>'+
-        tileX('r',c+'-m','Mese',AC[c],rP[c+'-m'],'',rAct)+
-        tileX('r',c+'-lt','Lifetime',AC[c],rP[c+'-lt'],'')+'</div>'; };
+        tileX('r',c+'-m','Mese',AC[c],rP[c+'-m'],'',rTot)+
+        tileX('r',c+'-lt','Lifetime',AC[c],rP[c+'-lt'],'',rTot)+'</div>'; };
     const r='<div class="chart-card" style="padding:16px 18px;min-width:0;overflow:hidden">'+
-      head('💸','ALERT COSTO', cnt(rP['red-m'])+' rossi nel mese · '+cnt(rP['red-lt'])+' lifetime', AC.red, 'Bonus sul GGR. Mese: solo i VIP attivi nel mese (giocate o depositi). Lifetime: tutti. Clic su un riquadro: filtro combinabile · elenco ›: lista dei conti.')+
+      head('💸','ALERT COSTO', cnt(rP['red-m'])+' rossi nel mese · '+cnt(rP['red-lt'])+' lifetime', AC.red, 'Bonus sul GGR, mese e lifetime. Attivi = con giocate o depositi nel mese. Clic su un riquadro: filtro combinabile · elenco ›: lista dei conti.')+
+      '<div style="display:flex;gap:4px;padding:3px;margin-bottom:12px;border:1px solid var(--border);border-radius:8px">'+rSeg(true,tL('Solo attivi nel mese','Active in month only'),rAct)+rSeg(false,tL('Tutti i VIP','All VIPs'),n)+'</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
         rRow('red','Rossi','oltre '+vipN(VIP_CFG.costRed)+'% o GGR ≤ 0')+
         rRow('orange','Arancioni',vipN(VIP_CFG.costGreen)+'–'+vipN(VIP_CFG.costRed)+'%')+
@@ -7345,7 +7351,7 @@ function openVipPopup(id){
   const act=vipActivity(id, ps[ps.length-1]);
   document.getElementById('pnl-popup-sub').innerHTML=last.label+' · attivo in '+act.n+' mesi su '+act.of+' · ultimo mese attivo '+(act.last?ml(act.last):'—')+(vipMeta.asOf?' · lifetime al '+vipMeta.asOf.split('-').reverse().join('/'):'');
   const lt=vipLtOf(last);
-  const aL=vipActionLight(last.m), rM=(last.m.sTurn+last.m.cTurn+last.m.dep)>0 ? vipRiskLight(vipBonOf(last.m), vipGgrOf(last.m)) : {c:'na', p:null}, rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
+  const aL=vipActionLight(last.m), rM=(!vipCostActive || (last.m.sTurn+last.m.cTurn+last.m.dep)>0) ? vipRiskLight(vipBonOf(last.m), vipGgrOf(last.m)) : {c:'na', p:null}, rL=vipRiskLight(vipBonOf(lt), vipGgrOf(lt));
   const lightTxt={red:'rosso',orange:'arancione',green:'verde',na:'n.d.'};
   const lights='<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;margin-bottom:12px;color:var(--text2)">'+
     '<span>'+vipDots(aL.c,['red','orange','green'])+'Azione ('+ml(hist[hist.length-1].p)+'): <b>'+lightTxt[aL.c]+'</b> · bonus '+vipPctTxt(aL.p)+' del GGR</span>'+
