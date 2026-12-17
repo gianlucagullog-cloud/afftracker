@@ -750,6 +750,9 @@ async function fetchSelfExclDates(s, ids, log) {
 /* ── REPORT KPI (scheda 📈 KPI): vedi kpi.js ── */
 const KPI = require('./kpi').makeKpi({ fs, runStat, ymd, eur, r2, AFF_SKINS, AGG_PADRE_CATEGORIA, AFF_NETWORKS, romeDates });
 
+/* ── UTENTI DIRETTI (scheda 🎯): vedi direct.js ── */
+const DIRECT = require('./direct').makeDirect({ fs, runStat, ymd, romeDates, monthBounds, nextPeriod, prevPeriod });
+
 async function runSync(trigger) {
   const uid = ADMIN_UID.value();
   const statusRef = fs.collection('operatorData').doc(uid + '_wa_status');
@@ -820,6 +823,10 @@ async function runSync(trigger) {
     try { parts.shared = { ok: true, ...(await syncShared(uid, log)) }; }
     catch (e) { logger.error('shared copy', e); parts.shared = { ok: false, error: String(e.message || e) }; errors.push('copia condivisa: ' + parts.shared.error); }
 
+    /* 9. Utenti diretti: coorti per mese di primo deposito (prima dei KPI, che usano il tempo che resta) */
+    try { parts.direct = { ok: true, ...(await DIRECT.syncDirect(s, uid, log)) }; }
+    catch (e) { logger.error('direct', e); parts.direct = { ok: false, error: String(e.message || e) }; errors.push('utenti diretti: ' + parts.direct.error); }
+
     /* 8. Report KPI: ieri, più qualche giorno mancante dello storico finché c'è tempo (si ferma prima del limite dei 30 minuti) */
     try { parts.kpi = { ok: true, ...(await KPI.syncKpi(s, uid, labels, log, { max: 6, budgetMs: Math.max(0, 1500000 - (Date.now() - t0)) })) }; }
     catch (e) { logger.error('kpi', e); parts.kpi = { ok: false, error: String(e.message || e) }; errors.push('KPI: ' + parts.kpi.error); }
@@ -853,6 +860,15 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
   const log = []; let s = null;
   try { s = await login(log); return { ok: true, log }; }
   catch (e) { return { ok: false, error: String(e.message || e), log }; }
+  finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
+});
+
+/* Utenti diretti: aggiornamento della sola scheda, senza rifare tutta la sincronizzazione. Solo l'amministratore. */
+exports.waDirectSync = onCall({ ...OPTS, timeoutSeconds: 900 }, async (req) => {
+  if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
+  const log = []; let s = null;
+  try { s = await login(log); return { ok: true, ...(await DIRECT.syncDirect(s, ADMIN_UID.value(), log, { budgetMs: 600000 })), log }; }
+  catch (e) { logger.error('direct', e); return { ok: false, error: String(e.message || e), log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
 

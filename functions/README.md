@@ -14,6 +14,9 @@ Cloud Functions (regione **europe-west8, Milano**) che entrano in webanagrafica 
 **Affiliati** (schede Affiliati, Categorie, Performance, Overview)
 - mese in corso (e nei primi 5 giorni il mese chiuso) per i tre promoter: marathonbet_pvr-skin, marathonbet-skin, marathonbettipster-skin, con raggruppamento padre + categoria (come il file `export_grid_stat_all`)
 
+**Utenti diretti** (scheda 🎯 Utenti diretti, `direct.js`)
+- conti con punto MARATHONBET e padre marathonbet.it: rake, GGR, bonus, giocato e conti attivi per mese di primo deposito (coorti FTD) e mese di gioco; ogni giorno si rifanno mese in corso e mese precedente, i mesi mancanti si recuperano da soli. Si salvano solo totali per coorte
+
 **Copia condivisa** (collezione `shared/`)
 - alla fine di ogni esecuzione copia i mesi degli affiliati, aggregati e senza dati dei giocatori, in `shared/affiliates_<YYYY-MM>` e `shared/index`, per la dashboard in sola lettura di un collega (accesso dato dalle regole di Firestore)
 
