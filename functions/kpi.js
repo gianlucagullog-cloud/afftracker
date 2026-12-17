@@ -8,7 +8,7 @@
    Reti sempre escluse (ricavi, conti, registrazioni/FTD, depositi e prelievi, top giocatori): TANGO_PVR_NETWORK e SuperNetbreath.
    Documenti (collezione operatorData):
      <uid>_kpi_m_<YYYY-MM>          {month, asOf, days:{YYYY-MM-DD: riepilogo}, top, conc, coh, tot}   ← letto dal Tracker
-     <uid>_kpi_acc2_<YYYY-MM>_<0..3> {acc:{id:[turn, rake, bonus, dep, sTurn, fdMonth, nick]}}         ← solo la funzione
+     <uid>_kpi_acc2_<YYYY-MM>_<0..3> {accJ: JSON di {id:[turn, rake, bonus, dep, sTurn, fdMonth, nick]}} ← solo la funzione
      <uid>_kpi_acc2_<YYYY-MM>_idx    {days:[…]}  giorni già sommati (così ogni giorno si somma una volta sola)
      <uid>_kpi_index                {v:2, months, days, asOf}  (v1 = dati con le reti escluse: ignorati)
    Nessun dato anagrafico esce da qui: solo id conto, nickname e importi.
@@ -109,6 +109,10 @@ function makeKpi(deps) {
     return { summary, acc };
   }
 
+  /* Accumulo salvato come testo JSON (accJ): con la mappa (acc, formato iniziale, ancora letto) Firestore crea una voce
+     d'indice per ogni valore e oltre circa 2.800 conti rifiuta il documento ("too many index entries") */
+  const readAcc = (snap) => { const d = snap.exists ? snap.data() : {}; return d.accJ ? JSON.parse(d.accJ) : d.acc || {}; };
+
   /* ── somma del giorno nell'accumulo del mese (una volta sola per giorno) ── */
   async function addToMonth(uid, day, acc) {
     const m = day.slice(0, 7);
@@ -118,7 +122,7 @@ function makeKpi(deps) {
     if (days.includes(day)) return false;
     const refs = Array.from({ length: SHARDS }, (_, i) => col().doc(uid + '_kpi_acc' + VER + '_' + m + '_' + i));
     const snaps = await Promise.all(refs.map((r) => r.get()));
-    const sh = snaps.map((s) => (s.exists && s.data().acc) || {});
+    const sh = snaps.map(readAcc);
     Object.keys(acc).forEach((id) => {
       const a = acc[id]; const t = sh[(+id || 0) % SHARDS]; const o = t[id] || (t[id] = [0, 0, 0, 0, 0, '', '']);
       for (let i = 0; i < 5; i++) o[i] = r2(o[i] + a[i]);
@@ -126,7 +130,7 @@ function makeKpi(deps) {
       if (a[6]) o[6] = a[6];
     });
     const b = fs.batch();
-    refs.forEach((r, i) => b.set(r, { userId: uid, kind: 'kpi-acc', month: m, acc: sh[i] }));
+    refs.forEach((r, i) => b.set(r, { userId: uid, kind: 'kpi-acc', month: m, accJ: JSON.stringify(sh[i]) }));
     b.set(idxRef, { userId: uid, kind: 'kpi-acc-idx', month: m, days: days.concat(day).sort() });
     await b.commit();
     return true;
@@ -135,7 +139,7 @@ function makeKpi(deps) {
   /* ── riepilogo del mese dall'accumulo: top 25, concentrazione, coorti FTD ── */
   async function monthSummary(uid, m, labels) {
     const snaps = await Promise.all(Array.from({ length: SHARDS }, (_, i) => col().doc(uid + '_kpi_acc' + VER + '_' + m + '_' + i).get()));
-    const all = []; snaps.forEach((s) => { const a = (s.exists && s.data().acc) || {}; Object.keys(a).forEach((id) => all.push([id, a[id]])); });
+    const all = []; snaps.forEach((s) => { const a = readAcc(s); Object.keys(a).forEach((id) => all.push([id, a[id]])); });
     let rake = 0, bonus = 0, act = 0; const coh = {};
     all.forEach(([, a]) => {
       rake += a[1]; bonus += a[2]; if (a[0] > 0) act++;
