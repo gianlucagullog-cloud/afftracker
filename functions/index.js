@@ -256,6 +256,8 @@ const ymd = (d) => d.replace(/-/g, '');                 /* 'YYYY-MM-DD' → 'YYY
 const isoOf = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
 const eur = (v) => Math.round(+v || 0) / 100;          /* webanagrafica dà i centesimi */
 const r2 = (v) => Math.round(v * 100) / 100;
+const isPoker = (p) => /^MICROP/i.test(String(p || '')); /* MICROPC cash, MICROPT tornei (i codici CMICRO… sono casino) */
+const isVirtual = (p) => /^PSV/i.test(String(p || ''));
 const isSport = (p) => /^PS/i.test(String(p || ''));    /* PSQF, PSIP-…, PSR-…, PSV = scommesse */
 function chunks(a, n) { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }
 
@@ -283,9 +285,13 @@ async function vipGames(s, ids, from, to, piattaforme) {
     const rows = await runStat(s, 'giochi', { da_data: ymd(from), a_data: ymd(to), aggregazione: AGG_CONTO_PIATTAFORMA, v_conti: part.join(','), piattaforme: piattaforme || '' });
     rows.forEach((x) => {
       const id = String(x.id_conto); if (!part.includes(id)) return;
-      const o = out[id] || (out[id] = { sTurn: 0, sWin: 0, sBon: 0, sGgr: 0, cTurn: 0, cWin: 0, cBon: 0, cGgr: 0 });
+      const o = out[id] || (out[id] = { sTurn: 0, sWin: 0, sBon: 0, sGgr: 0, cTurn: 0, cWin: 0, cBon: 0, cGgr: 0, cBuy: 0, pBuy: 0, pGgr: 0, vTurn: 0, vGgr: 0 });
       const k = isSport(x.piattaforma) ? 's' : 'c';
       const bet = eur(x.bet), won = eur(x.won), ref = eur(x.refund);
+      /* dettaglio per il MTD report: poker (dentro casino), virtuali (dentro sport), buy-in del casino */
+      if (isVirtual(x.piattaforma)) { o.vTurn += bet; o.vGgr += bet - won - ref; }
+      else if (isPoker(x.piattaforma)) { o.pBuy += eur(x.BUY_IN); o.pGgr += bet - won - ref; }
+      else if (k === 'c') o.cBuy += eur(x.BUY_IN);
       o[k + 'Turn'] += bet; o[k + 'Win'] += won; o[k + 'Bon'] += eur(x.bet_bonus); o[k + 'Ggr'] += bet - won - ref;
       if (x.nick) nick[id] = String(x.nick);
       if (x.data_creazione) reg[id] = isoOf(String(x.data_creazione).slice(0, 8));
@@ -380,7 +386,29 @@ async function computeFigures(s, ids, labels, oldMeta, log, what) {
     ids.forEach((id) => { const D = mv[id] || {}; Object.keys(D).forEach((k) => { if (k >= b.from && k <= b.to && (D[k][0] || D[k][1])) (daily[id] || (daily[id] = {}))[k.slice(8, 10)] = [r2(D[k][0]), r2(D[k][1])]; }); });
     return { snap: { reportDate: today, period: p, partialTo: b.partialTo, source: 'webanagrafica', rows, daily, dailyTo: b.to }, nGames: Object.keys(G.rows).length, partialTo: b.partialTo };
   }
-  return { today, yesterday, cur, lt, dep, info, since, byMonth, snapOf };
+  return { today, yesterday, cur, lt, dep, info, since, byMonth, mv, snapOf };
+}
+
+/* ── MTD REPORT (sotto-scheda della sezione VIP) ──
+   operatorData/<uid>_vip_mtd = {asOf, ids: JSON [id…], months: {YYYY-MM: JSON {id: [depositi, prelievi, giocato sport, GGR sport, bonus sport,
+   buy-in casino, GGR casino, bonus casino, buy-in poker, GGR poker, giocato virtuali, GGR virtuali]}}}
+   Sport senza virtuali e casino senza poker; i bonus di virtuali e poker restano in sport e casino.
+   Nessuna ricerca in più: usa i mesi e i movimenti già scaricati per il lifetime. Testo JSON per il limite di voci d'indice di Firestore. */
+const MTD_MONTHS = 24;
+function buildVipMtd(ids, F) {
+  const months = {};
+  Object.keys(F.byMonth).sort().slice(-MTD_MONTHS).forEach((p) => {
+    const b = monthBounds(p, F.yesterday); const out = {};
+    ids.forEach((id) => {
+      const g = F.byMonth[p].rows[id] || {}; const D = F.mv[id] || {};
+      let d = 0, w = 0; Object.keys(D).forEach((k) => { if (k >= b.from && k <= b.to) { d += D[k][0]; w += D[k][1]; } });
+      const n = (k) => g[k] || 0;
+      const a = [d, w, n('sTurn') - n('vTurn'), n('sGgr') - n('vGgr'), n('sBon'), n('cBuy'), n('cGgr') - n('pGgr'), n('cBon'), n('pBuy'), n('pGgr'), n('vTurn'), n('vGgr')].map(r2);
+      if (a.some((v) => v !== 0)) out[id] = a;
+    });
+    months[p] = JSON.stringify(out);
+  });
+  return months;
 }
 
 /* ── GIOCO RESPONSABILE: giocate giornaliere dei VIP ──
@@ -451,6 +479,11 @@ async function syncVipFigures(s, uid, ids, labels, oldMeta, log) {
   const all = new Set(((idx.exists && idx.data().periods) || []).concat(Object.keys(snaps)));
   await idxRef.set({ userId: uid, kind: 'vip-index', periods: [...all].sort(), updatedAt: new Date().toISOString() });
   await col.doc(uid + '_vip_meta').update({ 'meta.asOf': yesterday, 'meta.lt': lt, 'meta.dep': { asOf: yesterday, since: since || MOV_HISTORY_FROM, rows: dep }, 'meta.info': info });
+  try { /* un errore qui non deve fermare il resto della sincronizzazione */
+    const months = buildVipMtd(ids, F);
+    await col.doc(uid + '_vip_mtd').set({ userId: uid, kind: 'vip-mtd', asOf: yesterday, ids: JSON.stringify(ids), months, updatedAt: new Date().toISOString() });
+    log.push('MTD report VIP: ' + Object.keys(months).length + ' mesi');
+  } catch (e) { log.push('MTD report VIP: ' + e.message); }
   return { periods: Object.keys(snaps), asOf: yesterday };
 }
 function addDays(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
@@ -1008,4 +1041,4 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
 });
 
 /* solo per le prove locali (node), mai in produzione */
-if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { syncVipFigures, syncAffiliates, runStat };
+if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { buildVipMtd, vipGames, syncVipFigures, syncAffiliates, runStat };
