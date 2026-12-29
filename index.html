@@ -6768,7 +6768,7 @@ function vipChurnRender(){
   const M=R.M; const pct=function(v){ return Math.round(v*100)+'%'; };
   const chip=vipBarChip;
   const hdr=vipBar({open:vipChurnOpen2, fn:'vipChurnToggle', title:'🔮 PREVISIONE CHURN',
-    chips:chip('Alto rischio '+hi.length,'#f87171')+chip('Medio '+mid.length,'#fbbf24')+chip('NGR mensile a rischio '+fe(atRisk),'#fb923c'),
+    chips:chip(tL('Alto rischio ','High risk ')+hi.length,'#f87171')+chip(tL('Medio ','Medium ')+mid.length,'#fbbf24')+chip('NGR mensile a rischio '+fe(atRisk),'#fb923c'),
     btns:'<button type="button" class="header-btn" id="vip-churn-xlsx" onclick="vipChurnExport()" title="'+tL('Scarica la previsione churn in Excel','Download the churn forecast as Excel')+'">⬇ Excel</button>',
     desc:'Probabilità che un VIP attivo smetta di depositare il prossimo mese · modello addestrato su '+fn(M.nTrain)+' casi ('+ml(M.ps[0])+'–'+ml(M.ps[M.T-2])+'), churn medio '+pct(M.base)+(M.auc!==null?' · affidabilità (AUC su '+ml(M.testMonth)+'): <b>'+M.auc.toFixed(2)+'</b>':'')});
   if(!vipChurnOpen2){ el.innerHTML=vipBarCard('#f97316',hdr); return; }
