@@ -211,7 +211,7 @@ function bdFromRow(o) { for (const k of Object.keys(o || {})) if (BD_KEY.test(k)
 let bdKeysLogged = false;
 
 async function fetchConsents(s, ids, log) {
-  const rows = {}; let err = 0, seq = Date.now();
+  const rows = {}; const acc = {}; let err = 0, seq = Date.now();
   await pool(ids, 4, async (id) => {
     try {
       const ts = String(seq++);
@@ -225,10 +225,10 @@ async function fetchConsents(s, ids, log) {
       const bd = bdFromRow(o); if (bd) r.bd = bd;
       const by = byFromRow(o); if (by && by > 1900 && by <= new Date().getUTCFullYear() - 18) r.by = by;
       else if (log && !bdKeysLogged) { bdKeysLogged = true; log.push('compleanno: campo non trovato nella scheda conto (campi: ' + Object.keys(o).filter((k) => /dat|nasc|birth/i.test(k)).join(', ') + ')'); }
-      rows[id] = r;
+      rows[id] = r; acc[id] = { st: +o.statoConto || 0, nick: String(o.nick || '') };
     } catch (e) { err++; }
   });
-  return { rows, err };
+  return { rows, err, acc };
 }
 
 /* ── statistiche di webanagrafica: la ricerca parte con get…, il risultato arriva con load… quando è pronto ── */
@@ -593,7 +593,7 @@ async function syncShared(uid, log) {
 /* ── elenco VIP: conti con etichetta VIP in webanagrafica ──
    aggiunge i nuovi, aggiorna le etichette cambiate, toglie chi non ha più un'etichetta VIP
    (i suoi dati storici restano nei mesi già salvati) */
-async function syncLabels(s, metaRef, labels, log) {
+async function fetchLabelRows(s) {
   const ts = String(Date.now());
   await s.api('api/puntivendita/getEtichetteMultiTimer', { timestamp: ts, v_etichette: Object.keys(VIP_LABEL_IDS).concat([EX_VIP_LABEL_ID]).join(','), criterio: 1, id_conto_partner: 0, da_data: '', a_data: '', id_stato_conto: -1, tipo: 'a' });
   const t0 = Date.now(); let rows = null;
@@ -604,6 +604,10 @@ async function syncLabels(s, metaRef, labels, log) {
     await new Promise((ok) => setTimeout(ok, 2000));
   }
   if (!rows) throw new Error('elenco etichette non ricevuto');
+  return rows;
+}
+async function syncLabels(s, metaRef, labels, log) {
+  const rows = await fetchLabelRows(s);
   const next = {}; const exVip = []; const bdays = {};
   rows.forEach((x) => {
     const id = String(x.id_conto || ''); if (!id) return;
@@ -634,7 +638,51 @@ async function syncLabels(s, metaRef, labels, log) {
   if (!pm.labelLogSince) upd['meta.labelLogSince'] = today;
   if (Object.keys(upd).length) await metaRef.update(upd);
   log.push('etichette: ' + n + ' VIP (+' + added.length + ' nuovi, −' + removed.length + ' tolti, ' + changed.length + ' cambiati)');
-  return { labels: next, added, removed, changed, exVip, bdays };
+  return { labels: next, added, removed, changed, exVip, bdays, rows };
+}
+
+/* ── AUTOESCLUSI E CONTI CHIUSI (scheda VIP) ──
+   VIP ed EX VIP: stato del conto e autoesclusione dall'elenco etichette. Watchlist: chi risulta chiuso, escluso o
+   autoescluso resta in elenco anche dopo l'uscita dalla watchlist (stato riletto ogni giorno dalla scheda conto).
+   Documento: operatorData/<uid>_vip_closed, righe in testo JSON (limite delle voci d'indice di Firestore).
+   Stati di webanagrafica: 2 attivo, 3 chiuso, 6 sospeso, 9 esclusione. */
+const ST_CLOSED = [3, 9];
+async function syncClosed(s, uid, labels, labelRows, log) {
+  const { today, yesterday } = romeDates(); const col = fs.collection('operatorData');
+  const ref = col.doc(uid + '_vip_closed'); const pd = await ref.get(); const prev = {};
+  if (pd.exists) JSON.parse(pd.data().rows || '[]').forEach((r) => { prev[r.id] = r; });
+  const metaD = await col.doc(uid + '_vip_meta').get(); const vipCons = ((((metaD.exists && metaD.data().meta) || {}).cons || {}).rows) || {};
+  const watchD = await col.doc(uid + '_vip_watch').get(); const wRows = (watchD.exists && watchD.data().rows) || [];
+  const isSe = (c) => !!(c && (c.tr || (c.se && c.se.length)));
+  const cand = {};
+  labelRows.forEach((x) => { const id = String(x.id_conto || ''); if (!id) return;
+    const ex = !labels[id]; if (ex && !String(x.v_etichette || '').split(',').map((v) => v.trim()).includes(String(EX_VIP_LABEL_ID))) return;
+    cand[id] = { id, nick: String(x.nick || ''), src: ex ? 'EX VIP' : 'VIP', lab: ex ? '' : labels[id], st: +x.id_stato_conto || 0, tr: +x.is_autoescluso_trasversale || 0, se: (vipCons[id] && vipCons[id].se) || [] }; });
+  /* scheda conto: EX VIP (autoesclusione per prodotto) e conti della watchlist da ricontrollare */
+  const wIds = wRows.filter((r) => /^(CHIUSO|ESCLUSIONE)$/.test(r.stato || '') || isSe(r.cons)).map((r) => String(r.id)).concat(Object.keys(prev).filter((id) => prev[id].src === 'WATCH')).filter((id) => !cand[id]);
+  const read = Array.from(new Set(Object.keys(cand).filter((id) => cand[id].src === 'EX VIP').concat(wIds)));
+  const C = read.length ? await fetchConsents(s, read, log) : { rows: {}, acc: {}, err: 0 };
+  read.forEach((id) => { const c = C.rows[id], a = C.acc[id];
+    if (!c) { if (!cand[id] && prev[id]) cand[id] = { ...prev[id] }; return; } /* scheda non letta: resta il dato di ieri */
+    if (cand[id]) { cand[id].se = c.se || []; cand[id].tr = c.tr || cand[id].tr; }
+    else cand[id] = { id, nick: a.nick, src: 'WATCH', lab: '', st: a.st, tr: c.tr, se: c.se || [] }; });
+  const rows = Object.values(cand).filter((r) => ST_CLOSED.includes(r.st) || isSe(r)); const ids = rows.map((r) => r.id);
+  /* date dell'autoesclusione e movimenti (ultimo deposito, totali) */
+  let dates = {}; let mv = {};
+  const seIds = rows.filter(isSe).map((r) => r.id);
+  if (seIds.length) { try { dates = (await fetchSelfExclDates(s, seIds, log)).rows; } catch (e) { log.push('conti chiusi, date: ' + e.message); } }
+  if (ids.length) { try { mv = await vipMoves(s, ids, '2010-01-01', yesterday); } catch (e) { log.push('conti chiusi, movimenti: ' + e.message); mv = null; } }
+  const kind = (r) => (ST_CLOSED.includes(r.st) ? String(r.st) : (r.tr ? 'tr' : 'se'));
+  rows.forEach((r) => { const p = prev[r.id], d = dates[r.id] || (p && isSe(r) ? { da: p.da, a: p.a } : {});
+    r.da = d.da || ''; r.a = d.a || '';
+    if (mv) { const days = Object.entries(mv[r.id] || {}); r.dep = r2(days.reduce((t, [, v]) => t + v[0], 0)); r.wd = r2(days.reduce((t, [, v]) => t + v[1], 0)); r.last = days.filter(([, v]) => v[0] > 0).map(([k]) => k).sort().pop() || ''; }
+    else if (p) { r.dep = p.dep; r.wd = p.wd; r.last = p.last; }
+    /* primo giorno in cui la sync vede questo stato; vuoto per chi c'era già alla prima lettura */
+    r.since = !pd.exists ? '' : (p && kind(p) === kind(r) ? p.since || '' : today); });
+  await ref.set({ userId: uid, kind: 'vip-closed', asOf: today, first: pd.exists ? pd.data().first : today, n: rows.length, rows: JSON.stringify(rows), updatedAt: new Date().toISOString() });
+  const n = (f) => rows.filter(f).length;
+  log.push('autoesclusi e conti chiusi: ' + rows.length + ' (' + n((r) => r.st === 3) + ' chiusi, ' + n((r) => r.st === 9) + ' esclusi, ' + n(isSe) + ' autoesclusi)' + (C.err ? ', ' + C.err + ' schede non lette' : ''));
+  return { n: rows.length };
 }
 
 /* ── WATCHLIST: conti NON etichettati VIP (né EX VIP), esclusa la rete PVR, che ieri hanno depositato almeno 300 €
@@ -796,7 +844,7 @@ async function runSync(trigger) {
     const metaRef = fs.collection('operatorData').doc(uid + '_vip_meta');
     const snap = await metaRef.get();
     const meta = (snap.exists && snap.data().meta) || {};
-    let labels = meta.labels || {}; let exVip = []; let labBd = {};
+    let labels = meta.labels || {}; let exVip = []; let labBd = {}; let labRows = null;
     ids = Object.keys(labels);
     if (!ids.length) throw new Error('Nessun VIP in vipMeta.labels');
     s = await login(log);
@@ -804,7 +852,7 @@ async function runSync(trigger) {
     /* 0. elenco VIP dalle etichette di webanagrafica (prima di tutto, così i nuovi VIP hanno subito i dati) */
     try {
       const lab = await syncLabels(s, metaRef, labels, log);
-      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels; exVip = lab.exVip || []; labBd = lab.bdays || {};
+      labels = lab.labels; ids = Object.keys(labels); meta.labels = labels; exVip = lab.exVip || []; labBd = lab.bdays || {}; labRows = lab.rows;
       parts.etichette = { ok: true, added: lab.added, removed: lab.removed, changed: lab.changed };
     } catch (e) { parts.etichette = { ok: false, error: String(e.message || e) }; errors.push('etichette: ' + parts.etichette.error); }
 
@@ -827,6 +875,12 @@ async function runSync(trigger) {
         if (seIds.length) await metaRef.update({ 'meta.seDates': await fetchSelfExclDates(s, seIds, log) });
       } catch (e) { log.push('date autoesclusione: ' + e.message); }
     } catch (e) { parts.anagrafica = { ok: false, error: String(e.message || e) }; errors.push('limiti/consensi: ' + parts.anagrafica.error); }
+
+    /* 1b. Autoesclusi e conti chiusi (serve l'elenco etichette) */
+    if (labRows) {
+      try { parts.closed = { ok: true, ...(await syncClosed(s, uid, labels, labRows, log)) }; }
+      catch (e) { logger.error('closed accounts', e); parts.closed = { ok: false, error: String(e.message || e) }; errors.push('autoesclusi e conti chiusi: ' + parts.closed.error); }
+    }
 
     /* 2. VIP: mese, lifetime, movimenti giornalieri */
     try { parts.vip = { ok: true, ...(await syncVipFigures(s, uid, ids, labels, meta, log)) }; }
@@ -902,6 +956,19 @@ exports.waDirectSync = onCall({ ...OPTS, timeoutSeconds: 900 }, async (req) => {
   const log = []; let s = null;
   try { s = await login(log); return { ok: true, ...(await DIRECT.syncDirect(s, ADMIN_UID.value(), log, { budgetMs: 600000 })), log }; }
   catch (e) { logger.error('direct', e); return { ok: false, error: String(e.message || e), log }; }
+  finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
+});
+
+/* Autoesclusi e conti chiusi: aggiornamento del solo elenco. Solo l'amministratore. */
+exports.waClosedSync = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
+  if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
+  const uid = ADMIN_UID.value(); const log = []; let s = null;
+  try {
+    const meta = await fs.collection('operatorData').doc(uid + '_vip_meta').get();
+    const labels = (meta.exists && meta.data().meta && meta.data().meta.labels) || {};
+    s = await login(log);
+    return { ok: true, ...(await syncClosed(s, uid, labels, await fetchLabelRows(s), log)), log };
+  } catch (e) { logger.error('closed accounts', e); return { ok: false, error: String(e.message || e), log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
 
@@ -1041,4 +1108,4 @@ exports.waProbe = onCall({ ...OPTS, timeoutSeconds: 540 }, async (req) => {
 });
 
 /* solo per le prove locali (node), mai in produzione */
-if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { buildVipMtd, vipGames, syncVipFigures, syncAffiliates, runStat };
+if (process.env.WA_LOCAL_TEST === '1') module.exports._test = { buildVipMtd, vipGames, syncVipFigures, syncAffiliates, runStat, syncClosed, syncLabels, fetchLabelRows };
