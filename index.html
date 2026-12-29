@@ -90,6 +90,19 @@ header{background:var(--navy);border-bottom:1px solid var(--border);padding:0 24
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .header-btn{background:transparent;border:1px solid var(--border2);color:var(--text);font-size:12px;font-weight:500;padding:6px 14px;border-radius:6px;cursor:pointer;font-family:'Inter',sans-serif;display:flex;align-items:center;gap:5px;transition:all .15s}
 .header-btn:hover{background:rgba(255,255,255,.06)}
+/* barre dei riquadri VIP: stessa altezza e stesse colonne per tutte */
+.vbar-card{border:1px solid var(--border);border-left:3px solid var(--vc);border-radius:4px;background:var(--navy2);overflow:hidden}
+.vbar{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 8px 4px 12px;cursor:pointer;user-select:none}
+.vbar:hover{background:rgba(148,163,184,.06)}
+.vbar-a{font-size:9px;color:var(--vc);width:10px;flex:none}
+.vbar-t{font-size:12px;font-weight:700;letter-spacing:.03em;width:276px;flex:none;white-space:nowrap}
+.vbar-m{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
+.vbar-i{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text3);margin-left:4px}
+.vbar-c{flex:none;padding:2px 7px;border-radius:3px;font-size:11px;font-weight:600;border:1px solid currentColor}
+.vbar .header-btn{flex:none;padding:3px 10px;font-size:11px;border-radius:3px;justify-content:center;white-space:nowrap}
+.vbar .vbar-o{min-width:74px}
+.vbar-d{padding:8px 16px;font-size:11px;color:var(--text3);border-top:1px solid var(--border)}
+@media(max-width:820px){.vbar{flex-wrap:wrap}.vbar-t{width:auto;flex:1;white-space:normal}.vbar-m{order:9;flex-basis:100%;flex-wrap:wrap}.vbar-i{flex-basis:100%;margin-left:0;white-space:normal}}
 
 /* TABS */
 .tabs{background:var(--navy);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;transition:background .25s}
@@ -1016,11 +1029,11 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
       <div id="vip-info" style="font-size:11px;color:var(--text3);margin-top:10px"></div>
       <div id="vip-wa" style="font-size:11px;color:var(--text3);margin-top:6px"></div>
     </div>
-    <div id="vip-ai" style="margin-bottom:16px"></div>
-    <div id="vip-bday" style="margin-bottom:16px"></div>
-    <div id="vip-newlab" style="margin-bottom:16px"></div>
-    <div id="vip-churnpred" style="margin-bottom:16px"></div>
-    <div id="vip-closed" style="margin-bottom:16px"></div>
+    <div id="vip-ai" style="margin-bottom:6px"></div>
+    <div id="vip-bday" style="margin-bottom:6px"></div>
+    <div id="vip-newlab" style="margin-bottom:6px"></div>
+    <div id="vip-churnpred" style="margin-bottom:6px"></div>
+    <div id="vip-closed" style="margin-bottom:6px"></div>
     <div id="vip-cmp" style="margin-bottom:16px"></div>
     <div id="kpi-vip" class="kpi-grid"></div>
     <div id="vip-insights"></div>
@@ -6587,6 +6600,15 @@ function vipChurnScore(){
   out.sort(function(a,b){ return b.p-a.p; });
   return {M:M, rows:out};
 }
+/* barra comune dei riquadri VIP: {col, open, fn (apri/chiudi), title, chips, info, btns, desc (riga sotto, solo se aperto)} */
+function vipBar(o){
+  return '<div class="vbar" onclick="if(event.target.closest(\'button,select\'))return;'+o.fn+'()"><span class="vbar-a">'+(o.open?'▼':'▶')+'</span><span class="vbar-t">'+o.title+'</span>'+
+    '<div class="vbar-m">'+(o.chips||'')+'<span class="vbar-i">'+(o.info||'')+'</span></div>'+(o.btns||'')+
+    '<button type="button" class="header-btn vbar-o" onclick="'+o.fn+'()">'+(o.open?tL('Chiudi','Close'):tL('Apri','Open'))+'</button></div>'+
+    (o.open&&o.desc?'<div class="vbar-d">'+o.desc+'</div>':'');
+}
+function vipBarChip(t,col,tip){ return '<span class="vbar-c"'+(tip?' title="'+tip+'"':'')+' style="color:'+(col||'var(--text3)')+'">'+t+'</span>'; }
+function vipBarCard(col,html){ return '<div class="vbar-card" style="--vc:'+col+'">'+html+'</div>'; }
 function tAuto(x){ return currentLang==='en'?autoEn(x):x; }
 function vipChurnAct(r){ return r.p>=0.6 ? (r.ngr>500?'Chiamata del VIP manager entro 48 ore':'Contatto personale questa settimana') : 'Monitorare; messaggio di servizio se non deposita entro 7 giorni'; }
 /* foglio Excel da un elenco di colonne [titolo, tipo (s testo, n numero, e euro, p percentuale, d data), funzione, larghezza] */
@@ -6702,12 +6724,10 @@ function vipClosedRender(){
   vipClosedLoad();
   if(!vipMeta||!vipMeta.labels){ el.innerHTML=''; return; }
   const A=vipClosedList(), n=function(t){ return A.filter(function(r){ return r.t===t; }).length; };
-  const chip=function(t,k){ const c=VIP_CL_T[k][2]; return '<span style="padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid '+c+';color:'+c+'">'+t+' '+n(k)+'</span>'; };
-  const btn='class="header-btn" style="padding:4px 12px;font-size:11px;border-color:#ef4444"';
-  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipClosedToggle()" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(239,68,68,.13),rgba(239,68,68,.03))">'+
-    '<span style="font-size:11px;color:#fca5a5;display:inline-block;transform:rotate('+(vipClosedOpen?'90':'0')+'deg)">▶</span><span style="font-size:13px;font-weight:800;letter-spacing:.06em">⛔ '+tL('AUTOESCLUSI E CONTI CHIUSI','SELF-EXCLUDED AND CLOSED ACCOUNTS')+'</span>'+
-    chip(tL('Autoesclusi','Self-excluded'),'self')+(n('part')?chip(tL('Alcuni prodotti','Some products'),'part'):'')+chip(tL('Chiusi','Closed'),'closed')+chip(tL('Esclusi','Excluded'),'excl')+'<span style="flex:1"></span>'+
-    '<button type="button" '+btn+' onclick="vipClosedExport()">'+tL('⬇ Scarica Excel','⬇ Download Excel')+'</button><button type="button" '+btn+' onclick="vipClosedToggle()">'+(vipClosedOpen?tL('Chiudi ▲','Close ▲'):tL('Apri ▼','Open ▼'))+'</button></div>';
+  const chip=function(t,k){ return vipBarChip(t+' '+n(k), VIP_CL_T[k][2]==='#ef4444'?'#f87171':VIP_CL_T[k][2]); };
+  const hdr=vipBar({open:vipClosedOpen, fn:'vipClosedToggle', title:'⛔ '+tL('AUTOESCLUSI E CONTI CHIUSI','SELF-EXCLUDED AND CLOSED ACCOUNTS'),
+    chips:chip(tL('Autoesclusi','Self-excluded'),'self')+(n('part')?chip(tL('Alcuni prodotti','Some products'),'part'):'')+chip(tL('Chiusi','Closed'),'closed')+chip(tL('Esclusi','Excluded'),'excl'),
+    btns:'<button type="button" class="header-btn" onclick="vipClosedExport()" title="'+tL('Scarica l’elenco in Excel','Download the list as Excel')+'">⬇ Excel</button>'});
   let body='';
   if(vipClosedOpen){
     const F=vipClosedF, opt=function(v,t,cur){ return '<option value="'+v+'"'+(cur===v?' selected':'')+'>'+t+'</option>'; };
@@ -6721,7 +6741,7 @@ function vipClosedRender(){
       (vipClosedDoc?tL('Aggiornato al ','Updated on ')+drFmt(vipClosedDoc.asOf)+tL(' (ogni giorno alle 5:00). "Rilevato il" = primo giorno in cui l\'aggiornamento ha visto lo stato; vuoto se c\'era già il ',' (every day at 5:00). "Detected on" = first day the update saw the status; blank if already there on ')+drFmt(vipClosedDoc.first)+'.'
         :'<b style="color:#f59e0b">'+tL('Mancano ancora gli EX VIP e i VIP con conto chiuso: arrivano con il prossimo aggiornamento delle 5:00.','EX VIPs and VIPs with a closed account are still missing: they arrive with the next 5:00 update.')+'</b>')+'</div></div>';
   }
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(239,68,68,.4);border-left:4px solid #ef4444">'+hdr+body+'</div>';
+  el.innerHTML=vipBarCard('#ef4444',hdr+body);
   vipClosedTable();
 }
 function vipClosedExport(){
@@ -6746,15 +6766,12 @@ function vipChurnRender(){
   const hi=R.rows.filter(function(r){ return r.p>=0.6; }), mid=R.rows.filter(function(r){ return r.p>=0.35 && r.p<0.6; });
   const atRisk=hi.reduce(function(s,r){ return s+Math.max(0,r.ngr); },0);
   const M=R.M; const pct=function(v){ return Math.round(v*100)+'%'; };
-  const chip=function(t,col){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+col+';color:'+col+'">'+t+'</span>'; };
-  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipChurnToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(249,115,22,.14),rgba(239,68,68,.05))">'+
-    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(249,115,22,.25);color:#fed7aa;font-size:13px;transition:transform .15s;transform:rotate('+(vipChurnOpen2?'90':'0')+'deg)">▶</div>'+
-    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🔮 PREVISIONE CHURN</div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Probabilità che un VIP attivo smetta di depositare il prossimo mese · modello addestrato su '+fn(M.nTrain)+' casi ('+ml(M.ps[0])+'–'+ml(M.ps[M.T-2])+'), churn medio '+pct(M.base)+(M.auc!==null?' · affidabilità (AUC su '+ml(M.testMonth)+'): <b>'+M.auc.toFixed(2)+'</b>':'')+'</div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chip('🔴 Alto rischio '+hi.length,'#ef4444')+chip('🟠 Medio '+mid.length,'#f59e0b')+chip('NGR mensile a rischio '+fe(atRisk),'#f97316')+'</div></div>'+
-    '<button type="button" class="header-btn" id="vip-churn-xlsx" onclick="vipChurnExport()" title="'+tL('Scarica la previsione churn in Excel','Download the churn forecast as Excel')+'" style="border-color:#f97316;padding:8px 14px">'+tL('⬇ Scarica Excel','⬇ Download Excel')+'</button>'+
-    '<button type="button" class="header-btn" onclick="vipChurnToggle()" style="border-color:#f97316;font-weight:700;padding:8px 16px;background:rgba(249,115,22,.15)">'+(vipChurnOpen2?'Chiudi ▲':'Apri la previsione ▼')+'</button></div>';
-  if(!vipChurnOpen2){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(249,115,22,.45);border-left:4px solid #f97316">'+hdr+'</div>'; return; }
+  const chip=vipBarChip;
+  const hdr=vipBar({open:vipChurnOpen2, fn:'vipChurnToggle', title:'🔮 PREVISIONE CHURN',
+    chips:chip('Alto rischio '+hi.length,'#f87171')+chip('Medio '+mid.length,'#fbbf24')+chip('NGR mensile a rischio '+fe(atRisk),'#fb923c'),
+    btns:'<button type="button" class="header-btn" id="vip-churn-xlsx" onclick="vipChurnExport()" title="'+tL('Scarica la previsione churn in Excel','Download the churn forecast as Excel')+'">⬇ Excel</button>',
+    desc:'Probabilità che un VIP attivo smetta di depositare il prossimo mese · modello addestrato su '+fn(M.nTrain)+' casi ('+ml(M.ps[0])+'–'+ml(M.ps[M.T-2])+'), churn medio '+pct(M.base)+(M.auc!==null?' · affidabilità (AUC su '+ml(M.testMonth)+'): <b>'+M.auc.toFixed(2)+'</b>':'')});
+  if(!vipChurnOpen2){ el.innerHTML=vipBarCard('#f97316',hdr); return; }
   const list=R.rows.filter(function(r){ return r.p>=0.35; }).sort(function(a,b){ return (b.p>=0.6)-(a.p>=0.6) || b.risk-a.risk; }).slice(0,40);
   const imp=M.w.map(function(v,j){ return {f:VIP_CH_TXT[VIP_CH_F[j]], v:v}; }).filter(function(x){ return x.v>0; }).sort(function(a,b){ return b.v-a.v; }).slice(0,4).map(function(x){ return x.f; });
   const tbl='<div style="overflow:auto;max-height:520px"><table style="width:100%;font-size:12.5px"><thead><tr><th>VIP</th><th class="th-num">Rischio</th><th>Segnali</th><th class="th-num">NGR medio/mese</th><th class="th-num">Gg senza dep.</th><th>Azione suggerita</th></tr></thead><tbody>'+
@@ -6768,7 +6785,7 @@ function vipChurnRender(){
         '<td class="td-num">'+(r.days===null?'—':r.days)+'</td>'+
         '<td style="font-size:11.5px">'+act+(r.mkt===false?' <span style="color:var(--text3)">(nessun consenso marketing: solo contatto di servizio)</span>':'')+'</td></tr>'; }).join('')
       :'<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:16px">Nessun VIP con rischio medio o alto.</td></tr>')+'</tbody></table></div>';
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(249,115,22,.45);border-left:4px solid #f97316">'+hdr+
+  el.innerHTML='<div class="vbar-card" style="--vc:#f97316">'+hdr+
     '<div style="padding:12px 18px 16px;border-top:1px solid var(--border)">'+
       '<div style="font-size:11.5px;color:var(--text3);margin-bottom:10px">Segnali che oggi pesano di più nel modello: <b style="color:var(--text)">'+imp.join(' · ')+'</b>. Esclusi gli autoesclusi e i VIP già fermi da oltre un mese. Clic su un VIP per la scheda completa. È una stima statistica: va usata per decidere chi contattare prima, non come certezza.</div>'+tbl+'</div></div>';
 }
@@ -6811,14 +6828,10 @@ function vipNewRender(){
   const A=vipNewMode==='day'?D:M;
   const nickH=function(x){ return '<span class="aff-code" style="color:var(--sky)">'+vipEsc(x.nick||('#'+x.id))+'</span>'; };
   const what=function(x){ return x.from ? '<span style="color:#fbbf24">'+tL('cambio','change')+'</span> <span style="color:var(--text3)">'+vipEsc(x.from)+' →</span> '+vipEsc(x.to) : '<span style="color:#4ade80">'+tL('nuovo','new')+'</span> '+vipEsc(x.to); };
-  const chip=function(t,n,col){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+'">'+t+' '+n+'</span>'; };
-  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipNewToggle()" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(74,222,128,.13),rgba(74,222,128,.03))">'+
-    '<span style="font-size:11px;color:#86efac;display:inline-block;transition:transform .15s;transform:rotate('+(vipNewOpen?'90':'0')+'deg)">▶</span>'+
-    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🏷️ '+tL('NUOVI VIP','NEW VIPs')+'</span>'+
-    chip(tL('Oggi','Today'), D.list.length, '#4ade80')+chip((curM?tL('Mese','Month'):ml(period)), M.list.length, '#38bdf8')+
-    (M.removed?'<span style="font-size:11px;color:var(--text3)">'+tL('etichetta tolta nel mese: ','label removed this month: ')+M.removed+'</span>':'')+
-    '<span style="flex:1"></span>'+
-    '<button type="button" class="header-btn" onclick="vipNewToggle()" style="padding:4px 12px;font-size:11px;border-color:#4ade80">'+(vipNewOpen?tL('Chiudi ▲','Close ▲'):tL('Apri ▼','Open ▼'))+'</button></div>';
+  const chip=function(t,n,col){ return vipBarChip(t+' '+n, n?col:''); };
+  const hdr=vipBar({open:vipNewOpen, fn:'vipNewToggle', title:'🏷️ '+tL('NUOVI VIP','NEW VIPs'),
+    chips:chip(tL('Oggi','Today'), D.list.length, '#4ade80')+chip((curM?tL('Mese','Month'):ml(period)), M.list.length, '#38bdf8'),
+    info:M.removed?tL('etichetta tolta nel mese: ','label removed this month: ')+M.removed:''});
   let body='';
   if(vipNewOpen){
     const seg=function(m,t){ const on=vipNewMode===m; return '<button type="button" class="header-btn" onclick="vipNewSet(\''+m+'\')" style="padding:4px 12px;font-size:11px;'+(on?'border-color:#4ade80;background:rgba(74,222,128,.15);font-weight:700':'')+'">'+t+'</button>'; };
@@ -6837,7 +6850,7 @@ function vipNewRender(){
         (A.estimated?tL('Per il mese, i conti senza data sono ricavati confrontando l\'elenco VIP con quello del mese prima.','For the month, accounts without a date come from comparing the VIP list with the previous month.'):'')+
         ' '+tL('"Cambio" = etichetta cambiata (es. POTENTIAL → VIP). Clic su un conto per la scheda.','"Change" = label changed (e.g. POTENTIAL → VIP). Click an account for its card.')+'</div></div>';
   }
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(74,222,128,.4);border-left:4px solid #4ade80">'+hdr+body+'</div>';
+  el.innerHTML=vipBarCard('#4ade80',hdr+body);
 }
 
 /* ── Confronto periodi: coorte di VIP del mese base e cosa hanno fatto nel mese di confronto ──
@@ -6894,15 +6907,10 @@ function vipCmpRender(){
   const pctCol=function(v){ return v==null||!isFinite(v)?'':(v<0?'color:#f87171':'color:#4ade80'); };
   const neg=function(v){ return v<0?'color:#f87171':''; };
   const bL=ml(C.base)+(R.B.partialTo?' (1–'+R.B.partialTo+')':''), kL=ml(C.cmp)+(R.K.partialTo?' (1–'+R.K.partialTo+')':'');
-  const chip=function(t,n,col){ return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+'">'+t+' '+n+'</span>'; };
-  const hdr='<div onclick="if(event.target.closest(\'button,select\'))return;vipCmpToggle()" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(167,139,250,.14),rgba(167,139,250,.03))">'+
-    '<span style="font-size:11px;color:#c4b5fd;display:inline-block;transition:transform .15s;transform:rotate('+(vipCmpOpen?'90':'0')+'deg)">▶</span>'+
-    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🔁 '+tL('CONFRONTO PERIODI','PERIOD COMPARISON')+'</span>'+
-    '<span style="font-size:11px;color:var(--text3)">'+bL+' → '+kL+' · '+L.length+' VIP</span>'+
-    chip(tL('Depositato','Deposited'),cnt('dep'),'#4ade80')+chip(tL('Solo gioco','Played only'),cnt('play'),'#38bdf8')+chip(tL('Inattivi','Inactive'),cnt('idle'),'#f87171')+
-    (cnt('out')?chip(tL('Fuori elenco','Off list'),cnt('out'),'#a78bfa'):'')+
-    '<span style="flex:1"></span>'+
-    '<button type="button" class="header-btn" onclick="vipCmpToggle()" style="padding:4px 12px;font-size:11px;border-color:#a78bfa">'+(vipCmpOpen?tL('Chiudi ▲','Close ▲'):tL('Apri ▼','Open ▼'))+'</button></div>';
+  const chip=function(t,n,col){ return vipBarChip(t+' '+n, n?col:''); };
+  const hdr=vipBar({open:vipCmpOpen, fn:'vipCmpToggle', title:'🔁 '+tL('CONFRONTO PERIODI','PERIOD COMPARISON'),
+    chips:chip(tL('Depositato','Deposited'),cnt('dep'),'#4ade80')+chip(tL('Solo gioco','Played only'),cnt('play'),'#38bdf8')+chip(tL('Inattivi','Inactive'),cnt('idle'),'#f87171')+(cnt('out')?chip(tL('Fuori elenco','Off list'),cnt('out'),'#a78bfa'):''),
+    info:bL+' → '+kL+' · '+L.length+' VIP'});
   let body='';
   if(vipCmpOpen){
     const opt=function(arr,cur){ return arr.map(function(x){ return '<option value="'+vipEsc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+vipEsc(x[1])+'</option>'; }).join(''); };
@@ -6962,7 +6970,7 @@ function vipCmpRender(){
       '<div style="font-size:12px;font-weight:700;margin:4px 0 6px">'+tL('Per etichetta','By label')+'</div>'+labT+
       '<div style="font-size:12px;font-weight:700;margin:4px 0 6px">'+tL('Dettaglio per VIP','Detail by VIP')+'</div>'+detT+note+'</div>';
   }
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(167,139,250,.4);border-left:4px solid #a78bfa">'+hdr+body+'</div>';
+  el.innerHTML=vipBarCard('#a78bfa',hdr+body);
 }
 function vipCmpRowsOut(L,R){
   const b=ml(R.C.base), k=ml(R.C.cmp);
@@ -7045,12 +7053,9 @@ function vipBdayRender(){
   const nickH=function(r){ return '<span class="aff-code" style="color:'+(r.vip?'var(--sky)':'#a78bfa')+'">'+vipEsc(r.nick||('#'+r.id))+'</span>'; };
   const todayTxt = !B.withBd ? '<span style="color:var(--text3)">Le date arrivano con l\'aggiornamento automatico delle 5:00.</span>'
     : (today.length ? today.map(function(r){ return '🎉 '+nickH(r)+' <span style="font-size:10px;color:var(--text3)">'+vipEsc(r.label||'')+'</span>'; }).join(' &nbsp; ') : '<span style="color:var(--text3)">Nessun compleanno oggi.</span>');
-  const hdr='<div onclick="if(event.target.closest(\'button\'))return;vipBdayToggle()" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(244,114,182,.14),rgba(244,114,182,.03))">'+
-    '<span style="font-size:11px;color:#f9a8d4;display:inline-block;transition:transform .15s;transform:rotate('+(vipBdayOpen?'90':'0')+'deg)">▶</span>'+
-    '<span style="font-size:13px;font-weight:800;letter-spacing:.06em">🎂 COMPLEANNI</span>'+
-    '<span style="font-size:12px;flex:1;min-width:200px">'+todayTxt+'</span>'+
-    '<span style="font-size:11px;color:var(--text3)">prossimi 7 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0&&r.d<=7; }).length+'</b> · 30 giorni: <b style="color:var(--text)">'+R.filter(function(r){ return r.d>0; }).length+'</b></span>'+
-    '<button type="button" class="header-btn" onclick="vipBdayToggle()" style="padding:4px 12px;font-size:11px;border-color:#f472b6">'+(vipBdayOpen?'Chiudi ▲':'Apri ▼')+'</button></div>';
+  const hdr=vipBar({open:vipBdayOpen, fn:'vipBdayToggle', title:'🎂 COMPLEANNI',
+    chips:vipBarChip(tL('Oggi','Today')+' '+today.length, today.length?'#f472b6':'')+vipBarChip(tL('7 giorni','7 days')+' '+R.filter(function(r){ return r.d>0&&r.d<=7; }).length,'#94a3b8')+vipBarChip(tL('30 giorni','30 days')+' '+R.filter(function(r){ return r.d>0; }).length,'#94a3b8'),
+    info:today.length?today.map(nickH).join(' · '):todayTxt});
   let body='';
   if(vipBdayOpen){
     const RR=R.filter(function(r){ return r.d<=vipBdayDays; });
@@ -7065,7 +7070,7 @@ function vipBdayRender(){
         '</tbody></table></div>':'<div style="font-size:12px;color:var(--text3)">Nessun compleanno nei prossimi '+vipBdayDays+' giorni.</div>')+
       '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">VIP e conti in Watchlist · '+B.withBd+' VIP su '+B.n+' con data di nascita in webanagrafica · esclusi gli autoesclusi · si conserva solo giorno e mese. Clic su un VIP per la scheda.</div></div>';
   }
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(244,114,182,.45);border-left:4px solid #f472b6">'+hdr+body+'</div>';
+  el.innerHTML=vipBarCard('#f472b6',hdr+body);
 }
 
 function vipAiPeriod(){ return (typeof vipSub!=='undefined' && vipSub==='watch' && vipWatch) ? vipWatch.month : document.getElementById('vip-period').value; }
@@ -7106,18 +7111,15 @@ function vipAiRender(period){
       '<span style="flex:1"></span>'+(S.open?'<button type="button" class="header-btn" onclick="vipAiRun()" style="padding:3px 9px;font-size:11px">↻</button>':'')+
       '<button type="button" class="header-btn" onclick="vipAiToggle()" style="padding:3px 10px;font-size:11px;border-color:#818cf8">'+(S.open?'Chiudi ▲':'Apri ▼')+'</button></div>'
     :
-    '<div onclick="if(event.target.closest(\'button\'))return;vipAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
-    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(S.open?'90':'0')+'deg)">▶</div>'+
-    '<div style="flex:1;min-width:240px">'+
-      '<div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· VIP '+ml(R.period)+'</span></div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' VIP · '+
+    vipBar({open:S.open, fn:'vipAiToggle', title:'🧠 ANALISI DEL GIORNO',
+      chips:[['📉',R.decline.length,'#f87171','In forte calo'],['🚀',R.growth.length,'#38bdf8','In forte crescita'],['✂️',R.highM.length+R.highLt.length,'#fbbf24','Bonus troppo alti (mese + lifetime)'],['🎁',R.lowM.length+R.lowLt.length,'#4ade80','Bonus troppo bassi (mese + lifetime)'],['🚪',R.churn.length,'#fb923c','VIP di valore senza depositi'],['⛔',R.selfEx.length,'#f87171','⛔ Autoesclusi con attività nel mese']]
+        .map(function(c){ return vipBarChip(c[0]+' '+c[1], c[1]?c[2]:'', c[3]); }).join(''),
+      info:R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b>':'nessuna azione urgente',
+      btns:S.open?'<button type="button" class="header-btn" onclick="vipAiRun()" title="Ricalcola con i dati attuali">↻ Rianalizza</button>':'',
+      desc:'VIP '+ml(R.period)+' · '+R.n+' VIP · '+
         (R.early?'inizio mese (giorno '+R.day+' su '+R.nDays+'): crescita e calo su '+ml(R.lastC)+' + giorni di '+ml(R.period)+', a ritmo mensile':(R.partial?'mese parziale al giorno '+R.day+' su '+R.nDays+', valori proiettati a fine mese':'mese completo'))+
-        ' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'media lifetime')+'</div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'</div></div>'+
-    (S.open?'<button type="button" class="header-btn" onclick="vipAiRun()" title="Ricalcola con i dati attuali">↻ Rianalizza</button>':'')+
-    '<button type="button" class="header-btn" onclick="vipAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(S.open?'Chiudi ▲':'Apri l\'analisi ▼')+'</button>'+
-  '</div>';
-  if(!S.open){ el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+'</div>'; return; }
+        ' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'media lifetime')});
+  if(!S.open){ el.innerHTML=vipBarCard('#818cf8',hdr); return; }
   const counters=[['📉 In forte calo',R.decline.length,'#ef4444'],['🚀 In forte crescita',R.growth.length,'#38bdf8'],['✂️ Bonus alti (mese)',R.highM.length,'#ef4444'],['✂️ Bonus alti (LT)',R.highLt.length,'#f59e0b'],['🎁 Bonus bassi (mese)',R.lowM.length,'#22c55e'],['🎁 Bonus bassi (LT)',R.lowLt.length,'#22c55e'],['🚪 Valore senza depositi',R.churn.length,'#f97316'],['⛔ Autoesclusi attivi',R.selfEx.length,'#dc2626']]
     .map(function(c){ return '<div style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);min-width:120px"><div style="font-size:10px;color:var(--text3)">'+c[0]+'</div><div style="font-size:20px;font-weight:700;color:'+c[2]+'">'+c[1]+'</div></div>'; }).join('');
   const prio='<div class="chart-card" style="padding:14px 16px;margin-bottom:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">Su cosa intervenire oggi</div>'+
@@ -7154,7 +7156,7 @@ function vipAiRender(period){
     (hasKey ? '<button type="button" class="header-btn" onclick="vipAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>'
       : '<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
     '<div style="font-size:11px;color:var(--text3);margin-top:4px">'+(hasKey?'Invia ad Anthropic il riepilogo qui sopra (nickname, etichette e importi dei VIP segnalati) e restituisce un piano d\'azione ragionato.':'Facoltativo: con una chiave API Anthropic (salvata solo in questo browser) Claude commenta l\'analisi e propone un piano d\'azione.')+'</div>'+cBody+'</div>';
-  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+
+  el.innerHTML='<div class="vbar-card" style="--vc:#818cf8">'+hdr+
     '<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+counters+'</div>'+prio+grid+claude+'</div></div>';
 }
 
