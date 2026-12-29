@@ -79,7 +79,7 @@ const AFF_NETWORKS = { TANGO_PVR_NETWORK: 'TANGO_PVR_NETWORK', TANGO_WEB_NETWORK
 const AGG_CONTO_PIATTAFORMA = 21, AGG_PADRE_CATEGORIA = 24, AGG_MOV_CONTO_DATA = 3, AGG_MOV_CONTO = 1;
 const EX_VIP_LABEL_ID = 11; /* EX VIP: clienti VIP con conto chiuso o autoesclusi */
 /* watchlist: conti senza etichetta VIP con depositi rilevanti */
-const WATCH = { dep1: 300, avg: 100, keepAvg: 20 }; /* entra con ieri ≥ 300 € o media ≥ 100 €/g; resta finché la media giornaliera non scende sotto 20 € */
+const WATCH = { dep1: 300, avg: 150, keepGgr: 50 }; /* entra con depositi ieri ≥ 300 € o media ≥ 150 €/g; poi resta finché il GGR medio (sport + casino) è almeno 50 €/g */
 /* lo storico di webanagrafica (movimenti e giocate) parte da qui: prima non ci sono dati */
 const MOV_HISTORY_FROM = '2025-03-24';
 /* il lifetime delle giocate si calcola mese per mese da qui: una ricerca su tutto il periodo
@@ -686,7 +686,7 @@ async function syncClosed(s, uid, labels, labelRows, log) {
 }
 
 /* ── WATCHLIST: conti NON etichettati VIP (né EX VIP), esclusa la rete PVR, che ieri hanno depositato almeno 300 €
-   oppure hanno una media giornaliera di depositi nel mese (dal 1 a ieri) di almeno 100 € ── */
+   oppure hanno una media giornaliera di depositi nel mese (dal 1 a ieri) di almeno 150 € ── */
 async function syncWatchlist(s, uid, labels, exVip, log) {
   const { yesterday } = romeDates();
   const month = yesterday.slice(0, 7), from = month + '-01', days = +yesterday.slice(8, 10);
@@ -707,21 +707,19 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
   /* conti tolti a mano dalla watchlist (scheda Watchlist del Tracker): non rientrano più */
   const col = fs.collection('operatorData');
   const exclDoc = await col.doc(uid + '_vip_watch_excl').get(); const excl = (exclDoc.exists && exclDoc.data().ids) || {};
-  /* chi era già in lista resta finché la media giornaliera dei depositi non scende sotto 20 €.
-     Nei primi 6 giorni del mese la media del mese è troppo corta: si usa la media degli ultimi 30 giorni. */
+  /* chi era già in lista resta finché il GGR medio al giorno (sport + casino, dal 1 a ieri) è almeno 50 €.
+     Nei primi 6 giorni del mese il periodo è troppo corto: si usano gli ultimi 30 giorni. */
   const prevDoc = await col.doc(uid + '_vip_watch').get(); const prevRows = (prevDoc.exists && prevDoc.data().rows) || [];
   const prevIds = prevRows.map((r) => String(r.id)).filter((id) => !skip.has(id));
-  let keepAvg = (id) => (mtd[id] ? mtd[id].dep / days : 0);
-  if (days < 7 && prevIds.length) {
-    const d30 = new Date(yesterday + 'T12:00:00Z'); d30.setUTCDate(d30.getUTCDate() - 29);
-    const r30 = {}; (await runStat(s, 'movimenti', { da_data: ymd(d30.toISOString().slice(0, 10)), a_data: ymd(yesterday), aggregazione: AGG_MOV_CONTO, v_conti: prevIds.join(',') }, 180000))
-      .forEach((x) => { if (String(x.tipo) === '27') r30[String(x.id_conto)] = (r30[String(x.id_conto)] || 0) + eur(x.importo); });
-    keepAvg = (id) => (r30[id] || 0) / 30;
-  }
-  const kept = prevIds.filter((id) => !entry(id) && keepAvg(id) >= WATCH.keepAvg);
+  let keepFrom = from, keepDays = days;
+  if (days < 7) { const d30 = new Date(yesterday + 'T12:00:00Z'); d30.setUTCDate(d30.getUTCDate() - 29); keepFrom = d30.toISOString().slice(0, 10); keepDays = 30; }
+  /* se la ricerca fallisce si interrompe qui: l'elenco di ieri resta com'è, nessuno esce per errore */
+  const kg = prevIds.length ? (await vipGames(s, prevIds, keepFrom, yesterday)).rows : {};
+  const ggrDay = (id) => (kg[id] ? ((kg[id].sGgr || 0) + (kg[id].cGgr || 0)) / keepDays : 0);
+  const kept = prevIds.filter((id) => !entry(id) && ggrDay(id) >= WATCH.keepGgr);
   const prevById = {}; prevRows.forEach((r) => { prevById[String(r.id)] = r; });
   kept.forEach((id) => { if (!mtd[id]) { const p = prevById[id] || {}; mtd[id] = { dep: 0, wd: 0, n: 0, nick: p.nick || '', skin: p.skin || '', padre: p.padre || '', reg: p.reg || '', stato: p.stato || '' }; } });
-  const dropped = prevIds.filter((id) => !entry(id) && keepAvg(id) < WATCH.keepAvg).length;
+  const dropped = prevIds.filter((id) => !entry(id) && ggrDay(id) < WATCH.keepGgr).length;
   const ids = Array.from(new Set(Object.keys(mtd).filter((id) => entry(id)).concat(kept))).filter((id) => !isPvr(id) && !excl[id] && !skip.has(id));
   /* giocate del mese e consensi/autoesclusioni solo per i conti in watchlist */
   let games = { rows: {} }; let cons = { rows: {} };
@@ -752,12 +750,12 @@ async function syncWatchlist(s, uid, labels, exVip, log) {
     return r;
   }).sort((a, b) => b.depM - a.depM);
   await ref.set({ userId: uid, kind: 'vip-watch', asOf: yesterday, month, days, rules: WATCH, scanned: Object.keys(mtd).length, rows });
-  log.push('watchlist: ' + rows.length + ' conti (' + kept.length + ' restano con media ≥ ' + WATCH.keepAvg + ' €, ' + dropped + ' usciti sotto ' + WATCH.keepAvg + ' €, ' + Object.keys(excl).length + ' tolti a mano)');
+  log.push('watchlist: ' + rows.length + ' conti (' + kept.length + ' restano con GGR medio ≥ ' + WATCH.keepGgr + ' €/g, ' + dropped + ' usciti sotto ' + WATCH.keepGgr + ' €/g, ' + Object.keys(excl).length + ' tolti a mano)');
 
   /* stessi dati dei VIP: mesi (ultimi 12 + mese in corso), lifetime, depositi giornalieri, date, limiti, consensi.
      Documenti separati (_vipw_…) letti dalla scheda Watchlist del Tracker. */
   if (ids.length) {
-    const wl = {}; rows.forEach((r) => { wl[r.id] = r.why.length > 1 ? 'Ieri ≥ 300 € + media ≥ 100 €' : (r.why[0] === 'ieri' ? 'Ieri ≥ 300 €' : (r.why[0] === 'media' ? 'Media ≥ 100 €/giorno' : 'In lista (media ≥ 20 €/giorno)')); });
+    const wl = {}; rows.forEach((r) => { wl[r.id] = r.why.length > 1 ? `Ieri ≥ ${WATCH.dep1} € + media ≥ ${WATCH.avg} €` : (r.why[0] === 'ieri' ? `Ieri ≥ ${WATCH.dep1} €` : (r.why[0] === 'media' ? `Media ≥ ${WATCH.avg} €/giorno` : `In lista (GGR medio ≥ ${WATCH.keepGgr} €/giorno)`)); });
     const oldW = await col.doc(uid + '_vipw_meta').get(); const oldMeta = (oldW.exists && oldW.data().meta) || {};
     const F = await computeFigures(s, ids, wl, oldMeta, log, 'watchlist');
     let start = F.cur; for (let i = 0; i < 12; i++) start = prevPeriod(start);

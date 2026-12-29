@@ -7316,7 +7316,8 @@ async function waCall(name){
 
 /* ══ WATCHLIST: conti senza etichetta VIP (né EX VIP), esclusa la rete PVR, con depositi rilevanti ══
    Regole (funzione Firebase, ogni giorno alle 5:00): depositi di ieri ≥ 300 € oppure media giornaliera
-   dei depositi nel mese (dal 1 a ieri) ≥ 100 €.
+   dei depositi nel mese (dal 1 a ieri) ≥ 150 €; chi è già in lista resta con GGR medio ≥ 50 €/giorno.
+   Le soglie mostrate sono quelle salvate con i dati (vipWatch.rules).
    Per questi conti la funzione salva gli stessi dati dei VIP in documenti separati:
    _vipw_meta (lifetime, date, limiti, consensi), _vipw_index e _vipw_<periodo> (mesi, depositi giornalieri).
    La scheda Watchlist mostra la stessa pagina dei VIP scambiando i dati (vipDb/vipMeta); i salvataggi
@@ -7592,10 +7593,11 @@ function vipWatchRender(){
   const tot=function(k){ return rows.reduce(function(s,r){ return s+(+r[k]||0); },0); };
   const chip=function(t,n,col){ return '<span style="display:inline-flex;gap:5px;align-items:center;padding:2px 9px;border-radius:11px;font-size:11px;font-weight:700;border:1px solid '+col+';color:'+col+'">'+t+' <b>'+n+'</b></span>'; };
   const sh=function(col,l,num){ return '<th class="sortable'+(num?' th-num':'')+'" onclick="vipWatchSortBy(\''+col+'\')" style="white-space:nowrap">'+l+(vipWatchSort.col===col?(vipWatchSort.dir>0?' ▼':' ▲'):'')+'</th>'; };
+  const U=W.rules, keepT=U.keepGgr ? tL('GGR medio ≥ ','avg GGR ≥ ')+fe(U.keepGgr) : tL('media ≥ ','average ≥ ')+fe(U.keepAvg||20), low=!U.keepGgr;
   const why=function(r){ return r.why.map(function(w){
-    if(w==='ieri') return '<span style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #f59e0b;color:#fbbf24;white-space:nowrap">ieri ≥ 300 €</span>';
-    if(w==='media') return '<span style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #38bdf8;color:#7dd3fc;white-space:nowrap">media ≥ 100 €</span>';
-    return '<span title="Era già in watchlist e la media giornaliera dei depositi è ancora ≥ 20 €" style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #64748b;color:#94a3b8;white-space:nowrap">resta · media ≥ 20 €</span>'; }).join(' '); };
+    if(w==='ieri') return '<span style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #f59e0b;color:#fbbf24;white-space:nowrap">'+tL('ieri ≥ ','yesterday ≥ ')+fe(U.dep1)+'</span>';
+    if(w==='media') return '<span style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #38bdf8;color:#7dd3fc;white-space:nowrap">'+tL('media ≥ ','average ≥ ')+fe(U.avg)+'</span>';
+    return '<span title="'+tL('Era già in Watchlist e ha ancora ','Already in the Watchlist and still has ')+keepT+tL(' al giorno',' per day')+'" style="padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:700;border:1px solid #64748b;color:#94a3b8;white-space:nowrap">'+tL('resta · ','stays · ')+keepT+'</span>'; }).join(' '); };
   const sel='font-size:12px;padding:5px 8px;height:30px';
   const num=function(k,ph,w){ return '<input type="number" min="0" step="10" class="field-input" value="'+vipEsc(F[k])+'" placeholder="'+ph+'" onchange="vipWatchSetF(\''+k+'\',this.value)" style="'+sel+';width:'+(w||90)+'px">'; };
   const lab=function(t){ return '<span style="font-size:11px;color:var(--text3);white-space:nowrap">'+t+'</span>'; };
@@ -7615,7 +7617,7 @@ function vipWatchRender(){
         chip('Restano', c(function(r){ return r.why.indexOf('resta')>=0; }), '#94a3b8')+
         chip('🆕 Nuovi', c(function(r){ return r.since===W.asOf; }), '#4ade80')+
         '<span style="flex:1"></span>'+
-        '<select class="tbl-select" id="vw-why" onchange="vipWatchRender()" style="'+sel+'"><option value="">Motivo: tutti</option><option value="ieri"'+(fWhy==='ieri'?' selected':'')+'>Ieri ≥ 300 €</option><option value="media"'+(fWhy==='media'?' selected':'')+'>Media ≥ 100 €/g</option><option value="both"'+(fWhy==='both'?' selected':'')+'>Entrambi</option><option value="resta"'+(fWhy==='resta'?' selected':'')+'>Restano (media ≥ 20 €)</option><option value="new"'+(fWhy==='new'?' selected':'')+'>🆕 Nuovi</option></select>'+
+        '<select class="tbl-select" id="vw-why" onchange="vipWatchRender()" style="'+sel+'"><option value="">Motivo: tutti</option><option value="ieri"'+(fWhy==='ieri'?' selected':'')+'>'+tL('Ieri ≥ ','Yesterday ≥ ')+fe(U.dep1)+'</option><option value="media"'+(fWhy==='media'?' selected':'')+'>'+tL('Media ≥ ','Average ≥ ')+fe(U.avg)+tL('/g','/day')+'</option><option value="both"'+(fWhy==='both'?' selected':'')+'>Entrambi</option><option value="resta"'+(fWhy==='resta'?' selected':'')+'>'+tL('Restano (','Staying (')+keepT+')</option><option value="new"'+(fWhy==='new'?' selected':'')+'>🆕 Nuovi</option></select>'+
         '<select class="tbl-select" id="vw-se" onchange="vipWatchRender()" style="'+sel+'"><option value="">Autoesclusi: mostra</option><option value="hide"'+(fSe==='hide'?' selected':'')+'>Nascondi autoesclusi</option><option value="only"'+(fSe==='only'?' selected':'')+'>Solo autoesclusi</option></select>'+
         '<input class="field-input" id="vw-q" value="'+vipEsc(q)+'" placeholder="Cerca conto o promoter" oninput="vipWatchRender()" style="'+sel+';min-width:170px">'+
       '</div>'+
@@ -7628,7 +7630,7 @@ function vipWatchRender(){
         (isAdminUser?'<button type="button" class="header-btn" '+(nSel?'':'disabled ')+'onclick="vipWatchRemoveSel()" style="padding:4px 10px;font-size:11px;'+(nSel?'border-color:#ef4444;color:#fca5a5':'')+'">🗑 Togli dalla lista'+(nSel?' ('+nSel+')':'')+'</button>':'')+
         (nExcl?'<a href="#" onclick="vipWatchShowExcl=!vipWatchShowExcl;vipWatchRender();return false" style="font-size:11px;color:var(--text3)">tolti a mano: '+nExcl+(vipWatchShowExcl?' ▲':' ▼')+'</a>':'')+
       '</div>'+exclPanel+
-      '<div style="font-size:10.5px;color:var(--text3);margin-top:6px">Entra chi non ha etichetta VIP (né EX VIP), esclusa la rete PVR, con depositi ieri ≥ '+fe(W.rules.dep1)+' o media giornaliera nel mese ≥ '+fe(W.rules.avg)+'; resta finché la media non scende sotto '+fe(W.rules.keepAvg||20)+'; chi riceve un\'etichetta VIP passa nella lista ⭐ VIP · dati al '+d(W.asOf)+' · '+fn(rows.length)+' in elenco: depositi ieri <b>'+fe(tot('dep1'))+'</b>, nel mese <b>'+fe(tot('depM'))+'</b>'+(full?'':' · <b style="color:#fbbf24">dati completi in arrivo con il prossimo aggiornamento</b>')+'</div>'+
+      '<div style="font-size:10.5px;color:var(--text3);margin-top:6px">Entra chi non ha etichetta VIP (né EX VIP), esclusa la rete PVR, con depositi ieri ≥ '+fe(W.rules.dep1)+' o media giornaliera nel mese ≥ '+fe(W.rules.avg)+'; '+(U.keepGgr?tL('poi resta finché il GGR medio è almeno ','then stays while average GGR is at least ')+fe(U.keepGgr)+tL(' al giorno',' per day'):tL('resta finché la media non scende sotto ','stays until the average drops below ')+fe(U.keepAvg||20))+'; chi riceve un\'etichetta VIP passa nella lista ⭐ VIP · dati al '+d(W.asOf)+' · '+fn(rows.length)+' in elenco: depositi ieri <b>'+fe(tot('dep1'))+'</b>, nel mese <b>'+fe(tot('depM'))+'</b>'+(full?'':' · <b style="color:#fbbf24">dati completi in arrivo con il prossimo aggiornamento</b>')+'</div>'+
     '</div>'+
     '<div id="vw-ai" style="margin-bottom:8px"></div>'+
     '<div id="vw-new" style="margin-bottom:8px"></div>'+
@@ -7646,10 +7648,10 @@ function vipWatchRender(){
         '<td>'+why(r)+'</td>'+
         '<td class="td-num" style="font-weight:700;'+(r.dep1>=W.rules.dep1?'color:#fbbf24':'')+'">'+fe(r.dep1)+'</td>'+
         '<td class="td-num" style="font-weight:700">'+fe(r.depM)+'</td>'+
-        '<td class="td-num" style="'+(r.avg>=W.rules.avg?'color:#7dd3fc;font-weight:700':(r.avg<(W.rules.keepAvg||20)*1.5?'color:#f87171':''))+'" title="'+(r.avg<(W.rules.keepAvg||20)*1.5?'Vicino alla soglia di uscita ('+fe(W.rules.keepAvg||20)+'/giorno)':'')+'">'+fe(r.avg)+'</td>'+
+        '<td class="td-num" style="'+(r.avg>=W.rules.avg?'color:#7dd3fc;font-weight:700':(low&&r.avg<(U.keepAvg||20)*1.5?'color:#f87171':''))+'" title="'+(low&&r.avg<(U.keepAvg||20)*1.5?'Vicino alla soglia di uscita ('+fe(W.rules.keepAvg||20)+'/giorno)':'')+'">'+fe(r.avg)+'</td>'+
         '<td>'+(full?vipDailyStrip(r.id, period):'—')+'</td>'+
         '<td class="td-num">'+fe(r.wdM)+'</td>'+
-        '<td class="td-num" style="'+(g<0?'color:#f87171':'')+'"><span title="Sport '+fe(r.sGgr||0)+' · Casino '+fe(r.cGgr||0)+'">'+fe(g)+'</span></td>'+
+        '<td class="td-num" style="'+(g<0?'color:#f87171':'')+'"><span title="Sport '+fe(r.sGgr||0)+' · Casino '+fe(r.cGgr||0)+' · '+fe(g/(W.days||1))+tL(' al giorno',' per day')+'">'+fe(g)+'</span></td>'+
         (F.gp!=='m'?'<td class="td-num" style="font-weight:700;'+(gp!==null&&gp<0?'color:#f87171':'')+'">'+(gp===null?'—':fe(gp))+'</td>':'')+
         '<td class="td-num" style="color:#fbbf24">'+fe(b)+'</td>'+
         '<td class="td-num">'+(lt?fe(lt.dep):'—')+'</td>'+
