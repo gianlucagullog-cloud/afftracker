@@ -6640,12 +6640,14 @@ function vipChurnExport(){
    [{id,nick,src:'VIP'|'EX VIP'|'WATCH',lab,st,tr,se,da,a,since,last,dep,wd}]}. st: 3 chiuso, 9 esclusione.
    I dati già nel Tracker (autoesclusioni VIP, stato e consensi della Watchlist) completano l'elenco. */
 let vipClosedDoc=null, vipClosedState='', vipClosedOpen=false, vipClosedF={t:'',g:'',q:''}, vipClosedBusy=false;
+/* testo JSON letto da Firestore: secClean ha già tolto i caratteri pericolosi e reso ” le virgolette, qui si ripristinano solo per la lettura */
+function secJson(t){ return JSON.parse(String(t).replace(/”/g,'"')); }
 async function vipClosedLoad(force){
   if((vipClosedState&&!force) || !fbDb || !currentUser) return;
   vipClosedState='loading';
   try{
     const d=await fbDb.collection('operatorData').doc(vipWatchUid()+'_vip_closed').get();
-    if(d.exists){ const x=d.data(); vipClosedDoc={asOf:x.asOf, first:x.first, rows:nmMask(JSON.parse(x.rows||'[]'))}; }
+    if(d.exists){ const x=d.data(); vipClosedDoc={asOf:x.asOf, first:x.first, rows:nmMask(secJson(x.rows||'[]'))}; }
   }catch(e){ console.warn('[conti chiusi]', e.message); }
   vipClosedState='done'; if(vipSub==='main') { vipClosedRender(); vipChurnRender(); }
 }

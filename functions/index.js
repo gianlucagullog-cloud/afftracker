@@ -679,7 +679,7 @@ async function syncClosed(s, uid, labels, labelRows, log) {
     else if (p) { r.dep = p.dep; r.wd = p.wd; r.last = p.last; }
     /* primo giorno in cui la sync vede questo stato; vuoto per chi c'era già alla prima lettura */
     r.since = !pd.exists ? '' : (p && kind(p) === kind(r) ? p.since || '' : today); });
-  await ref.set({ userId: uid, kind: 'vip-closed', asOf: today, first: pd.exists ? pd.data().first : today, n: rows.length, rows: JSON.stringify(rows), updatedAt: new Date().toISOString() });
+  await ref.set({ userId: uid, kind: 'vip-closed', asOf: today, first: pd.exists ? pd.data().first : today, n: rows.length, rows: JSON.stringify(rows, (k, v) => (typeof v === 'string' ? v.replace(/["”\\]/g, '') : v)), updatedAt: new Date().toISOString() });
   const n = (f) => rows.filter(f).length;
   log.push('autoesclusi e conti chiusi: ' + rows.length + ' (' + n((r) => r.st === 3) + ' chiusi, ' + n((r) => r.st === 9) + ' esclusi, ' + n(isSe) + ' autoesclusi)' + (C.err ? ', ' + C.err + ' schede non lette' : ''));
   return { n: rows.length };
