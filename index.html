@@ -313,6 +313,19 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 .op-colbtn.on{color:var(--sky);border-color:var(--sky);background:rgba(56,189,248,.12)}
 @media(max-width:700px){.op-colbtn{min-height:40px}}
 /* ── OPERATORI su telefono: elenco al posto della tabella larga ── */
+/* Operatori: barra filtri compatta su una riga, bloccata sotto l'intestazione (su telefono resta il pulsante Filtri) */
+@media(min-width:701px){
+  #op-filters{position:sticky;top:56px;z-index:60;background:var(--sticky-bg);box-shadow:0 6px 16px rgba(0,0,0,.25)}
+  #op-filters>div{padding:7px 14px !important;border-bottom:none !important}
+  #op-filters [data-i18n="filtersOverview"]{display:none}
+  #op-filters>div>div:last-child{align-items:center !important;gap:6px 12px !important}
+  #op-filters>div>div:last-child>div{display:flex;align-items:center;gap:6px}
+  #op-filters .field-label{margin:0;font-size:11px;white-space:nowrap}
+  #op-filters .field-label:not([data-i18n]){display:none}
+  #op-filters .tbl-select,#op-filters .tbl-search{padding:4px 8px}
+  #op-filters #op-search{width:170px !important}
+  #op-filters .hide-inactive-toggle{height:auto !important}
+}
 #tab-operatori .hide-inactive-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;white-space:nowrap}
 .opm-hd{padding:12px;border-bottom:1px solid var(--border)}
 .opm-ttl{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;margin-bottom:10px}
@@ -838,7 +851,7 @@ body.light .opm-up{color:#15803d}body.light .opm-dn{color:#dc2626}
 
     <div id="op-content-wrap">
       <div id="op-ai" style="margin-bottom:16px"></div>
-      <div class="table-wrap" style="margin-bottom:20px">
+      <div class="table-wrap" id="op-filters" style="margin-bottom:20px">
         <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
           <div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px" data-i18n="filtersOverview">Filtri</div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -846,7 +859,7 @@ body.light .opm-up{color:#15803d}body.light .opm-dn{color:#dc2626}
               <select class="tbl-select" id="op-from" onchange="renderOperatori()"><option value="" data-i18n="inizio">Inizio</option></select></div>
             <div><label class="field-label" data-i18n="aMese">A mese</label>
               <select class="tbl-select" id="op-to" onchange="renderOperatori()"><option value="" data-i18n="fine">Fine</option></select></div>
-            <div><label class="field-label" data-i18n="cercaAffiliato">Cerca operatore</label>
+            <div><label class="field-label" data-i18n="cercaOperatore">Cerca operatore</label>
               <input class="tbl-search" id="op-search" placeholder="🔍 Cerca operatore o brand..." oninput="renderOperatori()" style="width:240px"></div>
             <div><label class="field-label" data-i18n="prodotto">Prodotto</label>
               <select class="tbl-select" id="op-product-filter" onchange="renderOperatori()">
@@ -1470,6 +1483,7 @@ const I18N = {
     fine: 'Fine',
     prodotto: 'Prodotto',
     cercaAffiliato: 'Cerca affiliato',
+    cercaOperatore: 'Cerca operatore',
     codiceORagioneSociale: 'Codice o ragione sociale...',
     topN: 'Top N',
     sogliaMinRakeIniziale: 'Soglia minima rake (mese iniziale)',
@@ -1693,6 +1707,7 @@ const I18N = {
     fine: 'End',
     prodotto: 'Product',
     cercaAffiliato: 'Search affiliate',
+    cercaOperatore: 'Search operator',
     codiceORagioneSociale: 'Code or company name...',
     topN: 'Top N',
     sogliaMinRakeIniziale: 'Min rake threshold (start month)',
