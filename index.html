@@ -305,6 +305,12 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   footer{flex-wrap:wrap;gap:6px;padding:12px}
 }
 
+/* pulsanti che mostrano o nascondono i gruppi di colonne della tabella Operatori */
+.op-colbtns{display:flex;gap:6px;flex-wrap:wrap}
+.op-colbtn{background:transparent;border:1px solid var(--border2);color:var(--text2);font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap}
+.op-colbtn:hover{color:var(--text);background:rgba(148,163,184,.08)}
+.op-colbtn.on{color:var(--sky);border-color:var(--sky);background:rgba(56,189,248,.12)}
+@media(max-width:700px){.op-colbtn{min-height:40px}}
 /* ── OPERATORI su telefono: elenco al posto della tabella larga ── */
 #tab-operatori .hide-inactive-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;white-space:nowrap}
 .opm-hd{padding:12px;border-bottom:1px solid var(--border)}
@@ -4475,11 +4481,11 @@ function cancelOpUpload(){
 
 function opMonths(){ return Object.keys(opDb).sort(); }
 let opTotalExpanded = false;
-function toggleOpTotal(){ opTotalExpanded = !opTotalExpanded; renderOperatori(); }
+function toggleOpTotal(){ opTotalExpanded = !opTotalExpanded; if(!opTotalExpanded && /^total_/.test(opSortKey||'')) opSortKey=null; renderOperatori(); }
 let opMonthsExpanded = false;
-function toggleOpMonths(){ opMonthsExpanded = !opMonthsExpanded; renderOperatori(); }
+function toggleOpMonths(){ opMonthsExpanded = !opMonthsExpanded; if(!opMonthsExpanded && /^\d{4}-\d{2}_/.test(opSortKey||'') && ['op-from','op-to'].every(function(id){ return document.getElementById(id).value!==opSortKey.slice(0,7); })) opSortKey=null; renderOperatori(); }
 let opVariationExpanded = false;
-function toggleOpVariation(){ opVariationExpanded = !opVariationExpanded; renderOperatori(); }
+function toggleOpVariation(){ opVariationExpanded = !opVariationExpanded; if(!opVariationExpanded && /^delta/.test(opSortKey||'')) opSortKey=null; renderOperatori(); }
 /* sort state: sortKey identifies which column is active (e.g. 'total_ggr', '2026-05_turn',
    'delta', 'name'); sortDir is 1 (ascending) or -1 (descending). Clicking the same header
    again flips direction; clicking a new header starts descending (most useful first). */
@@ -5048,14 +5054,12 @@ function renderOperatori(){
     });
   }
 
-  const totalToggleLabel = opTotalExpanded
-    ? (currentLang==='en'?'▾ Total':'▾ Totale')
-    : (currentLang==='en'?'▸ Total':'▸ Totale');
-  const totalColCount = opTotalExpanded ? 4 : 1;
-  const totalHeaderCell = `<th class="th-num" style="text-align:center;border-left:${monthDivider};cursor:pointer;user-select:none;color:#7dd3fc" colspan="${totalColCount}" onclick="toggleOpTotal()">${totalToggleLabel}</th>`;
+  /* Variazione, Totale e mesi intermedi si accendono con i pulsanti sopra la tabella:
+     quando sono spenti non occupano nessuna colonna */
+  const totalHeaderCell = opTotalExpanded ? `<th class="th-num" style="text-align:center;border-left:${monthDivider}" colspan="4">${currentLang==='en'?'Total':'Totale'}</th>` : '';
   const totalSubHeaderCells = opTotalExpanded
     ? `${sortableTh(currentLang==='en'?'Turnover':'Giocato', 'total_turn', `border-left:${monthDivider};font-size:10px`)}${sortableTh('GGR', 'total_ggr', 'font-size:10px')}${sortableTh('Mkt%', 'total_mkt', 'font-size:10px')}${sortableTh('#', 'total_rank', 'font-size:10px')}`
-    : `<th class="th-num" style="border-left:${monthDivider}"></th>`;
+    : '';
 
   /* keep the most-recent month (displayMs[0]) and the oldest month (last item) always
      visible; any months strictly in between collapse behind a single expandable button,
@@ -5072,19 +5076,12 @@ function renderOperatori(){
     return `${sortableTh(currentLang==='en'?'Turnover':'Giocato', m+'_turn', `border-left:${monthDivider};font-size:10px;background:${bg}`)}${sortableTh('GGR', m+'_ggr', `font-size:10px;background:${bg}`)}${sortableTh('Mkt%', m+'_mkt', `font-size:10px;background:${bg}`)}${sortableTh('#', m+'_rank', `font-size:10px;background:${bg}`)}${sortableTh('Δ#', m+'_delta', `font-size:10px;background:${bg}`)}`;
   }
 
-  /* the "expand/collapse middle months" toggle button sits on its own, always visible,
-     right next to the Totale toggle — so the person can tell it's there and clickable
-     whether the months are currently shown or hidden */
-  const middleToggleBtn = middleMonths.length
-    ? `<th rowspan="2" style="vertical-align:bottom;border-left:${monthDivider};cursor:pointer;user-select:none;font-size:11px;color:#7dd3fc" onclick="toggleOpMonths()">${opMonthsExpanded ? (currentLang==='en'?'▾ Collapse months':'▾ Comprimi mesi') : (currentLang==='en'?`▸ Show ${middleMonths.length} months`:`▸ Mostra ${middleMonths.length} mesi`)}</th>`
-    : '';
-
   const middleHeaderCell = !middleMonths.length ? '' : (opMonthsExpanded
     ? middleMonths.map(function(m,i){ return monthHeaderCell(m, i+1); }).join('')
-    : `<th class="th-num" style="border-left:${monthDivider}"></th>`);
+    : '');
   const middleSubHeaderCells = !middleMonths.length ? '' : (opMonthsExpanded
     ? middleMonths.map(function(m,i){ return monthSubHeaderCells(m, i+1); }).join('')
-    : `<th class="th-num" style="border-left:${monthDivider}"></th>`);
+    : '');
 
   const monthCols = pinnedFirst.map(function(m){ return monthHeaderCell(m,0); }).join('')
     + middleHeaderCell
@@ -5093,18 +5090,23 @@ function renderOperatori(){
     + middleSubHeaderCells
     + pinnedLast.map(function(m){ return monthSubHeaderCells(m,99); }).join('');
 
-  const variationToggleLabel = opVariationExpanded
-    ? (currentLang==='en'?'▾ Variation':'▾ Variazione')
-    : (currentLang==='en'?'▸ Variation':'▸ Variazione');
-  const variationColCount = opVariationExpanded ? 2 : 1;
-  const variationHeaderCell = `<th class="th-num" style="text-align:center;border-left:2px solid rgba(232,0,28,.3);cursor:pointer;user-select:none;color:#7dd3fc" colspan="${variationColCount}" onclick="toggleOpVariation()">${variationToggleLabel}</th>`;
+  const variationHeaderCell = opVariationExpanded ? `<th class="th-num" style="text-align:center;border-left:2px solid rgba(232,0,28,.3)" colspan="2">${currentLang==='en'?'Variation':'Variazione'}</th>` : '';
   const variationSubHeaderCells = !opVariationExpanded
-    ? `<th class="th-num" style="border-left:2px solid rgba(232,0,28,.3)"></th>`
+    ? ''
     : `<th class="th-num" style="border-left:2px solid rgba(232,0,28,.3);cursor:pointer;user-select:none;font-size:10px;${opSortKey==='delta'?'color:var(--text)':''}" onclick="setOpSort('delta')">${currentLang==='en'?'GGR var. (period)':'Variazione GGR'}${opSortKey==='delta'?(opSortDir===1?' ▲':' ▼'):''}</th><th class="th-num" style="cursor:pointer;user-select:none;font-size:10px;${opSortKey==='deltaAvg'?'color:var(--text)':''}" onclick="setOpSort('deltaAvg')">${currentLang==='en'?'Last mo. vs avg':'Ultimo vs media'}${opSortKey==='deltaAvg'?(opSortDir===1?' ▲':' ▼'):''}</th>`;
 
+  const colBtn=function(on, fn, label){ return `<button type="button" class="op-colbtn${on?' on':''}" aria-pressed="${on}" onclick="${fn}()">${label}</button>`; };
+  const colBtns = `<div class="op-colbtns" data-html2canvas-ignore>
+      ${colBtn(opVariationExpanded,'toggleOpVariation',currentLang==='en'?'Variation':'Variazione')}
+      ${colBtn(opTotalExpanded,'toggleOpTotal',currentLang==='en'?'Total':'Totale')}
+      ${middleMonths.length?colBtn(opMonthsExpanded,'toggleOpMonths',currentLang==='en'?'All months':'Tutti i mesi'):''}
+    </div>`;
+
   document.getElementById('tbl-operatori').innerHTML = opMBack+`
-  <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--border)">
+  <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase">
     ${t('rankingAffiliati')} — ${ml(firstM)} → ${ml(lastM)} (${filtMs.length} ${currentLang==='en'?'months':'mesi'}) — ${prod==='tot'?t('ggrTotaleOp'):prod==='sport'?t('ggrSport'):t('ggrCasino')}
+  </div>${colBtns}
   </div>
   <div style="overflow-x:auto">
   <table><thead>
@@ -5113,7 +5115,6 @@ function renderOperatori(){
       <th rowspan="2" style="vertical-align:bottom;${opStickyB};z-index:3">${t('brand')}</th>
       ${variationHeaderCell}
       ${totalHeaderCell}
-      ${middleToggleBtn}
       ${monthCols}
     </tr>
     <tr>${variationSubHeaderCells}${totalSubHeaderCells}${monthSubCols}</tr>
@@ -5122,7 +5123,7 @@ function renderOperatori(){
     const tot=periodTotals[o.brand];
     let totalCells;
     if(!opTotalExpanded){
-      totalCells = `<td style="border-left:${monthDivider}"></td>`;
+      totalCells = '';
     } else if(!tot){
       totalCells = `<td class="td-num" style="border-left:${monthDivider};color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td>`;
     } else {
@@ -5150,7 +5151,7 @@ function renderOperatori(){
     }
     const middleCellsForRow = !middleMonths.length ? '' : (opMonthsExpanded
       ? middleMonths.map(function(m,i){ return monthDataCells(m, i+1); }).join('')
-      : `<td style="border-left:${monthDivider}"></td>`);
+      : '');
     const monthCells = pinnedFirst.map(function(m){ return monthDataCells(m,0); }).join('')
       + middleCellsForRow
       + pinnedLast.map(function(m){ return monthDataCells(m,99); }).join('');
@@ -5161,15 +5162,13 @@ function renderOperatori(){
       ? '<span style="color:var(--text3);font-size:12px">—</span>'
       : `<span class="var-chip ${o.deltaVsAvgPct>=0?'var-up':'var-down'}">${o.deltaVsAvgPct>=0?'▲':'▼'} ${Math.abs(o.deltaVsAvgPct).toFixed(1)}%</span>`;
     const variationCells = !opVariationExpanded
-      ? `<td style="border-left:2px solid rgba(232,0,28,.3)"></td>`
+      ? ''
       : `<td style="border-left:2px solid rgba(232,0,28,.3)">${deltaHTML}</td><td>${deltaAvgHTML}</td>`;
-    const middleToggleBtnPlaceholder = middleMonths.length ? `<td style="border-left:${monthDivider}"></td>` : '';
     return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs).replace(/"/g,"'")})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
       ${opStickyMob?'':`<td style="${opStickyA};${isMbt?opStickyMbtBg:''}"><div style="font-size:12px;color:var(--text2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.operatore}</div></td>`}
       <td style="${opStickyB};${isMbt?opStickyMbtBg:''}"><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'};max-width:${opStickyMob?104:140}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.brand}</div></td>
       ${variationCells}
       ${totalCells}
-      ${middleToggleBtnPlaceholder}
       ${monthCells}
     </tr>`;
   }).join('')}</tbody></table>
