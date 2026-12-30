@@ -3304,6 +3304,8 @@ function sortMonths(ms){
 function fe(n){return'€'+(+n||0).toLocaleString('it-IT',{minimumFractionDigits:0,maximumFractionDigits:0})}
 function fn(n){return(+n||0).toLocaleString('it-IT',{minimumFractionDigits:0,maximumFractionDigits:0})}
 function fp(n){return(+n||0).toFixed(1)+'%'}
+/* quota di mercato: sempre due decimali, come nell'analisi Operatori */
+function fpMkt(n){return(+n||0).toFixed(2).replace('.',',')+'%'}
 function months(){return sortMonths(Object.keys(db))}
 
 function byAff(rows){
@@ -4845,7 +4847,7 @@ function renderOperatori(){
     <div class="kpi-card"><div class="kpi-label">${prodLabel} MBT</div><div class="kpi-value">${fe(ggrFor(mbtLast))}</div>
       ${ggrDelta!=null?`<div class="kpi-delta ${ggrDelta>=0?'delta-up':'delta-down'}">${ggrDelta>=0?'▲':'▼'} ${Math.abs(ggrDelta).toFixed(1)}% ${t('vsMesePrecedente')}</div>`:''}
     </div>
-    <div class="kpi-card"><div class="kpi-label">Mkt % ${prod==='tot'?(currentLang==='en'?'Total':'Totale'):prod==='sport'?'Sport':'Casino'} MBT</div><div class="kpi-value">${fp(mktFor(mbtLast)*100)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Mkt % ${prod==='tot'?(currentLang==='en'?'Total':'Totale'):prod==='sport'?'Sport':'Casino'} MBT</div><div class="kpi-value">${fpMkt(mktFor(mbtLast)*100)}</div></div>
     <div class="kpi-card"><div class="kpi-label">${currentLang==='en'?'Turnover':'Giocato'} MBT</div><div class="kpi-value">${fe(turnoverFor(mbtLast))}</div></div>
     <div class="kpi-card" style="border-left:2px solid var(--red)"><div class="kpi-label">${t('posizione')} ${currentLang==='en'?'in market':'nel mercato'}</div><div class="kpi-value" style="color:var(--red)">#${mbtRank||'—'}</div>
       <div style="font-size:10px;color:var(--text3);margin-top:4px">${ml(lastM)} · ${lastRows.length} ${currentLang==='en'?'operators':'operatori'}</div>
@@ -5000,7 +5002,7 @@ function renderOperatori(){
         <td><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'}">${o.brand}</div></td>
         <td>${fe(turnoverFor(r))}</td>
         <td style="font-weight:${isMbt?'700':'400'}">${fe(ggrFor(r))}</td>
-        <td>${fp(mktFor(r)*100)}</td>
+        <td>${fpMkt(mktFor(r)*100)}</td>
       </tr>`;
     }).join('')}</tbody></table>`;
     return;
@@ -5129,7 +5131,7 @@ function renderOperatori(){
       totalCells = `<td class="td-num" style="border-left:${monthDivider};color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td><td class="td-num" style="color:var(--text3)">—</td>`;
     } else {
       const totMktShare = marketGgrTotal ? (tot.ggr/marketGgrTotal) : 0;
-      totalCells = `<td class="td-num" style="border-left:${monthDivider};font-weight:700">${fe(tot.turn)}</td><td class="td-num" style="font-weight:700">${fe(tot.ggr)}</td><td class="td-num" style="font-weight:700">${fp(totMktShare*100)}</td><td class="td-num" style="color:#7dd3fc;font-weight:700">#${periodRank[o.brand]||'—'}</td>`;
+      totalCells = `<td class="td-num" style="border-left:${monthDivider};font-weight:700">${fe(tot.turn)}</td><td class="td-num" style="font-weight:700">${fe(tot.ggr)}</td><td class="td-num" style="font-weight:700">${fpMkt(totMktShare*100)}</td><td class="td-num" style="color:#7dd3fc;font-weight:700">#${periodRank[o.brand]||'—'}</td>`;
     }
     function monthDataCells(m, idx){
       const bg=monthBlockBg(idx);
@@ -5148,7 +5150,7 @@ function renderOperatori(){
         else if(diff<0) deltaRankHtml=`<span style="color:#f87171;font-weight:600">▼${Math.abs(diff)}</span>`;
         else deltaRankHtml=`<span style="color:var(--text3)">＝</span>`;
       }
-      return `<td class="td-num" style="border-left:${monthDivider};background:${bg}">${fe(turnoverFor(r))}</td><td class="td-num" style="background:${bg}">${fe(ggrFor(r))}</td><td class="td-num" style="background:${bg}">${fp(mktFor(r)*100)}</td><td class="td-num" style="color:#7dd3fc;font-weight:600;background:${bg}">#${rank||'—'}</td><td class="td-num" style="background:${bg}">${deltaRankHtml}</td>`;
+      return `<td class="td-num" style="border-left:${monthDivider};background:${bg}">${fe(turnoverFor(r))}</td><td class="td-num" style="background:${bg}">${fe(ggrFor(r))}</td><td class="td-num" style="background:${bg}">${fpMkt(mktFor(r)*100)}</td><td class="td-num" style="color:#7dd3fc;font-weight:600;background:${bg}">#${rank||'—'}</td><td class="td-num" style="background:${bg}">${deltaRankHtml}</td>`;
     }
     const middleCellsForRow = !middleMonths.length ? '' : (opMonthsExpanded
       ? middleMonths.map(function(m,i){ return monthDataCells(m, i+1); }).join('')
@@ -5277,7 +5279,7 @@ function openOpPopup(brand, contextMonths){
   rowsHTML += row(t('ggrCasino'), function(d){return d.ggrCasino;}, fe);
   rowsHTML += row(currentLang==='en'?'Turnover Sport':'Giocato Sport', function(d){return d.turnSport;}, fe);
   rowsHTML += row(currentLang==='en'?'Turnover Casino':'Giocato Casino', function(d){return d.turnCasino;}, fe);
-  rowsHTML += row(t('mktShareTot'), function(d){return d.mktTot*100;}, fp);
+  rowsHTML += row(t('mktShareTot'), function(d){return d.mktTot*100;}, fpMkt);
   rowsHTML += row(t('margineSport'), function(d){return d.margSport*100;}, fp);
   rowsHTML += '</tbody></table></div>';
 
