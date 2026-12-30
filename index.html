@@ -305,6 +305,47 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   footer{flex-wrap:wrap;gap:6px;padding:12px}
 }
 
+/* ── OPERATORI su telefono: elenco al posto della tabella larga ── */
+#tab-operatori .hide-inactive-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;white-space:nowrap}
+.opm-hd{padding:12px;border-bottom:1px solid var(--border)}
+.opm-ttl{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;margin-bottom:10px}
+.opm-ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.opm-ctl label{font-size:11px;color:var(--text3);min-width:0}
+.opm-ctl select{width:100%;min-height:40px;margin-top:4px;font-size:16px}
+.opm-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;padding:10px 12px;border:none;border-bottom:1px solid var(--border);background:none;color:var(--text);font-family:'Inter',sans-serif;text-align:left;cursor:pointer}
+.opm-row:active{background:rgba(148,163,184,.10)}
+.opm-row.mbt{background:rgba(232,0,28,.08);box-shadow:inset 3px 0 0 var(--red)}
+.opm-pos{grid-row:1/3;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.opm-pos small{display:block;font-size:11px;font-weight:600;margin-top:2px}
+.opm-br{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opm-row.mbt .opm-br{color:#f87171}
+body.light .opm-row.mbt .opm-br{color:var(--red)}
+.opm-v{font-size:14px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.opm-s{font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opm-d{font-size:12px;font-weight:600;text-align:right;white-space:nowrap}
+.opm-up{color:#22c55e}.opm-dn{color:#f87171}.opm-eq{color:var(--text3)}
+body.light .opm-up{color:#15803d}body.light .opm-dn{color:#dc2626}
+.opm-more{display:block;width:100%;min-height:44px;background:none;border:none;color:var(--sky);font-size:13px;font-weight:600;font-family:'Inter',sans-serif;cursor:pointer}
+@media(max-width:700px){
+  #op-ai .op-ai-hd{padding:12px !important;gap:10px !important}
+  #op-ai .op-ai-ar,#op-ai .op-ai-x{display:none !important}
+  #op-ai .op-ai-tx{min-width:0 !important;flex-basis:100% !important}
+  #op-ai .op-ai-hd>.header-btn{flex:1;justify-content:center;min-height:40px}
+  #op-ai .op-ai-bd{padding:0 10px 12px !important}
+  #op-ai .op-ai-bd td,#op-ai .op-ai-bd th{padding:8px 6px}
+  #op-ai .op-ai-bd .th-num{min-width:0}
+  #op-ai .op-ai-bd div[style*="min-width:150px"]{min-width:118px !important}
+  #tab-operatori .kpi-label{font-size:10px;margin-bottom:5px}
+  #tab-operatori .m-filters .tbl-select,#tab-operatori .m-filters .tbl-search{min-height:40px;font-size:16px}
+  #tab-operatori #op-search{width:100% !important}
+  #tab-operatori .m-filters div:has(> #op-search){flex-basis:100%}
+  #op-cmp-picker{position:fixed !important;left:10px;right:10px !important;top:auto !important;bottom:10px;width:auto !important;max-height:60vh !important;z-index:200 !important}
+  #op-popup-header{padding:12px 14px !important}
+  #op-popup-title{font-size:16px !important;line-height:1.25}
+  #op-popup-body{padding:12px !important}
+  #op-popup-body .th-num{min-width:0}
+}
+
 /* ── LOGIN SCREEN ── */
 #login-screen{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9999;transition:background .25s}
 .login-card{background:var(--card-bg);border:1px solid var(--border);border-radius:16px;padding:40px 44px;width:100%;max-width:400px}
@@ -347,6 +388,8 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
 .popup-cat-section{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
 
 .clickable-row:hover td{background:rgba(232,0,28,.05) !important}
+/* colonne bloccate: sfondo sempre pieno anche al passaggio del mouse, altrimenti si vedono sotto i numeri che scorrono */
+.clickable-row:hover td[style*="position:sticky"]{background:linear-gradient(rgba(232,0,28,.05),rgba(232,0,28,.05)),var(--card-bg) !important}
 .vip-fd{position:relative}
 .vip-fd>summary{list-style:none;display:flex;align-items:center;gap:6px;min-width:150px;white-space:nowrap;user-select:none}
 .vip-fd>summary::-webkit-details-marker{display:none}
@@ -4546,8 +4589,8 @@ function renderOpCompare(filtMs){
     })},
     options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
       plugins:{legend:{display:brands.length>1, labels:{color:'#94a3b8', font:{size:11}}}, tooltip:{callbacks:{label:function(c){ return c.dataset.label+': '+fe(c.parsed.y); }}}},
-      scales:{y:{ticks:{color:'#64748b',callback:function(v){ return '€'+fn(v); }},grid:{color:'rgba(128,128,128,0.1)'}},
-              x:{ticks:{color:'#94a3b8',font:{size:11}},grid:{display:false}}}}
+      scales:{y:{ticks:{color:'#64748b',callback:function(v){ return opIsMobile()?opShort(v):'€'+fn(v); }},grid:{color:'rgba(128,128,128,0.1)'}},
+              x:{ticks:{color:'#94a3b8',font:{size:11},maxRotation:opIsMobile()?0:50,autoSkipPadding:opIsMobile()?14:3},grid:{display:false}}}}
   });
 }
 
@@ -4649,10 +4692,10 @@ function opAiRender(month, prod){
   const chip=function(icon, n, col, t){ return '<span title="'+t+'" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid '+(n?col:'var(--border)')+';color:'+(n?col:'var(--text3)')+';background:'+(n?col+'14':'transparent')+'">'+icon+' '+n+'</span>'; };
   const mbtChip=M?'<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid #e8001c;color:#fca5a5;background:rgba(232,0,28,.1)">★ MBT #'+M.rank+' · '+sh(M.share)+(R.base.length?' · '+ppTxt(M.pp):'')+'</span>':'';
   const chips=mbtChip+chip('🚀',R.gain.length,'#38bdf8','Quote in forte crescita')+chip('📉',R.loss.length,'#ef4444','Quote in forte calo')+chip('⚔️',R.overBy.length,'#ef4444','Hanno superato Marathonbet')+chip('🏁',R.overtook.length,'#22c55e','Superati da Marathonbet')+chip('🆕',R.fresh.length,'#a78bfa','Nuovi operatori')+chip('🚪',R.gone.length,'#f97316','Usciti');
-  const hdr='<div onclick="if(event.target.closest(\'button\'))return;opAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
-    '<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(opAiOpen?'90':'0')+'deg)">▶</div>'+
-    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· OPERATORI '+ml(R.month)+' · '+prodLbl+'</span></div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' operatori attivi · mercato '+fe(R.tot)+(R.prevTot?' ('+vipPctSigned((R.tot-R.prevTot)/(R.prevTot||1))+' vs mese prec.)':'')+' · confronto con '+(R.base.length?R.base.map(ml).join(', '):'— (nessun mese precedente)')+' · il mese di riferimento è il "A mese" dei filtri</div>'+
+  const hdr='<div class="op-ai-hd" onclick="if(event.target.closest(\'button\'))return;opAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
+    '<div class="op-ai-ar" style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(129,140,248,.25);color:#c7d2fe;font-size:13px;transition:transform .15s;transform:rotate('+(opAiOpen?'90':'0')+'deg)">▶</div>'+
+    '<div class="op-ai-tx" style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800;letter-spacing:.08em">🧠 ANALISI DEL GIORNO <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· OPERATORI '+ml(R.month)+' · '+prodLbl+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+(R.actions.length?'<b style="color:var(--text)">'+R.actions.length+' azioni prioritarie</b> · ':'Nessuna azione urgente · ')+R.n+' operatori attivi · mercato '+fe(R.tot)+(R.prevTot?' ('+vipPctSigned((R.tot-R.prevTot)/(R.prevTot||1))+' vs mese prec.)':'')+'<span class="op-ai-x"> · confronto con '+(R.base.length?R.base.map(ml).join(', '):'— (nessun mese precedente)')+' · il mese di riferimento è il "A mese" dei filtri</span></div>'+
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips+'</div></div>'+
     (opAiOpen?'<button type="button" class="header-btn" onclick="opAiRun()">↻ Rianalizza</button>':'')+
     '<button type="button" class="header-btn" onclick="opAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(opAiOpen?'Chiudi ▲':'Apri l\'analisi ▼')+'</button></div>';
@@ -4699,7 +4742,7 @@ function opAiRender(month, prod){
   const claude='<div class="chart-card" style="padding:14px 16px;margin-bottom:6px;border-left:3px solid #a78bfa"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;flex:1">✨ Commento di Claude</div>'+
     (hasKey?'<button type="button" class="header-btn" onclick="opAskClaude()"'+(C&&C.status==='loading'?' disabled':'')+'>'+(C&&C.status==='done'?'↻ Richiedi di nuovo':'Chiedi a Claude')+'</button>':'<button type="button" class="header-btn" onclick="vipSetClaudeKey()">Imposta chiave API Claude</button>')+'</div>'+
     '<div style="font-size:11px;color:var(--text3);margin-top:4px">Invia ad Anthropic il riepilogo qui sopra (brand, quote e GGR di mercato) e restituisce un piano d\'azione.</div>'+cBody+'</div>';
-  el.innerHTML=wrap('<div style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+mbtCard+grid+claude+'</div>');
+  el.innerHTML=wrap('<div class="op-ai-bd" style="padding:0 18px 16px;border-top:1px solid var(--border)"><div style="height:12px"></div>'+prio+mbtCard+grid+claude+'</div>');
 }
 async function opAskClaude(){
   const S=opAiState; if(!S||!S.res) return; const R=S.res, r0=function(n){ return Math.round(n||0); }, p2=function(v){ return v===null||v===undefined?null:Math.round(v*10000)/100; };
@@ -4809,7 +4852,19 @@ function renderOperatori(){
   const top10=lastRows.slice().sort(function(a,b){return ggrFor(b)-ggrFor(a);}).slice(0,10);
   if(window.cOpTop10) window.cOpTop10.destroy();
   const top10Ctx=document.getElementById('chart-op-top10');
-  if(top10Ctx){
+  if(top10Ctx && opIsMobile()){
+    /* telefono: barre orizzontali, i nomi si leggono senza essere ruotati */
+    window.cOpTop10=new Chart(top10Ctx,{
+      type:'bar',
+      data:{labels:top10.map(function(r){return r.brand.length>18?r.brand.slice(0,17)+'…':r.brand;}),datasets:[{label:'GGR',
+        data:top10.map(function(r){return +ggrFor(r).toFixed(0);}),
+        backgroundColor:top10.map(function(r){return opIsMbt(r.brand)?'#e8001c':'#64748b';}),borderRadius:4}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{title:function(c){return top10[c[0].dataIndex].brand;},label:function(c){return fe(c.parsed.x);}}}},
+        scales:{x:{ticks:{color:'#64748b',maxTicksLimit:4,callback:opShort},grid:{color:'rgba(128,128,128,0.1)'}},
+                y:{ticks:{color:'#94a3b8',font:{size:11},autoSkip:false},grid:{display:false}}}}
+    });
+  } else if(top10Ctx){
     window.cOpTop10=new Chart(top10Ctx,{
       type:'bar',
       data:{labels:top10.map(function(r){return r.brand;}),datasets:[{label:'GGR',
@@ -4823,6 +4878,13 @@ function renderOperatori(){
   }
 
   /* ════ TABLE: single month = simple, multi month = per-month columns ════ */
+
+  /* telefono: elenco compatto (la tabella completa resta disponibile con il pulsante) */
+  if(opIsMobile() && !opMTable && !opExporting){
+    opMobileList({ms:ms, filtMs:filtMs, q:q, onlyMbt:onlyMbt, ggr:ggrFor, turn:turnoverFor, prodLabel:prodLabel});
+    return;
+  }
+  const opMBack=(opIsMobile() && !opExporting)?'<div class="opm-hd"><button type="button" class="header-btn" style="min-height:40px" onclick="opMTable=false;renderOperatori()">‹ '+(currentLang==='en'?'Back to list':'Torna all\'elenco')+'</button></div>':'';
 
   /* gather all distinct operators present across filtMs, keyed by brand */
   const opSet={};
@@ -4912,7 +4974,7 @@ function renderOperatori(){
         return 0;
       });
     }
-    document.getElementById('tbl-operatori').innerHTML = `
+    document.getElementById('tbl-operatori').innerHTML = opMBack+`
     <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
       ${t('rankingAffiliati')} — ${ml(lastM)}
     </div>
@@ -4942,7 +5004,8 @@ function renderOperatori(){
   const displayMs = filtMs.slice().reverse();
   /* operator + brand columns stay pinned on the left while scrolling right */
   const opStickyA = 'position:sticky;left:0;z-index:2;background:var(--card-bg);box-sizing:border-box;width:170px;min-width:170px;max-width:170px';
-  const opStickyB = 'position:sticky;left:170px;z-index:2;background:var(--card-bg);box-sizing:border-box;width:160px;min-width:160px;max-width:160px;box-shadow:2px 0 0 var(--border)';
+  const opStickyMob = opIsMobile() && !opExporting; /* su telefono resta bloccato solo il brand */
+  const opStickyB = opStickyMob ? 'position:sticky;left:0;z-index:2;background:var(--card-bg);box-sizing:border-box;width:124px;min-width:124px;max-width:124px;box-shadow:2px 0 0 var(--border)' : 'position:sticky;left:170px;z-index:2;background:var(--card-bg);box-sizing:border-box;width:160px;min-width:160px;max-width:160px;box-shadow:2px 0 0 var(--border)';
   const opStickyMbtBg = 'background:linear-gradient(rgba(232,0,28,.06),rgba(232,0,28,.06)),var(--card-bg)';
   /* alternating subtle background per month block, plus a stronger colored
      divider between blocks, so adjacent months are easy to tell apart at a glance */
@@ -5039,14 +5102,14 @@ function renderOperatori(){
     ? `<th class="th-num" style="border-left:2px solid rgba(232,0,28,.3)"></th>`
     : `<th class="th-num" style="border-left:2px solid rgba(232,0,28,.3);cursor:pointer;user-select:none;font-size:10px;${opSortKey==='delta'?'color:var(--text)':''}" onclick="setOpSort('delta')">${currentLang==='en'?'GGR var. (period)':'Variazione GGR'}${opSortKey==='delta'?(opSortDir===1?' ▲':' ▼'):''}</th><th class="th-num" style="cursor:pointer;user-select:none;font-size:10px;${opSortKey==='deltaAvg'?'color:var(--text)':''}" onclick="setOpSort('deltaAvg')">${currentLang==='en'?'Last mo. vs avg':'Ultimo vs media'}${opSortKey==='deltaAvg'?(opSortDir===1?' ▲':' ▼'):''}</th>`;
 
-  document.getElementById('tbl-operatori').innerHTML = `
+  document.getElementById('tbl-operatori').innerHTML = opMBack+`
   <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-bottom:1px solid var(--border)">
     ${t('rankingAffiliati')} — ${ml(firstM)} → ${ml(lastM)} (${filtMs.length} ${currentLang==='en'?'months':'mesi'}) — ${prod==='tot'?t('ggrTotaleOp'):prod==='sport'?t('ggrSport'):t('ggrCasino')}
   </div>
   <div style="overflow-x:auto">
   <table><thead>
     <tr>
-      <th rowspan="2" style="vertical-align:bottom;${opStickyA};z-index:3">${t('operatore')}</th>
+      ${opStickyMob?'':`<th rowspan="2" style="vertical-align:bottom;${opStickyA};z-index:3">${t('operatore')}</th>`}
       <th rowspan="2" style="vertical-align:bottom;${opStickyB};z-index:3">${t('brand')}</th>
       ${variationHeaderCell}
       ${totalHeaderCell}
@@ -5102,8 +5165,8 @@ function renderOperatori(){
       : `<td style="border-left:2px solid rgba(232,0,28,.3)">${deltaHTML}</td><td>${deltaAvgHTML}</td>`;
     const middleToggleBtnPlaceholder = middleMonths.length ? `<td style="border-left:${monthDivider}"></td>` : '';
     return`<tr class="clickable-row" onclick="openOpPopup('${o.brand}',${JSON.stringify(filtMs).replace(/"/g,"'")})" style="cursor:pointer;${isMbt?'background:rgba(232,0,28,.06)':''}">
-      <td style="${opStickyA};${isMbt?opStickyMbtBg:''}"><div style="font-size:12px;color:var(--text2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.operatore}</div></td>
-      <td style="${opStickyB};${isMbt?opStickyMbtBg:''}"><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'};max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.brand}</div></td>
+      ${opStickyMob?'':`<td style="${opStickyA};${isMbt?opStickyMbtBg:''}"><div style="font-size:12px;color:var(--text2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.operatore}</div></td>`}
+      <td style="${opStickyB};${isMbt?opStickyMbtBg:''}"><div class="aff-code" style="${isMbt?'color:var(--red);font-weight:700':'color:var(--sky)'};max-width:${opStickyMob?104:140}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.brand}</div></td>
       ${variationCells}
       ${totalCells}
       ${middleToggleBtnPlaceholder}
@@ -5111,6 +5174,61 @@ function renderOperatori(){
     </tr>`;
   }).join('')}</tbody></table>
   </div>`;
+}
+
+/* ── OPERATORI su telefono ──
+   Elenco: posizione (e posti guadagnati o persi), brand, GGR, variazione, quota e giocato.
+   Si sceglie il mese o il totale del periodo dei filtri; variazioni rispetto al mese precedente. */
+const OP_MQ=window.matchMedia('(max-width:700px)');
+let opMTable=false, opExporting=false, opMMonth='', opMSort='ggr', opMAll=false, opMRows=[], opMCtx=[];
+function opIsMobile(){ return OP_MQ.matches; }
+function opShort(v){ const a=Math.abs(v), f=function(x){ return x.toLocaleString('it-IT',{maximumFractionDigits:1}); }; return (v<0?'−':'')+'€'+(a>=1e9?f(a/1e9)+' Mrd':a>=1e6?f(a/1e6)+' M':a>=1e3?f(a/1e3)+'k':f(a)); }
+OP_MQ.addEventListener('change', function(){ const p=document.getElementById('tab-operatori'); if(p && p.classList.contains('active') && !opExporting) renderOperatori(); });
+function opMOpen(i){ const x=opMRows[i]; if(x) openOpPopup(x.brand, opMCtx); }
+function opMobileList(P){
+  const en=currentLang==='en', all=P.filtMs;
+  if(opMMonth!=='tot' && !all.includes(opMMonth)) opMMonth='';
+  const sel=opMMonth||all[all.length-1], isTot=sel==='tot';
+  const agg=function(months){
+    const o={}; let mk=0;
+    months.forEach(function(m){ (opDb[m]||[]).forEach(function(r){ if(!r.brand) return;
+      const a=o[r.brand]||(o[r.brand]={brand:r.brand, operatore:'', ggr:0, turn:0});
+      a.operatore=r.operatore||a.operatore; a.ggr+=P.ggr(r); a.turn+=P.turn(r); mk+=P.ggr(r); }); });
+    const l=Object.values(o).sort(function(a,b){ return b.ggr-a.ggr; });
+    l.forEach(function(a,i){ a.rank=i+1; a.share=mk?a.ggr/mk:0; });
+    return {by:o, list:l};
+  };
+  const cur=agg(isTot?all:[sel]), pi=isTot?-1:P.ms.indexOf(sel)-1, prev=pi>=0?agg([P.ms[pi]]).by:null;
+  cur.list.forEach(function(x){ const p=prev&&prev[x.brand];
+    x.dRank=p?p.rank-x.rank:null; x.dPct=p&&p.ggr?(x.ggr-p.ggr)/Math.abs(p.ggr)*100:null; });
+  let rows=cur.list.filter(function(x){ return (!P.onlyMbt||opIsMbt(x.brand)) && (!P.q||x.brand.toLowerCase().includes(P.q)||x.operatore.toLowerCase().includes(P.q)); });
+  let sort=opMSort; if(!prev && (sort==='var'||sort==='pos')) sort='ggr';
+  const nz=function(v){ return v===null?-Infinity:v; };
+  if(sort==='turn') rows.sort(function(a,b){ return b.turn-a.turn; });
+  if(sort==='var') rows.sort(function(a,b){ return nz(b.dPct)-nz(a.dPct); });
+  if(sort==='pos') rows.sort(function(a,b){ return nz(b.dRank)-nz(a.dRank)||a.rank-b.rank; });
+  const N=15, cut=!opMAll && rows.length>N+3, vis=cut?rows.slice(0,N):rows.slice();
+  /* Marathonbet sempre visibile, anche quando l'elenco è accorciato */
+  if(cut){ const m=rows.slice(N).find(function(x){ return opIsMbt(x.brand); }); if(m) vis.push(m); }
+  opMRows=vis; opMCtx=all.slice();
+  const opt=function(v,l,c){ return '<option value="'+v+'"'+(c?' selected':'')+'>'+l+'</option>'; };
+  const row=function(x,i){
+    const d=x.dRank, dr=d===null?'':d>0?'<small class="opm-up">▲'+d+'</small>':d<0?'<small class="opm-dn">▼'+(-d)+'</small>':'<small class="opm-eq">=</small>';
+    const v=x.dPct, dv=v===null?'<span class="opm-eq">—</span>':'<span class="'+(v>=0?'opm-up':'opm-dn')+'">'+(v>=0?'▲ ':'▼ ')+Math.abs(v).toLocaleString('it-IT',{maximumFractionDigits:1})+'%</span>';
+    return '<button type="button" class="opm-row'+(opIsMbt(x.brand)?' mbt':'')+'" onclick="opMOpen('+i+')">'+
+      '<span class="opm-pos">'+x.rank+dr+'</span><span class="opm-br">'+vipEsc(x.brand)+'</span><span class="opm-v">'+fe(x.ggr)+'</span>'+
+      '<span class="opm-s">'+(en?'share ':'quota ')+(x.share*100).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+'% · '+(en?'turnover ':'giocato ')+opShort(x.turn)+'</span><span class="opm-d">'+(isTot?'':dv)+'</span></button>';
+  };
+  document.getElementById('tbl-operatori').innerHTML='<div class="opm-hd"><div class="opm-ttl"><span>'+(en?'Operator ranking':'Classifica operatori')+' · '+P.prodLabel+'</span>'+
+      '<button type="button" class="metric-toggle" style="flex:none;min-height:36px" onclick="opMTable=true;renderOperatori()">'+(en?'Full table':'Tabella completa')+'</button></div>'+
+    '<div class="opm-ctl"><label>'+(en?'Period':'Periodo')+'<select class="tbl-select" onchange="opMMonth=this.value;renderOperatori()">'+
+      all.slice().reverse().map(function(m){ return opt(m,ml(m),m===sel); }).join('')+(all.length>1?opt('tot',(en?'Total ':'Totale ')+all.length+(en?' months':' mesi'),isTot):'')+'</select></label>'+
+    '<label>'+(en?'Sort by':'Ordina per')+'<select class="tbl-select" onchange="opMSort=this.value;renderOperatori()">'+
+      opt('ggr','GGR',sort==='ggr')+opt('turn',en?'Turnover':'Giocato',sort==='turn')+(prev?opt('var',en?'GGR growth':'Crescita GGR',sort==='var')+opt('pos',en?'Places gained':'Posti guadagnati',sort==='pos'):'')+'</select></label></div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-top:8px">'+(prev?(en?'Changes vs ':'Variazioni rispetto a ')+ml(P.ms[pi])+' · ':'')+(en?'tap an operator for its history':'tocca un operatore per lo storico')+'</div></div>'+
+    (vis.length?vis.map(row).join(''):'<div style="padding:20px 12px;font-size:13px;color:var(--text3)">'+(en?'No operator found.':'Nessun operatore trovato.')+'</div>')+
+    (cut?'<button type="button" class="opm-more" onclick="opMAll=true;renderOperatori()">'+(en?'Show all ':'Mostra tutti i ')+rows.length+(en?' operators':' operatori')+'</button>':
+      (opMAll&&rows.length>N+3?'<button type="button" class="opm-more" onclick="opMAll=false;renderOperatori();document.getElementById(\'tbl-operatori\').scrollIntoView()">'+(en?'Show fewer':'Mostra meno')+'</button>':''));
 }
 
 /* ── OPERATOR DETAIL POPUP ── */
@@ -5141,13 +5259,13 @@ function openOpPopup(brand, contextMonths){
     `Brand: ${brand}  |  ${t('posizione')}: ${firstMLabel} – ${lastMLabel}`;
 
   const lastIdx=histMs.length-1;
-  let rowsHTML = `<div style="overflow-x:auto"><table><thead><tr>
-    <th>${currentLang==='en'?'Indicator':'Indicatore'}</th>
+  let rowsHTML = `<div id="op-popup-scroll" style="overflow-x:auto"><table><thead><tr>
+    <th style="position:sticky;left:0;z-index:3;background:var(--card-bg);box-shadow:2px 0 0 var(--border)">${currentLang==='en'?'Indicator':'Indicatore'}</th>
     ${histMs.map(function(m,i){return `<th class="th-num" style="${i===lastIdx?'background:rgba(232,0,28,.08)':''}">${i===lastIdx?'★ ':''}${ml(m)}</th>`;}).join('')}
   </tr></thead><tbody>`;
 
   function row(label, getter, fmt){
-    return `<tr><td style="font-weight:700;color:var(--text)">${label}</td>` +
+    return `<tr><td style="position:sticky;left:0;z-index:2;background:var(--card-bg);box-shadow:2px 0 0 var(--border);font-weight:700;color:var(--text)">${label}</td>` +
       entries.map(function(e,i){
         const v = e.data ? getter(e.data) : null;
         return `<td class="td-num" style="${i===lastIdx?'background:rgba(232,0,28,.04);font-weight:700':''}">${v===null?'—':fmt(v)}</td>`;
@@ -5173,6 +5291,8 @@ function openOpPopup(brand, contextMonths){
 
   document.getElementById('op-popup-overlay').style.display='block';
   document.getElementById('op-popup').style.display='block';
+  document.getElementById('op-popup').scrollTop=0;
+  { const sc=document.getElementById('op-popup-scroll'); if(sc) sc.scrollLeft=sc.scrollWidth; } /* si parte dal mese più recente */
   document.body.style.overflow='hidden';
 
   if(window.cOpPopupTrend) window.cOpPopupTrend.destroy();
@@ -7854,6 +7974,7 @@ async function exportOpPDF(){
   const originalBtnText = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = currentLang==='en' ? '⏳ Generating PDF…' : '⏳ Generazione PDF…';
+  if(opIsMobile()){ opExporting=true; renderOperatori(); } /* dal telefono il PDF contiene comunque la tabella */
 
   /* the table wrapper scrolls horizontally when there are many month columns —
      html2canvas only captures the visible viewport of a scrollable element, so we
@@ -7938,6 +8059,7 @@ async function exportOpPDF(){
   }finally{
     /* restore the original overflow behavior on the table wrapper(s) */
     restoreStyles.forEach(function(s){ s.el.style.overflowX = s.overflow; });
+    if(opExporting){ opExporting=false; renderOperatori(); }
     btn.disabled = false;
     btn.innerHTML = originalBtnText;
   }
@@ -9634,7 +9756,7 @@ function renderPnl(){
       const rowBg = isPositive ? 'rgba(34,197,94,.08)' : (isNegative ? 'rgba(232,0,28,.07)' : (isBold ? 'rgba(232,0,28,.04)' : ''));
       const labelColor = isPositive ? '#22c55e' : (isNegative ? '#f87171' : 'var(--text)');
       return `<tr class="clickable-row pnl-row" onclick="openPnlPopup('${item.label}')" style="cursor:pointer;${isBold||isPositive||isNegative?'font-weight:700;':''}${rowBg?'background:'+rowBg+';':''}">
-        <td style="position:sticky;left:0;background:${rowBg||'var(--card-bg)'};font-size:12px;${labelPad}color:${labelColor}">${item.label}${pnlHelpIcon(item.label)}${clickHint}</td>${cellsHtml}</tr>`;
+        <td style="position:sticky;left:0;background:${rowBg?`linear-gradient(${rowBg},${rowBg}),var(--card-bg)`:'var(--card-bg)'};font-size:12px;${labelPad}color:${labelColor}">${item.label}${pnlHelpIcon(item.label)}${clickHint}</td>${cellsHtml}</tr>`;
     }
     /* group: summary row (always visible, toggles expand/collapse on click) + detail rows (hidden unless
        expanded, clickable individually to open the popup). The summary row's own popup is opened via a
@@ -9651,7 +9773,7 @@ function renderPnl(){
     const groupColor = isCostGroup ? '#f87171' : 'var(--text)';
     const popupIcon = item.summaryLabel ? `<span onclick="event.stopPropagation();${item.label==='Direct Costs'?"openDcPopup('Direct Costs')":"openPnlPopup('"+item.summaryLabel+"')"}" title="${currentLang==='en'?'View 12-month detail':'Vedi dettaglio 12 mesi'}" style="margin-left:8px;color:var(--text3);cursor:pointer;font-size:11px">📊</span>` : '';
     const summaryRow = `<tr class="clickable-row pnl-group-row" onclick="togglePnlGroup('${item.label}')" style="cursor:pointer;font-weight:700;background:${groupBg}">
-      <td style="position:sticky;left:0;background:${groupBg};font-size:12px;${labelPad}color:${groupColor}">
+      <td style="position:sticky;left:0;background:linear-gradient(${groupBg},${groupBg}),var(--card-bg);font-size:12px;${labelPad}color:${groupColor}">
         <span style="display:inline-block;width:14px;color:var(--sky)">${arrow}</span>${item.summaryLabel||item.label}${pnlHelpIcon(item.summaryLabel||item.label)}${popupIcon}
       </td>${summaryCells}</tr>`;
     const costGroupLabels = ['Direct Costs','Partner Costs','Marketing','Fixed Costs'];
