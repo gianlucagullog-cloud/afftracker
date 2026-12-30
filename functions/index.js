@@ -33,8 +33,17 @@ const WA_TOTP_SECRET = defineSecret('WA_TOTP_SECRET');
 const ADMIN_UID = defineString('ADMIN_UID', { default: 'KOxarDHfU2QCRLFWu8C4CAmHTiA3' });
 
 const BASE = 'https://www2.marathonbet.it/webanagrafica/';
-/* Milano: uscita da IP italiano */
-const OPTS = { region: 'europe-west8', secrets: [WA_USER, WA_PASS, WA_TOTP_SECRET], timeoutSeconds: 540, memory: '512MiB' };
+/* Milano, con uscita dall'IP statico riservato (webanagrafica-ip): tutto il traffico passa dalla rete "default"
+   e dal Cloud NAT webanagrafica-nat. È l'IP da far autorizzare a Exalogic. */
+const EGRESS_IP = '34.154.194.130';
+const OPTS = { region: 'europe-west8', secrets: [WA_USER, WA_PASS, WA_TOTP_SECRET], timeoutSeconds: 540, memory: '512MiB',
+  networkInterface: { network: 'default', subnetwork: 'default' }, vpcEgress: 'ALL_TRAFFIC' };
+
+/* IP pubblico con cui la funzione esce su internet (solo per la prova del login) */
+async function egressIp() {
+  const res = await fetch('https://checkip.amazonaws.com/', { signal: AbortSignal.timeout(10000) });
+  return (await res.text()).trim().slice(0, 45);
+}
 
 /* endpoint ammessi: login/logout e sola lettura */
 const READ_ONLY_API = new Set([
@@ -942,9 +951,11 @@ exports.waSyncNow = onCall({ ...OPTS, timeoutSeconds: 1800, memory: '1GiB' }, as
 /* prova del solo login (nessun dato letto) */
 exports.waTestLogin = onCall(OPTS, async (req) => {
   if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
-  const log = []; let s = null;
-  try { s = await login(log); return { ok: true, log }; }
-  catch (e) { return { ok: false, error: String(e.message || e), log }; }
+  const log = []; let s = null; let ip = null;
+  try { ip = await egressIp(); } catch (e) { ip = null; }
+  log.push('IP di uscita: ' + (ip || 'non rilevato') + (ip ? (ip === EGRESS_IP ? ' (statico, corretto)' : ' (atteso ' + EGRESS_IP + ')') : ''));
+  try { s = await login(log); return { ok: true, ip, ipOk: ip === EGRESS_IP, log }; }
+  catch (e) { return { ok: false, error: String(e.message || e), ip, ipOk: ip === EGRESS_IP, log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
 

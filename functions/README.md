@@ -55,9 +55,11 @@ Il **seme** è il codice testuale di configurazione (lettere A–Z e numeri 2–
    ```
 6. **Prova.** Nel Tracker, scheda ⭐ VIP: "Prova login" (fa solo login e logout), poi "↻ Aggiorna ora".
 
-## Se Exalogic limita gli accessi per IP
+## IP statico verso Exalogic
 
-Le funzioni escono da IP Google di Milano, che cambiano. Se l'utente tecnico va legato a un IP fisso servono un connettore VPC e un Cloud NAT con IP statico in `europe-west8`, poi `vpcConnector` ed `vpcConnectorEgressSettings: 'ALL_TRAFFIC'` nelle opzioni `OPTS` di `index.js`. Il costo è di qualche euro al mese.
+Tutte le funzioni che chiamano webanagrafica escono dall'IP statico **34.154.194.130** (`webanagrafica-ip`, regione `europe-west8`): è quello da far autorizzare a Exalogic. Il percorso è rete `default` → Cloud Router `webanagrafica-router` → Cloud NAT `webanagrafica-nat`, impostato con `networkInterface` e `vpcEgress: 'ALL_TRAFFIC'` nelle opzioni `OPTS` di `index.js`. Ogni nuova funzione che chiama webanagrafica deve usare `OPTS`.
+
+"Prova login" mostra l'IP di uscita. Se si cancellano il NAT o l'IP, le funzioni non raggiungono più internet; un IP rilasciato non si recupera.
 
 ## Stato
 
