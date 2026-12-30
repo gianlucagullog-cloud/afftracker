@@ -11718,16 +11718,15 @@ applyLangToDOM();
 checkSession();
 
 /* ═════════ Filtro date Dal–Al (gg/mm/aaaa) su ogni scheda ═════════
-   I dati di Overview, Affiliati, Categorie, Performance, Operatori e P&L sono mensili:
+   I dati di Overview, Affiliati, Categorie, Performance e P&L sono mensili:
    le date scelgono i mesi interi che toccano (lo dice la nota sotto). Restano i selettori a mese intero.
    VIP: depositi e prelievi giorno per giorno nel periodo (dai movimenti giornalieri webanagrafica).
-   Investimenti: senza filtro date. */
+   Investimenti e Operatori: senza filtro date (Operatori ha solo Da mese / A mese). */
 const DR_TABS={
   overview:{from:'ov-range-from',to:'ov-range-to',apply:function(){ onOvRangeChange(); }},
   affiliati:{from:'af-from',to:'af-to',apply:function(){ renderAffiliati(); }},
   categorie:{from:'cat-range-from',to:'cat-range-to',apply:function(){ onCatRangeChange(); }},
   trend:{from:'g-from',to:'g-to',apply:function(){ renderGrafico(); }},
-  operatori:{from:'op-from',to:'op-to',apply:function(){ renderOperatori(); }},
   pnl:{from:'pnl-from',to:'pnl-to',apply:function(){ renderPnl(); }}
 };
 function drFmt(d){ return d?d.split('-').reverse().join('/'):''; }
