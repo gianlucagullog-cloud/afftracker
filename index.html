@@ -196,7 +196,7 @@ body.light .dr-date{color-scheme:light}
 .pivot-table tbody tr:hover .td-aff,.pivot-table tbody tr:hover .td-num{background:var(--row-hover)}
 .export-btn{background:transparent;border:1px solid var(--border);color:var(--slate);font-size:12px;font-weight:600;padding:6px 14px;border-radius:7px;cursor:pointer;font-family:'Inter',sans-serif;display:flex;align-items:center;gap:5px;transition:all .15s}
 .export-btn:hover{border-color:var(--sky);color:var(--sky)}
-table{width:100%;border-collapse:collapse;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums} /* cifre tutte larghe uguali: migliaia e punti in colonna */
 thead tr{background:var(--sub-hdr)}
 th:hover{color:#fff}
 th{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer;user-select:none}
@@ -305,6 +305,7 @@ footer{background:var(--navy);border-top:1px solid var(--border);padding:14px 24
   footer{flex-wrap:wrap;gap:6px;padding:12px}
 }
 
+#tbl-operatori th.th-num{padding-right:12px}#tbl-operatori td.td-num{padding-right:12px}
 /* pulsanti che mostrano o nascondono i gruppi di colonne della tabella Operatori */
 .op-colbtns{display:flex;gap:6px;flex-wrap:wrap}
 .op-colbtn{background:transparent;border:1px solid var(--border2);color:var(--text2);font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap}
