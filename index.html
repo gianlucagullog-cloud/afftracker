@@ -12828,6 +12828,26 @@ function dirProdCohort(c,types){
 }
 function dirSimpleTable(head,rows,stick){ return '<div class="dir-wrap dir-l'+(stick?' dir-stick':'')+'"><table class="dir-t"><thead><tr>'+head.map(function(x){ return '<th>'+x+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr'+(r.cls?' class="'+r.cls+'"':'')+'>'+r.v.map(function(x){ return '<td>'+x+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'; }
 function dirWait(){ return '<div class="chart-card" style="padding:16px 20px;font-size:12.5px;color:var(--text3)">'+tL('Dati in preparazione: arrivano con il prossimo aggiornamento.','Data being prepared: it arrives with the next update.')+'</div>'; }
+/* popup: FTD per mese, una linea per prodotto di partenza; mesi = quelli scelti sopra la tabella, mese in corso tratteggiato */
+let dirProdCh=null;
+function dirProdChart(){
+  const ms=dirProdRange(), T=['S','C','M'], par=dirPartial(), S=dirProdStats(ms); if(!ms.length) return;
+  const popup=document.getElementById('pnl-popup'); popup.style.width='min(980px,96vw)';
+  document.getElementById('pnl-popup-title').textContent='📈 '+tL('FTD per prodotto del primo mese','FTDs by first month product');
+  document.getElementById('pnl-popup-sub').textContent=kpiMl(ms[0])+(ms.length>1?' – '+kpiMl(ms[ms.length-1]):'')+' · '+tL('conti diretti per mese di primo deposito','direct accounts by first deposit month')+(ms.indexOf(par)>=0?' · '+tL('tratteggio = mese non finito (dati al ','dashed = unfinished month (data to ')+dirD.asOf.split('-').reverse().join('/')+')':'');
+  document.getElementById('pnl-popup-body').innerHTML='<div style="position:relative;height:min(420px,60vh)"><canvas id="dir-prod-chart" role="img" aria-label="'+tL('FTD per mese: solo scommesse, solo casinò, entrambi','FTDs by month: betting only, casino only, both')+'"></canvas></div>';
+  document.getElementById('pnl-popup-overlay').style.display='block'; popup.style.display='block'; popup.scrollTop=0; document.body.style.overflow='hidden';
+  if(dirProdCh){ try{ dirProdCh.destroy(); }catch(e){} dirProdCh=null; }
+  const V={}; T.forEach(function(t){ V[t]=ms.map(function(m){ const q=S[t].co[m]; return q?q.ftd:0; }); });
+  const tot=ms.map(function(m,i){ return T.reduce(function(a,t){ return a+V[t][i]; },0); });
+  const css=getComputedStyle(document.documentElement), tc=(css.getPropertyValue('--text2')||'#94a3b8').trim(), last=ms.length-1;
+  dirProdCh=new Chart(document.getElementById('dir-prod-chart'),{type:'line',data:{labels:ms.map(dirMl),datasets:T.map(function(t){ const c=DIR_TY[t].c; return {label:dirTyN(t),data:V[t],borderColor:c,backgroundColor:c,borderWidth:2.5,pointRadius:3,pointHoverRadius:5,tension:.2,
+      segment:{borderDash:function(x){ return ms[last]===par&&x.p1DataIndex===last?[5,4]:undefined; }}}; })},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'top',labels:{color:tc,boxWidth:12,usePointStyle:true,pointStyle:'circle'}},
+        tooltip:{callbacks:{label:function(x){ const n=tot[x.dataIndex]; return ' '+x.dataset.label+': '+fn(x.parsed.y)+(n?' ('+kpiPct(x.parsed.y/n*100)+')':''); },footer:function(a){ return a.length?tL('Totale: ','Total: ')+fn(tot[a[0].dataIndex]):''; }}}},
+      scales:{x:{ticks:{color:tc,maxRotation:45},grid:{display:false}},y:{beginAtZero:true,ticks:{color:tc,precision:0},grid:{color:'rgba(148,163,184,.14)'},title:{display:true,text:'FTD',color:tc}}}}});
+}
 function dirProdHtml(){
   const title=tL('Prodotto del primo mese','First month product'), sub=tL('Conti divisi per ciò che hanno giocato nel mese del primo deposito, seguiti nei mesi dopo. I mesi scelti sono quelli del primo deposito. Retention e valore sono medie delle coorti alla stessa età, senza il mese in corso.','Accounts split by what they played in their first deposit month, then followed. The months chosen are first deposit months. Retention and value are cohort averages at the same age, excluding the current month.');
   if(!dirX.prod) return kpiSec('dir-prod',title,sub,dirWait()); /* tabella generale sempre visibile; lo split per mese (dirSt.pm) è chiuso di default */
@@ -12839,7 +12859,7 @@ function dirProdHtml(){
   const full=ms.length===AL.length;
   const btn='<div style="display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:8px">'+sel('pf',tL('Da mese','From month'),ms[0])+sel('pt',tL('A mese','To month'),ms[ms.length-1])+
     (full?'':'<button type="button" class="header-btn" style="padding:4px 10px;font-size:11px" onclick="dirSt.pf=dirSt.pt=\'\';renderDiretti()">'+tL('Tutti i mesi','All months')+'</button>')+
-    '<span style="font-size:11px;color:var(--text3)">'+(full?tL('tutti i mesi, ','all months, '):'')+ms.length+(ms.length===1?tL(' mese di primo deposito',' first deposit month'):tL(' mesi di primo deposito',' first deposit months'))+'</span><button type="button" class="header-btn" style="margin-left:auto" aria-expanded="'+(!!dirSt.pm)+'" onclick="dirSet(\'pm\',!dirSt.pm)">'+(dirSt.pm?'▴ '+tL('Chiudi i mesi','Close months'):'▾ '+tL('Mostra lo split per ogni mese','Show the split for each month'))+'</button></div>';
+    '<span style="font-size:11px;color:var(--text3)">'+(full?tL('tutti i mesi, ','all months, '):'')+ms.length+(ms.length===1?tL(' mese di primo deposito',' first deposit month'):tL(' mesi di primo deposito',' first deposit months'))+'</span><button type="button" class="header-btn" style="margin-left:auto" onclick="dirProdChart()">📈 '+tL('Grafico FTD','FTD chart')+'</button><button type="button" class="header-btn" aria-expanded="'+(!!dirSt.pm)+'" onclick="dirSet(\'pm\',!dirSt.pm)">'+(dirSt.pm?'▴ '+tL('Chiudi i mesi','Close months'):'▾ '+tL('Mostra lo split per ogni mese','Show the split for each month'))+'</button></div>';
   const main=btn+dirSimpleTable([tL('Primo mese','First month')].concat(HD),
     T.map(function(t){ const o=S[t]; return {v:[nm(t),fn(o.ftd),pc(o.share),b1(t,pc),b3(t,pc),v0(t,e0),v3(t,e0),v6(t,e0),o.rake>0?pc(o.bonus/o.rake*100):'—']}; }));
   let det='';
