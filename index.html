@@ -14138,7 +14138,7 @@ function hgHeads(table, col){
   const o=[]; g.forEach(function(r){ const x=r[col]; if(x&&o.indexOf(x)<0) o.push(x); }); return o;
 }
 function hgCol(cell){ let c=0, p=cell.previousElementSibling; while(p){ c+=p.colSpan||1; p=p.previousElementSibling; } return c; }
-function hgHeadTxt(th){ return hgTxt(th).replace(/[▲▼↑↓⇅↕]/g,'').replace(/\s\?$/,'').trim(); }
+function hgHeadTxt(th){ if(th&&th.querySelector&&th.querySelector('button')){ const c=th.cloneNode(true); c.querySelectorAll('button').forEach(function(b){ b.remove(); }); if(hgTxt(c)) th=c; } return hgTxt(th).replace(/[▲▼↑↓⇅↕]/g,'').replace(/\s\?$/,'').trim(); }
 function hgRowLbl(tr){ const c=tr.cells[0]; if(!c) return ''; const f=c.querySelector('.aff-code,.rg-link'); let t=f?hgTxt(f):String(c.innerText||'').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return x&&!/^[▶▸▾▼?📊\s]+$/.test(x); })[0]||''; return t.replace(/^[▶▸▾▼−]\s*/,'').replace(/\s*\?$/,'').trim(); }
 const HG_MON=/\b(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]*\.? '?(20)?\d{2}\b/i;
 const HG_ARROW={it:'▲▼ e percentuale colorata = variazione rispetto al periodo di confronto.',en:'▲▼ and coloured percentage = change vs the comparison period.'};
