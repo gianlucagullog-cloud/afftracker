@@ -62,7 +62,7 @@ const READ_ONLY_API = new Set([
   'api/puntivendita/loadEtichetteMulti',     /*   … e ne legge il risultato */
   'api/promozioni/ricercaVerificaContabile', /* verifica contabile bonus accreditati (BONUS_PTLF): avvia la ricerca */
   'api/promozioni/loadVerificaContabile',    /*   … e ne legge il risultato */
-  /* statistica conti (registrazioni, documenti, report KPI giornaliero): solo per la diagnostica (waProbe), da valutare per il Report KPI */
+  /* statistica conti (registrazioni, documenti, report KPI giornaliero): imbuto degli Utenti diretti (solo totali) e diagnostica (waProbe) */
   'api/conti/dailyReportKPIsTemplate3',
   'api/conti/loadDailyReportKPIsTemplate3',
   'api/conti/statisticheTelematicoAsync',
@@ -260,6 +260,18 @@ async function runStat(s, kind, params, maxMs) {
     if (Array.isArray(r)) return Array.isArray(r[0]) ? r[0] : r;
   }
   throw new Error('statistica ' + kind + ' ' + params.da_data + '–' + params.a_data + ': nessun risultato entro il tempo massimo');
+}
+/* statistica conti per padre (registrati, verificati, primi depositi): solo totali, "quale: 2". Le altre varianti contengono dati anagrafici e non si usano. */
+async function runConti(s, da, a, padre) {
+  const timestamp = String(tsSeq++), ref = 'statisticaconti.jsp';
+  await s.api('api/conti/statisticheTelematicoAsync', { da_data: da, a_data: a, id_conto_padre: padre, sigla_promo: '', quale: 2, timestamp, timestampPrecedente: '' }, ref);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    await sleep(2000);
+    const r = await s.api('api/conti/loadStatisticheTelematico', { timestamp }, ref);
+    if (Array.isArray(r)) return Array.isArray(r[0]) ? r[0] : r;
+  }
+  throw new Error('statistica conti ' + da + '–' + a + ': nessun risultato entro il tempo massimo');
 }
 const ymd = (d) => d.replace(/-/g, '');                 /* 'YYYY-MM-DD' → 'YYYYMMDD' */
 const isoOf = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
@@ -839,7 +851,7 @@ async function fetchSelfExclDates(s, ids, log) {
 const KPI = require('./kpi').makeKpi({ fs, runStat, ymd, eur, r2, AFF_SKINS, AGG_PADRE_CATEGORIA, AFF_NETWORKS, romeDates });
 
 /* ── UTENTI DIRETTI (scheda 🎯): vedi direct.js ── */
-const DIRECT = require('./direct').makeDirect({ fs, runStat, ymd, romeDates, monthBounds, nextPeriod, prevPeriod });
+const DIRECT = require('./direct').makeDirect({ fs, runStat, runConti, ymd, romeDates, monthBounds, nextPeriod, prevPeriod });
 
 async function runSync(trigger) {
   const uid = ADMIN_UID.value();
@@ -963,7 +975,7 @@ exports.waTestLogin = onCall(OPTS, async (req) => {
 exports.waDirectSync = onCall({ ...OPTS, timeoutSeconds: 900 }, async (req) => {
   if (!req.auth || req.auth.uid !== ADMIN_UID.value()) throw new HttpsError('permission-denied', 'Solo l\'amministratore');
   const log = []; let s = null;
-  try { s = await login(log); return { ok: true, ...(await DIRECT.syncDirect(s, ADMIN_UID.value(), log, { budgetMs: 600000 })), log }; }
+  try { s = await login(log); return { ok: true, ...(await DIRECT.syncDirect(s, ADMIN_UID.value(), log, { budgetMs: 450000, funnelMs: 330000 })), log }; }
   catch (e) { logger.error('direct', e); return { ok: false, error: String(e.message || e), log }; }
   finally { if (s) { try { await s.api('api/operatori/logout', {}); } catch (e) { /* ignore */ } } }
 });
