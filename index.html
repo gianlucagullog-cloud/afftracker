@@ -12791,7 +12791,9 @@ function dirTyN(t){ return tL(DIR_TY[t].n[0],DIR_TY[t].n[1]); }
 async function dirExtLoad(){
   dirX={prod:null, fun:null};
   try{ const d=await fbDb.collection('operatorData').doc(kpiUid()+'_direct_ext').get(); if(!d.exists) return; const x=d.data();
-    if(x.prodJ) dirX.prod=JSON.parse(x.prodJ); if(x.funJ) dirX.fun=JSON.parse(x.funJ); }
+    /* la pulizia di sicurezza (secClean) cambia le virgolette dei testi: si ripristinano solo per leggere il JSON, poi il risultato si ripulisce */
+    const J=function(t){ return secClean(JSON.parse(String(t).replace(/”/g,'"'))); };
+    if(x.prodJ) dirX.prod=J(x.prodJ); if(x.funJ) dirX.fun=J(x.funJ); }
   catch(e){ console.warn('[diretti ext]',e); }
 }
 function dirPartial(){ const last=dirD.months[dirD.months.length-1], dim=new Date(Date.UTC(+last.slice(0,4),+last.slice(5,7),0)).getUTCDate(); return last===dirD.asOf.slice(0,7)&&+dirD.asOf.slice(8,10)<dim?last:''; }
