@@ -12809,9 +12809,9 @@ function dirProdStats(ms){
     o.cum=function(a){ let s=0; for(let i=0;i<=a;i++){ const e=o.age[i]; if(!e||!e.n) return null; s+=e.net/e.n; } return s; }; });
   return out;
 }
-/* una sola coorte, uno o più prodotti di partenza: retention e valore per età (solo mesi completi), rake e bonus ad oggi */
+/* una sola coorte, un prodotto di partenza (types null = tutta la coorte, come nelle altre tabelle): retention e valore per età (solo mesi completi), rake e bonus ad oggi */
 function dirProdCohort(c,types){
-  const P=dirX.prod, par=dirPartial(), get=function(m){ return types.reduce(function(a,t){ const x=(P[m]&&P[m][c]&&P[m][c][t])||[0,0,0,0,0]; return a.map(function(v,i){ return v+x[i]; }); },[0,0,0,0,0]); };
+  const P=dirX.prod, par=dirPartial(), get=function(m){ if(!types) return (dirD.m[m]&&dirD.m[m].c[c])||[0,0,0,0,0]; return types.reduce(function(a,t){ const x=(P[m]&&P[m][c]&&P[m][c][t])||[0,0,0,0,0]; return a.map(function(v,i){ return v+x[i]; }); },[0,0,0,0,0]); };
   const n=P[c]?get(c)[0]:0; if(!n) return null; const age={}; let rake=0, bonus=0;
   Object.keys(P).sort().forEach(function(m){ if(m<c) return; const x=get(m); rake+=x[1]; bonus+=x[3]; if(m!==par) age[dirAge(c,m)]=x; });
   return {ftd:n, rake:rake, bonus:bonus, ret:function(a){ return age[a]?age[a][0]/n*100:null; }, cum:function(a){ let s=0; for(let i=0;i<=a;i++){ if(!age[i]) return null; s+=(age[i][1]-age[i][3])/n; } return s; }};
@@ -12830,11 +12830,11 @@ function dirProdHtml(ms){
     T.map(function(t){ const o=S[t]; return {v:[nm(t),fn(o.ftd),pc(o.share),b1(t,pc),b3(t,pc),v0(t,e0),v3(t,e0),v6(t,e0),o.rake>0?pc(o.bonus/o.rake*100):'—']}; }));
   let det='';
   if(dirSt.pm){ const rows=[];
-    ms.slice().reverse().forEach(function(c){ const X={}; T.forEach(function(t){ X[t]=dirProdCohort(c,[t]); }); const A=dirProdCohort(c,T); if(!A) return;
+    ms.slice().reverse().forEach(function(c){ const X={}; T.forEach(function(t){ X[t]=dirProdCohort(c,[t]); }); const A=dirProdCohort(c,null); if(!A) return;
       const row=function(l,o,cls){ return {cls:cls,v:[l].concat(o?[fn(o.ftd),pc(o.ftd/A.ftd*100),pc(o.ret(1)),pc(o.ret(3)),e0(o.cum(0)),e0(o.cum(3)),e0(o.cum(6)),o.rake>0?pc(o.bonus/o.rake*100):'—']:['—','—','—','—','—','—','—','—'])}; };
       rows.push(row(kpiMl(c)+' · '+tL('totale','total'),A,'s pm')); T.forEach(function(t){ rows.push(row('<span style="padding-left:12px;font-weight:600">'+nm(t)+'</span>',X[t],'')); }); });
     det='<div style="margin-top:12px;font-size:12px;font-weight:700;margin-bottom:6px">'+tL('Mese per mese, dal più recente','Month by month, latest first')+'</div>'+dirSimpleTable([tL('Mese FTD','FTD month')].concat(HD),rows)+
-      '<div style="font-size:11px;color:var(--text3);margin-top:6px">'+tL('«—» = il mese non è ancora arrivato a quell’età, o l’età cade nel mese in corso. Sui singoli mesi i gruppi sono piccoli: poche vincite possono spostare molto il valore.','“—” = the month has not reached that age yet, or the age falls in the current month. Single-month groups are small: a few big wins can move the value a lot.')+'</div>'; }
+      '<div style="font-size:11px;color:var(--text3);margin-top:6px">'+tL('«—» = il mese non è ancora arrivato a quell’età, o l’età cade nel mese in corso. Il totale comprende anche i pochi conti che nel primo mese non avevano giocato, quindi nei mesi dopo può superare la somma dei gruppi. Sui singoli mesi i gruppi sono piccoli: poche vincite possono spostare molto il valore.','“—” = the month has not reached that age yet, or the age falls in the current month. The total also includes the few accounts that did not play in the first month, so in later months it can exceed the sum of the groups. Single-month groups are small: a few big wins can move the value a lot.')+'</div>'; }
   return kpiSec('dir-prod',title,sub,main+det+'<div style="font-size:11px;color:var(--text3);margin-top:8px">'+tL('Valore = rake meno bonus, cumulato dal primo deposito, prima di imposte e altri costi. Scommesse comprende i virtuali; casinò comprende live, poker e bingo. In verde il valore più alto. Chi ha depositato ma non ha giocato nel primo mese non è in nessun gruppo.','Value = rake minus bonus, cumulative since first deposit, before taxes and other costs. Betting includes virtuals; casino includes live, poker and bingo. Highest value in green. Accounts that deposited but did not play in the first month are in no group.')+'</div>');
 }
 function dirFunHtml(ms){
