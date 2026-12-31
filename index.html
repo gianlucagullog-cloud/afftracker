@@ -13795,9 +13795,9 @@ const HG_DEF=[
 /* ── generali ── */
 ['','rake|rake totale|totale rake|rake tot.|rake del mese|total rake','Ricavo lordo: giocato meno vincite e rimborsi; per poker e tornei la quota trattenuta dalla casa. È il GGR del P&L.','Gross revenue: stakes minus winnings and refunds; for poker and tournaments the house fee. It is the P&L GGR.'],
 ['','ggr|ggr totale|total ggr','Gross Gaming Revenue: giocato meno vincite (e rimborsi).','Gross Gaming Revenue: stakes minus winnings (and refunds).'],
-['','giocato|turnover|totale giocato|giocato tot.|turnover (giocato)|total turnover','Totale delle puntate nel periodo, comprese quelle fatte con vincite rigiocate.','Total stakes in the period, including re-staked winnings.'],
+['','giocato|giocato totale|turnover|totale giocato|giocato tot.|turnover (giocato)|total turnover','Totale delle puntate nel periodo, comprese quelle fatte con vincite rigiocate.','Total stakes in the period, including re-staked winnings.'],
 ['','vinto|vincite|won|winnings','Totale delle vincite pagate ai giocatori nel periodo.','Total winnings paid to players in the period.'],
-['','bonus|spesa bonus|costo bonus|bonus mese|total bonuses|bonus spend','Bonus spesi dai giocatori nel periodo: è un costo che riduce il ricavo.','Bonuses spent by players in the period: a cost that reduces revenue.'],
+['','bonus|bonus totale|spesa bonus|costo bonus|bonus mese|total bonuses|bonus spend','Bonus spesi dai giocatori nel periodo: è un costo che riduce il ricavo.','Bonuses spent by players in the period: a cost that reduces revenue.'],
 ['','payout|payout medio|payout %|avg payout','Vincite ÷ giocato: quanto delle puntate torna ai giocatori. Sopra il 100% il banco ha perso.','Winnings ÷ stakes: share of stakes returned to players. Above 100% the house lost.'],
 ['','ngr','Net Gaming Revenue: ricavo dopo i bonus.','Net Gaming Revenue: revenue after bonuses.'],
 ['','conti attivi|conti|attivi|active accounts','Conti con almeno una giocata nel periodo.','Accounts with at least one bet in the period.'],
@@ -13835,8 +13835,8 @@ const HG_DEF=[
 ['aff','conti attivi|conti|active accounts','Conti che hanno giocato con l’affiliato nel periodo. Se un affiliato ha più prodotti si prende il prodotto con più conti, per non contare due volte la stessa persona.','Accounts that played with the affiliate in the period. With several products, the one with most accounts is used, to avoid double counting.'],
 ['aff','affiliati attivi|affiliati|active affiliates','Affiliati con attività nel periodo selezionato.','Affiliates with activity in the selected period.'],
 ['aff','affiliati inattivi|inactive affiliates','Affiliati presenti nel mese di riferimento ma senza attività in quello scelto.','Affiliates present in the reference month but with no activity in the selected one.'],
-['aff','bonus|spesa bonus|bonus spend','Bonus spesi dai conti dell’affiliato. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent by the affiliate’s accounts. BONUS_PTLF of the Tango PVR network are excluded.'],
-['cat','bonus|spesa bonus|bonus spend','Bonus spesi sulla categoria. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent on the category. BONUS_PTLF of the Tango PVR network are excluded.'],
+['aff','bonus|bonus totale|spesa bonus|bonus spend','Bonus spesi dai conti dell’affiliato. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent by the affiliate’s accounts. BONUS_PTLF of the Tango PVR network are excluded.'],
+['cat','bonus|bonus totale|spesa bonus|bonus spend','Bonus spesi sulla categoria. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent on the category. BONUS_PTLF of the Tango PVR network are excluded.'],
 ['cat','conti attivi|conti|active accounts|conti attivi (somma per affiliato)','Conti che hanno giocato alla categoria, sommati per affiliato. Chi gioca a più categorie compare in ognuna.','Accounts that played the category, summed by affiliate. Players of several categories appear in each.'],
 ['cat','categorie attive','Categorie di gioco con rake positivo nel periodo.','Game categories with positive rake in the period.'],
 ['cat','prima categoria','Categoria con più rake nel periodo.','Category with the most rake in the period.'],
@@ -13908,6 +13908,15 @@ const HG_DEF=[
 ['pnl','ebitda %|ebitda % ggr','EBITDA ÷ GGR del mese.','EBITDA ÷ GGR of the month.'],
 ['pnl','canale|channel','Totale, solo Online o solo PVR (rete Tango PVR Network).','Total, Online only or PVR only (Tango PVR Network).'],
 ['pnl','segmento|segment','Tutto, solo sport o solo casinò.','All, sport only or casino only.'],
+['pnl','voce|voce di costo|indicatore|indicator','Riga del conto economico. Passa sul nome della riga per sapere cosa comprende.','Income statement row. Hover the row name to see what it includes.'],
+['pnl','costo|€|cost','Importo del costo nel periodo.','Cost amount in the period.'],
+['pnl','rete / gruppo','Rete o gruppo di affiliati a cui si applica il tasso.','Network or affiliate group the rate applies to.'],
+/* ── home: elenchi senza intestazione ── */
+['aff','top 5 per rake','Rake dell’affiliato nel mese in corso e variazione rispetto agli stessi giorni del mese precedente.','Affiliate’s rake in the current month and change vs the same days of the previous month.'],
+['aff','in calo','Affiliati con rake sceso di oltre il 30% rispetto al riferimento, che era di almeno 1.000 €.','Affiliates whose rake fell more than 30% vs the reference, which was at least €1,000.'],
+['cat','rake per categoria','Rake della categoria nel mese; la barra è il suo peso sul totale.','Category rake in the month; the bar is its share of the total.'],
+['op','vicini in classifica','Posizione, GGR del mese e quota di mercato di Marathonbet e degli operatori subito sopra e sotto.','Position, month GGR and market share of Marathonbet and the operators just above and below.'],
+['pnl','voci principali','Importo dell’ultimo mese con P&L e variazione rispetto al mese prima.','Amount in the latest month with a P&L and change vs the month before.'],
 /* ── KPI ── */
 ['kpi','rake|rake / ggr','Ricavo lordo come nel P&L (giocato meno vinto e rimborsi; rake per poker e tornei). La scheda KPI esclude le reti TANGO_PVR_NETWORK e SuperNetbreath.','Gross revenue as in the P&L (stakes minus winnings and refunds; rake for poker and tournaments). The KPI tab excludes the TANGO_PVR_NETWORK and SuperNetbreath networks.'],
 ['kpi','ngr','Rake meno bonus e meno imposte stimate (27% del rake positivo).','Rake minus bonuses and estimated taxes (27% of positive rake).'],
@@ -14006,6 +14015,9 @@ const HG_DEF=[
 ['vip','depositi stessi giorni','Depositi confrontati sugli stessi giorni dei due mesi.','Deposits compared over the same days of the two months.'],
 ['vip','giorni con deposito','Giorni diversi in cui il conto ha depositato.','Distinct days on which the account deposited.'],
 ['vip','rilevato il|detected on','Primo giorno in cui l’aggiornamento ha visto questo stato.','First day the update saw this status.'],
+['vip','lifetime','Totali del giocatore da quando ci sono i dati (marzo 2025) fino alla data indicata.','Player totals since data starts (March 2025) up to the date shown.'],
+['vip','attività','Quanto spesso il VIP deposita e gioca: giorni del mese e ultimi 12 mesi.','How often the VIP deposits and plays: days of the month and last 12 months.'],
+['vip','anagrafica, limiti e consensi','Dati del conto letti da webanagrafica: date, limiti, consensi e autoesclusione.','Account data read from webanagrafica: dates, limits, consents and self-exclusion.'],
 /* MTD report (intestazioni del file VIP REPORT) */
 ['vip','deposit mtd|wd mtd','Depositi o prelievi del mese scelto (Month To Date).','Deposits or withdrawals of the selected month (Month To Date).'],
 ['vip','deposit last month|ggr last month','Depositi o GGR del mese precedente intero.','Deposits or GGR of the previous full month.'],
@@ -14059,7 +14071,8 @@ function hgNorm(s, keepPar){
   s=String(s||'').toLowerCase().replace(/[−–—]/g,'-').replace(/δ/g,'Δ').replace(/[’`]/g,"'").replace(/\s+/g,' ');
   if(!keepPar) s=s.replace(/\([^)]*\)/g,' ');
   s=s.replace(/\b(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]*\.? '?(20)?\d{2}\b/g,' ').replace(/\b\d{2}\/\d{2}(\/\d{4})?\b/g,' ');
-  s=s.replace(/[^\p{L}\p{N}%€#°Δ≈/.+&()'→ -]/gu,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/\s20\d{2}\b/g,' ').replace(/\s(al|to|fino al)\s*$/,'').replace(/\sal\s+(?=\s|$)/g,' ');
+  s=s.replace(/[^\p{L}\p{N}%€#°Δ≈/.+&()'→, -]/gu,' ').replace(/\s+/g,' ').trim();
   return s.replace(/^[-+/.' ]+|[-+/' ]+$/g,'').trim();
 }
 function hgBuild(){
@@ -14091,6 +14104,7 @@ function hgHeads(table, col){
 function hgCol(cell){ let c=0, p=cell.previousElementSibling; while(p){ c+=p.colSpan||1; p=p.previousElementSibling; } return c; }
 function hgHeadTxt(th){ return hgTxt(th).replace(/[▲▼↑↓⇅↕]/g,'').replace(/\s\?$/,'').trim(); }
 function hgRowLbl(tr){ const c=tr.cells[0]; if(!c) return ''; const f=c.querySelector('.aff-code,.rg-link'); let t=f?hgTxt(f):String(c.innerText||'').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return x&&!/^[▶▸▾▼?📊\s]+$/.test(x); })[0]||''; return t.replace(/^[▶▸▾▼−]\s*/,'').replace(/\s*\?$/,'').trim(); }
+const HG_MON=/\b(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]*\.? '?(20)?\d{2}\b/i;
 const HG_ARROW={it:'▲▼ e percentuale colorata = variazione rispetto al periodo di confronto.',en:'▲▼ and coloured percentage = change vs the comparison period.'};
 /* cosa c'è sotto il mouse → {t titolo, d[] spiegazioni, c contesto} */
 function hgFind(el){
@@ -14103,7 +14117,11 @@ function hgFind(el){
     const path=heads.map(hgHeadTxt).filter(Boolean), sc=scopes.slice(); if(scopes[0]==='vip'&&/lifetime/i.test(path.slice(0,-1).join(' '))) sc.unshift('vip.lt');
     const last=path[path.length-1]||'', dl=hgLook(last,sc); let dp=null, pl='';
     for(let i=path.length-2;i>=0&&!dp;i--){ dp=hgLook(path[i],sc); pl=path[i]; }
-    if(inHead){ if(!dl&&!dp) return null; out.t=last; push(dl); if(dp) push(pl+': '+dp); return out; }
+    if(inHead){ out.t=last; push(dl); if(dp) push(pl+': '+dp);
+      if(!dl&&HG_MON.test(last)) push(/\(1-|\(1–|dal 1 |parzial|1-\d+/i.test(last)?tL('Dati di questo mese, che non è ancora finito: comprende solo i giorni indicati.','Data for this month, not finished yet: only the days shown are included.'):tL('Dati di questo mese.','Data for this month.'));
+      return out.d.length?out:null; }
+    if(!path.length){ let h=tb.previousElementSibling||(tb.parentElement&&tb.parentElement.previousElementSibling); const ht=h?hgHeadTxt(h):'', dh=hgLook(ht,sc); if(dh&&cell.cellIndex>0){ out.t=hgRowLbl(tr); if(/^#?\d*$/.test(out.t)&&tr.cells[1]) out.t=hgTxt(tr.cells[1]); const dr0=hgLook(out.t,sc); push(dh); push(dr0); if(/[▲▼]/.test(cell.textContent)) push(HG_ARROW[currentLang==='en'?'en':'it']); return out; }
+      if(scopes[0]==='inv'){ out.t=tL('Fattura','Invoice'); push(tL('Fattura caricata per questa voce: data, descrizione, importo e file. Conta per l’obiettivo di investimento.','Invoice uploaded for this item: date, description, amount and file. It counts towards the investment target.')); return out; } }
     const rl=cell.cellIndex===0&&!last?hgTxt(cell):hgRowLbl(tr), dr=hgLook(rl,sc);
     const sec=cell.closest('section[id]'); let ds=null;
     if(sec&&cell.cellIndex>0){ if(sec.id==='dir-ggr') ds=HG_DIRM()[currentLang==='en'?1:0]; else if(sec.id==='dir-act') ds=dirSt.act==='p'?tL('Quota dei conti della coorte che gioca ancora nel mese della colonna.','Share of the cohort still playing in the column’s month.'):hgLook(tL('Conti attivi','Active accounts'),['dir']); }
@@ -14120,7 +14138,8 @@ function hgFind(el){
     if(e.tagName==='CANVAS'||e.tagName==='TABLE') return null;
     const kl=e.classList.contains('kpi-card')&&e.querySelector('.kpi-label'); const lab=kl?hgHeadTxt(kl):null;
     if(lab){ const d=hgLook(lab,scopes); if(!d) return null; out.t=lab; push(d); if(/[▲▼]\s*[+−-]?\s*\d/.test(e.textContent)) push(HG_ARROW[currentLang==='en'?'en':'it']); return out; }
-    const own=hgTxt(e); if(!own||own.length>260){ if(i>0) return null; continue; }
+    const own=hgTxt(e); if(scopes[0]==='inv'&&/^€[\d.,-]+ \/ €[\d.,-]+/.test(own)){ out.t=tL('Avanzamento','Progress'); push(tL('Fatture caricate ÷ obiettivo di investimento della voce per l’anno scelto.','Uploaded invoices ÷ investment target of the item for the chosen year.')); return out; }
+    if(!own||own.length>260){ if(i>0) return null; continue; }
     const f=e.firstElementChild, ft=f&&e.children.length>1?hgHeadTxt(f):'';
     const d1=hgLook(own,scopes); if(d1&&!e.closest('button,.tab')){ out.t=own; push(d1); return out; }
     if(ft&&!e.closest('button,.tab')){ const d2=hgLook(ft,scopes); if(d2){ out.t=ft; push(d2); if(/[▲▼]\s*[+−-]?\s*\d/.test(own)) push(HG_ARROW[currentLang==='en'?'en':'it']); return out; } }
