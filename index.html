@@ -12804,10 +12804,15 @@ async function dirExtLoad(){
 }
 function dirPartial(){ const last=dirD.months[dirD.months.length-1], dim=new Date(Date.UTC(+last.slice(0,4),+last.slice(5,7),0)).getUTCDate(); return last===dirD.asOf.slice(0,7)&&+dirD.asOf.slice(8,10)<dim?last:''; }
 /* per prodotto di partenza: conti, retention e valore medi alla stessa età (solo mesi completi), totali ad oggi */
+/* mesi di primo deposito scelti nella sezione Prodotto del primo mese (di default tutti) */
+function dirProdAll(){ const P=dirX.prod||{}; return Object.keys(P).sort().filter(function(c){ return P[c][c]; }); }
+function dirProdRange(){ const a=dirProdAll(); let f=dirSt.pf||a[0], t=dirSt.pt||a[a.length-1]; if(f>t){ const x=f; f=t; t=x; } return a.filter(function(m){ return m>=f&&m<=t; }); }
+function dirProdSet(k,v){ const a=dirProdAll(); dirSt[k]=(k==='pf'?v===a[0]:v===a[a.length-1])?'':v; if(dirSt.pf&&dirSt.pt&&dirSt.pf>dirSt.pt){ const x=dirSt.pf; dirSt.pf=dirSt.pt; dirSt.pt=x; } renderDiretti(); }
+/* ms = mesi di primo deposito da includere; ogni coorte è seguita in tutti i mesi successivi disponibili */
 function dirProdStats(ms){
-  const P=dirX.prod, par=dirPartial(), out={}; let all=0;
+  const P=dirX.prod, par=dirPartial(), out={}, act=Object.keys(P).sort(); let all=0;
   ['S','C','M'].forEach(function(t){ const o=out[t]={ftd:0,rake:0,bonus:0,age:{},co:{}}; ms.forEach(function(c){ const m0=P[c]&&P[c][c]&&P[c][c][t]; if(!m0||!m0[0]) return; const n=m0[0], q=o.co[c]={ftd:n,rake:0,bonus:0,m1:null}; o.ftd+=n; all+=n;
-      ms.forEach(function(m){ if(m<c||!P[m]) return; const x=(P[m][c]&&P[m][c][t])||[0,0,0,0,0], a=dirAge(c,m); q.rake+=x[1]; q.bonus+=x[3]; if(m===par) return;
+      act.forEach(function(m){ if(m<c) return; const x=(P[m][c]&&P[m][c][t])||[0,0,0,0,0], a=dirAge(c,m); q.rake+=x[1]; q.bonus+=x[3]; if(m===par) return;
         const e=o.age[a]||(o.age[a]={n:0,att:0,net:0}); e.n+=n; e.att+=x[0]; e.net+=x[1]-x[3]; if(a===1) q.m1=x[0]/n*100; });
       o.rake+=q.rake; o.bonus+=q.bonus; }); });
   ['S','C','M'].forEach(function(t){ const o=out[t]; o.share=all?o.ftd/all*100:null; o.ret=function(a){ const e=o.age[a]; return e&&e.n?e.att/e.n*100:null; };
@@ -12823,14 +12828,18 @@ function dirProdCohort(c,types){
 }
 function dirSimpleTable(head,rows,stick){ return '<div class="dir-wrap dir-l'+(stick?' dir-stick':'')+'"><table class="dir-t"><thead><tr>'+head.map(function(x){ return '<th>'+x+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr'+(r.cls?' class="'+r.cls+'"':'')+'>'+r.v.map(function(x){ return '<td>'+x+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'; }
 function dirWait(){ return '<div class="chart-card" style="padding:16px 20px;font-size:12.5px;color:var(--text3)">'+tL('Dati in preparazione: arrivano con il prossimo aggiornamento.','Data being prepared: it arrives with the next update.')+'</div>'; }
-function dirProdHtml(ms){
-  const title=tL('Prodotto del primo mese','First month product'), sub=tL('Conti divisi per ciò che hanno giocato nel mese del primo deposito, seguiti nei mesi dopo. Retention e valore sono medie delle coorti alla stessa età, senza il mese in corso.','Accounts split by what they played in their first deposit month, then followed. Retention and value are cohort averages at the same age, excluding the current month.');
+function dirProdHtml(){
+  const title=tL('Prodotto del primo mese','First month product'), sub=tL('Conti divisi per ciò che hanno giocato nel mese del primo deposito, seguiti nei mesi dopo. I mesi scelti sono quelli del primo deposito. Retention e valore sono medie delle coorti alla stessa età, senza il mese in corso.','Accounts split by what they played in their first deposit month, then followed. The months chosen are first deposit months. Retention and value are cohort averages at the same age, excluding the current month.');
   if(!dirX.prod) return kpiSec('dir-prod',title,sub,dirWait()); /* tabella generale sempre visibile; lo split per mese (dirSt.pm) è chiuso di default */
-  const S=dirProdStats(ms), T=['S','C','M'], e0=function(v){ return v===null||!isFinite(v)?'—':fe(v).replace('€-','−€'); }, pc=function(v){ return v===null||!isFinite(v)?'—':kpiPct(v); };
+  const AL=dirProdAll(), ms=dirProdRange(), S=dirProdStats(ms), T=['S','C','M'], e0=function(v){ return v===null||!isFinite(v)?'—':fe(v).replace('€-','−€'); }, pc=function(v){ return v===null||!isFinite(v)?'—':kpiPct(v); };
   const best=function(f){ const v=T.map(function(t){ return f(S[t]); }), mx=Math.max.apply(null,v.map(function(x){ return x===null?-Infinity:x; })); return function(t,fmt){ const x=f(S[t]); return x!==null&&x===mx?'<b style="color:#4ade80">'+fmt(x)+'</b>':fmt(x); }; };
   const b1=best(function(o){ return o.ret(1); }), b3=best(function(o){ return o.ret(3); }), v0=best(function(o){ return o.cum(0); }), v3=best(function(o){ return o.cum(3); }), v6=best(function(o){ return o.cum(6); });
   const HD=['FTD',tL('% degli FTD','% of FTDs'),'Retention M1','Retention M3',tL('Valore per FTD M0','Value per FTD M0'),tL('fino a M3','up to M3'),tL('fino a M6','up to M6'),tL('Bonus sul rake','Bonus on rake')], nm=function(t){ return '<span style="color:'+DIR_TY[t].c+'">'+DIR_TY[t].i+' '+dirTyN(t)+'</span>'; };
-  const btn='<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="header-btn" aria-expanded="'+(!!dirSt.pm)+'" onclick="dirSet(\'pm\',!dirSt.pm)">'+(dirSt.pm?'▴ '+tL('Chiudi i mesi','Close months'):'▾ '+tL('Mostra lo split per ogni mese','Show the split for each month'))+'</button></div>';
+  const sel=function(k,l,v){ return '<div style="display:flex;align-items:center;gap:6px"><label class="field-label" for="dir-'+k+'" style="margin:0;font-size:11px">'+l+'</label><select class="tbl-select" id="dir-'+k+'" onchange="dirProdSet(\''+k+'\',this.value)">'+AL.map(function(m){ return '<option value="'+m+'"'+(m===v?' selected':'')+'>'+kpiMl(m)+'</option>'; }).join('')+'</select></div>'; };
+  const full=ms.length===AL.length;
+  const btn='<div style="display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:8px">'+sel('pf',tL('Da mese','From month'),ms[0])+sel('pt',tL('A mese','To month'),ms[ms.length-1])+
+    (full?'':'<button type="button" class="header-btn" style="padding:4px 10px;font-size:11px" onclick="dirSt.pf=dirSt.pt=\'\';renderDiretti()">'+tL('Tutti i mesi','All months')+'</button>')+
+    '<span style="font-size:11px;color:var(--text3)">'+(full?tL('tutti i mesi, ','all months, '):'')+ms.length+(ms.length===1?tL(' mese di primo deposito',' first deposit month'):tL(' mesi di primo deposito',' first deposit months'))+'</span><button type="button" class="header-btn" style="margin-left:auto" aria-expanded="'+(!!dirSt.pm)+'" onclick="dirSet(\'pm\',!dirSt.pm)">'+(dirSt.pm?'▴ '+tL('Chiudi i mesi','Close months'):'▾ '+tL('Mostra lo split per ogni mese','Show the split for each month'))+'</button></div>';
   const main=btn+dirSimpleTable([tL('Primo mese','First month')].concat(HD),
     T.map(function(t){ const o=S[t]; return {v:[nm(t),fn(o.ftd),pc(o.share),b1(t,pc),b3(t,pc),v0(t,e0),v3(t,e0),v6(t,e0),o.rake>0?pc(o.bonus/o.rake*100):'—']}; }));
   let det='';
@@ -12919,7 +12928,7 @@ function renderDiretti(){
     dirTable(ms,function(c,co){ return pct?(n0(co)?c[0]/n0(co)*100:0):c[0]; },pct?kpiPct:fn,function(a,v){ return pct&&a>0?'rgba(74,222,128,'+(Math.min(v,60)/60*.45).toFixed(2)+')':''; },[
       [tL('Totale coorti','Cohort total'),function(M){ return dirSum(ms,M,function(c){ return c[0]; }); },fn],
       [tL('Tutti i diretti','All direct users'),function(M){ return M.tot[0]; },fn]]));
-  h+=dirProdHtml(ms)+dirFunHtml(ms);
+  h+=dirProdHtml()+dirFunHtml(ms);
   h+='<div style="font-size:11.5px;color:var(--text3);line-height:1.6">'+tL('«Tutti i diretti» comprende anche le coorti precedenti a quella scelta e i conti senza primo deposito. Ogni giorno si ricalcolano il mese in corso e quello precedente.','"All direct users" also includes cohorts before the selected one and accounts without a first deposit. The current and previous months are recalculated daily.')+'</div>';
   el.innerHTML=h;
   el.querySelectorAll('.dir-wrap:not(.dir-l)').forEach(function(w){ w.scrollLeft=w.scrollWidth; }); /* schermi stretti: si parte dai mesi più recenti */
@@ -13040,8 +13049,8 @@ function dirExport(){
   eurRows.forEach(function(r){ for(let i=1;i<=ms.length;i++){ const c=ws[XLSX.utils.encode_cell({r:r,c:i})]; if(c&&c.t==='n') c.z='#,##0.00\\ "€"'; } });
   ws['!cols']=[{wch:20}].concat(ms.map(function(){ return {wch:14}; }));
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,tL('Utenti diretti','Direct users'));
-  if(dirX.prod){ const S=dirProdStats(ms), R=[[tL('Mese FTD','FTD month'),tL('Primo mese','First month'),'FTD','Retention M1 %','Rake €','Bonus €',tL('Rake − bonus per FTD €','Rake − bonus per FTD €')]], q2=function(v){ return v===null?null:Math.round(v*100)/100; };
-    ms.forEach(function(c){ ['S','C','M'].forEach(function(t){ const q=S[t].co[c]; if(q) R.push([kpiMl(c),dirTyN(t),q.ftd,q2(q.m1),q2(q.rake),q2(q.bonus),q2((q.rake-q.bonus)/q.ftd)]); }); });
+  if(dirX.prod){ const pm=dirProdRange(), S=dirProdStats(pm), R=[[tL('Mese FTD','FTD month'),tL('Primo mese','First month'),'FTD','Retention M1 %','Rake €','Bonus €',tL('Rake − bonus per FTD €','Rake − bonus per FTD €')]], q2=function(v){ return v===null?null:Math.round(v*100)/100; };
+    pm.forEach(function(c){ ['S','C','M'].forEach(function(t){ const q=S[t].co[c]; if(q) R.push([kpiMl(c),dirTyN(t),q.ftd,q2(q.m1),q2(q.rake),q2(q.bonus),q2((q.rake-q.bonus)/q.ftd)]); }); });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(R),tL('Prodotto primo mese','First month product')); }
   if(dirX.fun){ const R=[[tL('Mese registrazione','Registration month'),tL('Registrati','Registered'),tL('Verificati nel mese','Verified in month'),tL('1° deposito stesso giorno','1st deposit same day'),tL('1° deposito entro 30 gg','1st deposit within 30d'),tL('2° deposito entro 30 gg','2nd deposit within 30d'),tL('Dati completi','Complete data')]];
     Object.keys(dirX.fun).sort().filter(function(m){ return m>=ms[0]; }).forEach(function(m){ const x=dirX.fun[m]; R.push([kpiMl(m),x.reg,x.ver,x.d0,x.dep,x.sec,x.secOk?tL('sì','yes'):'no']); });
