@@ -13785,6 +13785,372 @@ function rgDoc(root){
    '<div class="chart-card rg-docv" data-noen="1">'+rgDocHtml(rgDocK)+'</div></div>';
 }
 
+
+/* ═════════ ❔ SPIEGAZIONI AL PASSAGGIO DEL MOUSE (tutta la dashboard) ═════════
+   Glossario unico + riconoscimento automatico del dato sotto il mouse: colonna e riga delle tabelle (anche con intestazioni su più righe),
+   riquadri, etichette dei filtri, popup. Per aggiungere una voce: ['ambito','etichetta|sinonimo',italiano,inglese];
+   ambito '' = ovunque, altrimenti home/aff/cat/op/pnl/kpi/dir/vip/rg/inv ('vip.lt' = colonne lifetime). I testi possono essere funzioni.
+   I "title" già presenti nella pagina compaiono nello stesso riquadro. Pulsante ❔ in basso a sinistra per spegnerle (scelta salvata nel browser). */
+const HG_DEF=[
+/* ── generali ── */
+['','rake|rake totale|totale rake|rake tot.|rake del mese|total rake','Ricavo lordo: giocato meno vincite e rimborsi; per poker e tornei la quota trattenuta dalla casa. È il GGR del P&L.','Gross revenue: stakes minus winnings and refunds; for poker and tournaments the house fee. It is the P&L GGR.'],
+['','ggr|ggr totale|total ggr','Gross Gaming Revenue: giocato meno vincite (e rimborsi).','Gross Gaming Revenue: stakes minus winnings (and refunds).'],
+['','giocato|turnover|totale giocato|giocato tot.|turnover (giocato)|total turnover','Totale delle puntate nel periodo, comprese quelle fatte con vincite rigiocate.','Total stakes in the period, including re-staked winnings.'],
+['','vinto|vincite|won|winnings','Totale delle vincite pagate ai giocatori nel periodo.','Total winnings paid to players in the period.'],
+['','bonus|spesa bonus|costo bonus|bonus mese|total bonuses|bonus spend','Bonus spesi dai giocatori nel periodo: è un costo che riduce il ricavo.','Bonuses spent by players in the period: a cost that reduces revenue.'],
+['','payout|payout medio|payout %|avg payout','Vincite ÷ giocato: quanto delle puntate torna ai giocatori. Sopra il 100% il banco ha perso.','Winnings ÷ stakes: share of stakes returned to players. Above 100% the house lost.'],
+['','ngr','Net Gaming Revenue: ricavo dopo i bonus.','Net Gaming Revenue: revenue after bonuses.'],
+['','conti attivi|conti|attivi|active accounts','Conti con almeno una giocata nel periodo.','Accounts with at least one bet in the period.'],
+['','ticket|ticket totali|giocate|tickets|total tickets','Numero di giocate registrate nel periodo.','Number of bets recorded in the period.'],
+['','depositi|depositi mese|depositi del mese|depositi nel mese|dep. mese|dep. month','Soldi versati dai giocatori sul conto nel periodo.','Money paid in by players in the period.'],
+['','prelievi|withdraw|withdrawals','Soldi ritirati dai giocatori nel periodo.','Money withdrawn by players in the period.'],
+['','cashflow|cashflow mese|depositi netti|cash flow (deposit - withdraw)|net deposits','Depositi meno prelievi. Negativo = i giocatori hanno ritirato più di quanto versato.','Deposits minus withdrawals. Negative = players withdrew more than they paid in.'],
+['','ftd','First Time Depositors: conti che hanno fatto il primo deposito nel periodo.','First Time Depositors: accounts that made their first deposit in the period.'],
+['','ebitda|ebitda (stimato)|ebitda simulato|ebitda stimato a fine mese','Risultato operativo: ricavi meno bonus, imposte, costi diretti, partner, marketing e costi fissi, prima di ammortamenti e imposte sul reddito.','Operating result: revenue minus bonuses, gaming taxes, direct, partner, marketing and fixed costs, before amortization and income tax.'],
+['','bonus / rake|bonus sul rake|bonus su rake','Bonus ÷ rake: quanta parte del ricavo lordo viene restituita in bonus.','Bonus ÷ rake: share of gross revenue given back as bonuses.'],
+['','% bonus|bonus su ggr|bonus ratio|% bonus/ggr|% bonus mese','Bonus ÷ GGR: quanta parte del ricavo va in bonus. Più è alta, meno resta all’azienda.','Bonus ÷ GGR: share of revenue spent on bonuses. The higher, the less the company keeps.'],
+['','rake / giocato|margine|margin|margine (rake / turnover)|margine sport','Ricavo ÷ giocato: quanto resta all’operatore ogni 100 € puntati.','Revenue ÷ stakes: how much the operator keeps for every €100 staked.'],
+['','quota rake|rake share','Peso della voce sul rake totale del periodo.','Share of the period’s total rake.'],
+['','var.|variazione|var|variazione %|variation|variation %|change','Variazione percentuale rispetto al periodo di confronto.','Percentage change vs the comparison period.'],
+['','differenza|difference|scost.','Differenza in valore rispetto al dato di confronto.','Difference in value vs the comparison figure.'],
+['','Δ','Differenza tra le due colonne precedenti: per le percentuali è in punti.','Difference between the two previous columns; for percentages, in points.'],
+['','media 3m|media rif.','Media mensile dei 3 mesi precedenti (o di quelli disponibili), usata come riferimento.','Monthly average of the previous 3 months (or those available), used as reference.'],
+['','var. 3m','Variazione rispetto alla media dei 3 mesi precedenti.','Change vs the average of the previous 3 months.'],
+['','vs mese prima|vs mese prec.','Variazione rispetto al mese precedente.','Change vs the previous month.'],
+['','vs anno prec.|anno prec.','Confronto con lo stesso mese dell’anno precedente.','Comparison with the same month of the previous year.'],
+['','eccedenza','Quanto il bonus supera la soglia di attenzione, in euro.','How much the bonus exceeds the warning threshold, in euro.'],
+['','#|posizione|pos.|rank','Posizione in classifica nel periodo scelto. ▲▼ = posti guadagnati o persi.','Ranking position in the selected period. ▲▼ = places gained or lost.'],
+['','rete|network','Rete a cui appartiene il punto o l’affiliato (es. TANGO_PVR_NETWORK).','Network the point or affiliate belongs to (e.g. TANGO_PVR_NETWORK).'],
+['','affiliato|affiliate|cod. affiliato','Codice dell’affiliato o del punto vendita in webanagrafica. Un clic apre la scheda.','Affiliate or point-of-sale code in webanagrafica. Click to open the detail.'],
+['','ragione sociale|company name','Nome della società o del titolare collegato all’affiliato.','Company or owner linked to the affiliate.'],
+['','categoria|prodotto|category|product','Tipo di gioco: scommesse, casinò, casinò live, poker, bingo, virtuali e così via.','Type of game: betting, casino, live casino, poker, bingo, virtuals and so on.'],
+['','mese|month|periodo|period','Periodo a cui si riferiscono i dati.','Period the data refers to.'],
+['','totale|total','Somma di tutto il periodo selezionato.','Sum over the whole selected period.'],
+['','confronto|media','Valore del periodo di confronto; con più periodi scelti è la loro media.','Value of the comparison period; with several periods, their average.'],
+['','da mese|a mese|from month|to month','Primo e ultimo mese da considerare.','First and last month to include.'],
+['','data|date','Data dell’evento.','Date of the event.'],
+['','etichetta|etichetta vip|label','Gruppo VIP assegnato al conto in webanagrafica (VIP Casino, VIP Sport, VIP Cross, Potential).','VIP group assigned to the account in webanagrafica (VIP Casino, Sport, Cross, Potential).'],
+['','conto|vip|nickname|username|account','Conto di gioco: nickname e numero in webanagrafica. Se la riga è cliccabile, apre la scheda.','Gaming account: nickname and number in webanagrafica. If the row is clickable, it opens the detail.'],
+/* ── affiliati e categorie ── */
+['aff','conti attivi|conti|active accounts','Conti che hanno giocato con l’affiliato nel periodo. Se un affiliato ha più prodotti si prende il prodotto con più conti, per non contare due volte la stessa persona.','Accounts that played with the affiliate in the period. With several products, the one with most accounts is used, to avoid double counting.'],
+['aff','affiliati attivi|affiliati|active affiliates','Affiliati con attività nel periodo selezionato.','Affiliates with activity in the selected period.'],
+['aff','affiliati inattivi|inactive affiliates','Affiliati presenti nel mese di riferimento ma senza attività in quello scelto.','Affiliates present in the reference month but with no activity in the selected one.'],
+['aff','bonus|spesa bonus|bonus spend','Bonus spesi dai conti dell’affiliato. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent by the affiliate’s accounts. BONUS_PTLF of the Tango PVR network are excluded.'],
+['cat','bonus|spesa bonus|bonus spend','Bonus spesi sulla categoria. Sono esclusi i BONUS_PTLF della rete Tango PVR.','Bonuses spent on the category. BONUS_PTLF of the Tango PVR network are excluded.'],
+['cat','conti attivi|conti|active accounts|conti attivi (somma per affiliato)','Conti che hanno giocato alla categoria, sommati per affiliato. Chi gioca a più categorie compare in ognuna.','Accounts that played the category, summed by affiliate. Players of several categories appear in each.'],
+['cat','categorie attive','Categorie di gioco con rake positivo nel periodo.','Game categories with positive rake in the period.'],
+['cat','prima categoria','Categoria con più rake nel periodo.','Category with the most rake in the period.'],
+['cat','top 3 affiliati|top 3 affiliates','I tre affiliati con più rake nella categoria.','The three affiliates with the most rake in the category.'],
+['','Δ rake|Δ rake periodo|Δ rake (period)','Variazione percentuale del rake tra il primo e l’ultimo mese del periodo.','Percentage change of rake between the first and last month of the period.'],
+['','Δ giocato|Δ giocato periodo','Variazione percentuale del giocato tra il primo e l’ultimo mese del periodo.','Percentage change of turnover between the first and last month of the period.'],
+['','Δ conti periodo','Variazione dei conti attivi tra il primo e l’ultimo mese del periodo.','Change in active accounts between the first and last month of the period.'],
+['aff','giocato medio|rake medio|conti medi','Media mensile dei 3 mesi precedenti.','Monthly average of the previous 3 months.'],
+['','top n','Quanti affiliati mostrare, dai più grandi.','How many affiliates to show, largest first.'],
+['','soglia minima rake','Nasconde gli affiliati sotto questo rake nel mese indicato.','Hides affiliates below this rake in the given month.'],
+/* ── operatori ── */
+['op','giocato|turnover|giocato mbt|turnover mbt|giocato sport|giocato casino|turnover sport|turnover casino','Totale puntate dell’operatore nel mese, dai dati ADM del file Italy Market Share.','Operator’s total stakes in the month, from ADM data in the Italy Market Share file.'],
+['op','ggr|ggr totale|ggr sport|ggr casino|ggr totale mbt|ggr sport mbt|ggr casino mbt|ggr marathonbet|total ggr','GGR dell’operatore (giocato meno vincite) dai dati ADM del file Italy Market Share. Può differire dal rake del P&L.','Operator GGR (stakes minus winnings) from ADM data in the Italy Market Share file. It can differ from the P&L rake.'],
+['op','ggr mercato|mercato|market','Somma del GGR di tutti gli operatori elencati nel mese.','Sum of GGR of all operators listed in the month.'],
+['op','mkt%|mkt % totale|mkt % sport|mkt % casino|mkt % totale mbt|mkt % sport mbt|mkt % casino mbt|mkt % total|mkt % total mbt','Quota di mercato sul GGR, come riportata nel file Italy Market Share. Nella colonna Totale è ricalcolata sul periodo. Può differire di qualche centesimo di punto dalla «Quota» dell’Analisi del giorno, che divide per i soli operatori elencati.','Market share of GGR, as reported in the Italy Market Share file. In the Total column it is recomputed over the period. It can differ slightly from the “Share” in the daily analysis, which divides by listed operators only.'],
+['op','quota|quota di mercato|quota ggr totale|quota sport|quota casino|share','GGR dell’operatore ÷ GGR di tutti gli operatori elencati nel mese.','Operator GGR ÷ GGR of all operators listed in the month.'],
+['op','Δ quota','Punti di quota in più o in meno rispetto alla media dei 3 mesi precedenti.','Share points gained or lost vs the average of the previous 3 months.'],
+['op','Δ#','Posti guadagnati (▲) o persi (▼) rispetto al mese precedente.','Places gained (▲) or lost (▼) vs the previous month.'],
+['op','posizione|posizione nel mercato|posizione marathonbet|pos.|#|position in market','Posizione dell’operatore nella classifica per GGR del mese.','Operator’s position in the month’s GGR ranking.'],
+['op','distanza','GGR dell’operatore meno GGR di Marathonbet: positivo = è davanti a noi.','Operator GGR minus Marathonbet GGR: positive = ahead of us.'],
+['op','margine|margine sport|sport margin','GGR sport ÷ giocato sport: quanto l’operatore trattiene sulle scommesse.','Sport GGR ÷ sport stakes: how much the operator keeps on betting.'],
+['op','vs mercato','Differenza in punti dal margine sport medio di tutto il mercato.','Difference in points from the average sport margin of the whole market.'],
+['op','quota media 3m|ggr medio 3m','Media dei 3 mesi precedenti.','Average of the previous 3 months.'],
+['op','operatore|operator','Società titolare della concessione ADM.','Company holding the ADM licence.'],
+['op','brand','Marchio (o marchi) con cui l’operatore si presenta ai giocatori.','Brand(s) under which the operator is known to players.'],
+['op','variazione ggr|ggr var.','Variazione del GGR dell’ultimo mese rispetto al primo mese del periodo scelto.','GGR change of the last month vs the first month of the selected period.'],
+/* ── P&L: le voci principali arrivano da PNL_HELP ── */
+['pnl','deposits|deposit + withdraw','Movimenti dei giocatori: depositi, o somma di depositi e prelievi. Serve a calcolare i costi PSP.','Player transactions: deposits, or deposits plus withdrawals. Used to compute PSP costs.'],
+['pnl','exalogic direct cost','Costo variabile della piattaforma Exalogic, legato ai volumi.','Variable cost of the Exalogic platform, linked to volumes.'],
+['pnl','trading feeds','Costo dei feed di quote e dati per le scommesse. Si confronta solo con il GGR sport.','Cost of odds and data feeds for betting. Compared with sport GGR only.'],
+['pnl','concession fee','Canone di concessione dovuto ad ADM.','Concession fee due to ADM.'],
+['pnl','rg contribution','Contributo per il gioco responsabile previsto dalla concessione.','Responsible gaming contribution required by the licence.'],
+['pnl','psp processing fees|costo psp|psp cost|totale per metodo|totale depositi|totale prelievi','Commissioni pagate ai fornitori di pagamento (PSP) su depositi e prelievi.','Fees paid to payment providers (PSP) on deposits and withdrawals.'],
+['pnl','% su volume|% of volume','Costo PSP ÷ importo transato: quanto costa muovere 100 €.','PSP cost ÷ transacted volume: cost of moving €100.'],
+['pnl','metodo|method','Metodo di pagamento (carta, bonifico, wallet e così via).','Payment method (card, bank transfer, wallet and so on).'],
+['pnl','chargeback','Pagamenti contestati e riaddebitati.','Disputed payments charged back.'],
+['pnl','game providers','Compensi ai fornitori di giochi. Si confrontano con il rake dei giochi escluse le scommesse.','Fees to game suppliers. Compared with rake of all games except betting.'],
+['pnl','affiliates revenue share','Quota di ricavo pagata agli affiliati online.','Revenue share paid to online affiliates.'],
+['pnl','pvr agent comission','Commissioni pagate agli agenti della rete PVR.','Commissions paid to PVR network agents.'],
+['pnl','contribution ngr - direct costs','Riga informativa: contributo dopo i costi diretti. Non si somma ai costi partner.','Informational row: contribution after direct costs. Not added to partner costs.'],
+['pnl','brand awarness|branding & pvr onboarding|hospitality|seo link building|flat fee|turnover fee','Voce di spesa marketing, come registrata nel file P&L.','Marketing cost item, as recorded in the P&L file.'],
+['pnl','cpa','Cost Per Acquisition: compenso fisso per ogni nuovo cliente portato.','Cost Per Acquisition: fixed fee per new customer brought in.'],
+['pnl','wages','Costo del personale.','Staff cost.'],
+['pnl','exalogic monthly fee|exalogic trading management|exalogic adm service|casino provider monthly fee|rent|hosting server -|kyc|crm tool|sms|bank charges|designers outsource|accouting - profesional fees|audit - profesional fees|legal - profesional fees|technical compliance - profesional fees|altri','Voce di costo fisso, come registrata nel file P&L.','Fixed cost item, as recorded in the P&L file.'],
+['pnl','active pos|new pos activated','Punti vendita (PVR) attivi, o attivati nel mese.','Active points of sale (PVR), or activated in the month.'],
+['pnl','accumulated ebit','EBIT sommato dall’inizio dell’anno.','EBIT accumulated since the start of the year.'],
+['pnl','actual|actuals|consuntivo','Dato reale di fine mese.','Actual month-end figure.'],
+['pnl','forecast|fcst','Valore previsto dal budget per il mese.','Budgeted value for the month.'],
+['pnl','Δ vs fcst','Differenza tra dato reale e forecast.','Difference between actual and forecast.'],
+['pnl','% ggr|% sul rake','Peso della voce sul rake (GGR) del periodo.','Weight of the item on the period’s rake (GGR).'],
+['pnl','% fcst','Peso della voce sul GGR previsto dal forecast.','Weight of the item on forecast GGR.'],
+['pnl','≈ €','Effetto in euro della differenza di incidenza rispetto al forecast.','Euro effect of the incidence difference vs forecast.'],
+['pnl','ytd|ytd vs fcst','Year To Date: da inizio anno al mese scelto, confrontato con il forecast.','Year To Date: from January to the selected month, compared with forecast.'],
+['pnl','ngr 2°','NGR di secondo livello: dopo bonus, imposte e costi diretti.','Second level NGR: after bonuses, taxes and direct costs.'],
+['pnl','utile dopo mkt|gross profit dopo marketing simulato','NGR di secondo livello meno costi partner e marketing.','Second level NGR minus partner and marketing costs.'],
+['pnl','rake simulato|ngr 1° livello simulato|simulato','Valore calcolato dal simulatore con i driver che hai impostato.','Value computed by the simulator with the drivers you set.'],
+['pnl','segue','A cosa è legato il costo nella simulazione: rake, NGR, depositi, turnover, FTD oppure importo fisso.','What the cost is tied to in the simulation: rake, NGR, deposits, turnover, FTD or fixed amount.'],
+['pnl','storico','Comportamento medio del costo nei mesi di P&L precedenti a quello simulato.','Average behaviour of the cost in the P&L months before the simulated one.'],
+['pnl','valore usato','Percentuale o importo applicato nella simulazione. Puoi cambiarlo: in arancione i valori modificati.','Percentage or amount applied in the simulation. You can change it: edited values are orange.'],
+['pnl','tasso','Costo di affiliazione ÷ rake della rete, imparato dallo storico.','Affiliation cost ÷ network rake, learned from history.'],
+['pnl','proiezione fine mese|stima mese','Stima del mese intero: turnover, rake e bonus reali dai dati affiliati, altri costi dallo storico.','Full-month estimate: real turnover, rake and bonuses from affiliate data, other costs from history.'],
+['pnl','contribuzione','Quanto resta di ogni 100 € di GGR dopo tutti i costi tranne quelli fissi. Serve a coprire i costi fissi.','What remains of every €100 of GGR after all costs except fixed ones. It has to cover fixed costs.'],
+['pnl','mese migliore / peggiore','Mesi con l’EBITDA più alto e più basso del periodo.','Months with the highest and lowest EBITDA of the period.'],
+['pnl','ggr ultimi 12 mesi|ebitda ultimi 12 mesi','Somma degli ultimi mesi con P&L; il trend è la variazione media al mese.','Sum of the latest months with a P&L; the trend is the average monthly change.'],
+['pnl','ultimi 3 mesi|3 mesi prima|media 12 mesi|stessi mesi anno prec.','Media mensile del gruppo di mesi indicato.','Monthly average of the group of months shown.'],
+['pnl','marketing per ftd','Spesa marketing ÷ FTD: quanto costa in media un nuovo depositante.','Marketing spend ÷ FTD: average cost of a new depositor.'],
+['pnl','costi fissi|fixed costs','Costi che non dipendono dai volumi: personale, piattaforma, consulenze, hosting.','Costs that do not depend on volumes: staff, platform, professional fees, hosting.'],
+['pnl','% marketing','Marketing ÷ GGR del mese.','Marketing ÷ GGR of the month.'],
+['pnl','ebitda %|ebitda % ggr','EBITDA ÷ GGR del mese.','EBITDA ÷ GGR of the month.'],
+['pnl','canale|channel','Totale, solo Online o solo PVR (rete Tango PVR Network).','Total, Online only or PVR only (Tango PVR Network).'],
+['pnl','segmento|segment','Tutto, solo sport o solo casinò.','All, sport only or casino only.'],
+/* ── KPI ── */
+['kpi','rake|rake / ggr','Ricavo lordo come nel P&L (giocato meno vinto e rimborsi; rake per poker e tornei). La scheda KPI esclude le reti TANGO_PVR_NETWORK e SuperNetbreath.','Gross revenue as in the P&L (stakes minus winnings and refunds; rake for poker and tournaments). The KPI tab excludes the TANGO_PVR_NETWORK and SuperNetbreath networks.'],
+['kpi','ngr','Rake meno bonus e meno imposte stimate (27% del rake positivo).','Rake minus bonuses and estimated taxes (27% of positive rake).'],
+['kpi','ngr / rake','Quanto resta del ricavo lordo dopo bonus e imposte stimate.','What remains of gross revenue after bonuses and estimated taxes.'],
+['kpi','imposte','Imposte di gioco stimate: 27% del rake positivo. Non è l’importo versato.','Estimated gaming taxes: 27% of positive rake. Not the amount paid.'],
+['kpi','attivi medi al giorno|average daily actives','Media dei conti diversi che giocano ogni giorno.','Average number of distinct accounts playing each day.'],
+['kpi','turnover per attivo/giorno|arpu lordo|arpu netto|giocate per attivo/giorno','Valore medio per conto attivo al giorno: chi gioca 3 giorni conta 3 volte. ARPU lordo = rake, netto = NGR.','Average value per active account per day: playing on 3 days counts 3 times. Gross ARPU = rake, net = NGR.'],
+['kpi','ticket medio','Giocato ÷ numero di giocate.','Stakes ÷ number of bets.'],
+['kpi','quota rake del mese dai top 25','Parte del rake del mese che arriva dai 25 giocatori più grandi: più è alta, più il risultato dipende da pochi.','Share of the month’s rake from the 25 largest players: the higher, the more results depend on a few.'],
+['kpi','registrazioni','Conti registrati nel giorno, contando solo chi in quel giorno ha giocato o depositato.','Accounts registered on the day, counting only those that played or deposited that day.'],
+['kpi','conversione reg → ftd|conversione stesso giorno','Registrati che fanno il primo deposito lo stesso giorno.','Sign-ups that make their first deposit the same day.'],
+['kpi','primo deposito medio','Importo medio depositato dagli FTD nel giorno del primo deposito.','Average amount deposited by FTDs on their first deposit day.'],
+['kpi','deposito medio','Depositi ÷ numero di depositi.','Deposits ÷ number of deposits.'],
+['kpi','coorte|cohort','Conti raggruppati per mese del primo deposito.','Accounts grouped by month of first deposit.'],
+['kpi','ltv parziale','NGR cumulato finora ÷ FTD della coorte.','Cumulative NGR so far ÷ FTDs in the cohort.'],
+['kpi','m1|m2|m3|m4|m5','Quota dei conti della coorte ancora attivi quel numero di mesi dopo il primo deposito.','Share of the cohort still active that many months after the first deposit.'],
+['kpi','canale|channel','Da dove arriva il conto: diretto, affiliati web, tipster o rete PVR.','Where the account comes from: direct, web affiliates, tipster or PVR network.'],
+['kpi','conti con documento validato|costo per ftd|depositi falliti|prelievi in attesa|autoesclusioni|limiti di deposito impostati|alert aml|reclami|margine per sport','Dato non ancora collegato: la sincronizzazione non legge questa fonte.','Not connected yet: the sync does not read this source.'],
+/* ── utenti diretti ── */
+['dir','ggr',function(){ return HG_DIRM()[0]; },function(){ return HG_DIRM()[1]; }],
+['dir','conti attivi|active accounts','Conti diretti con almeno una giocata nel mese, anche solo con bonus. Qui si contano le coorti dal mese scelto nel filtro «Coorti da».','Direct accounts with at least one bet in the month, bonus-only included. Only cohorts from the month chosen in “Cohorts from” are counted.'],
+['dir','nuovi ftd attivi|new active ftds','Conti con primo deposito nel mese che nello stesso mese hanno anche giocato.','Accounts with their first deposit in the month that also played in the same month.'],
+['dir','retention al mese 1|month 1 retention','Quota degli FTD di un mese che gioca ancora nel mese successivo.','Share of a month’s FTDs still playing the following month.'],
+['dir','mese ftd|ftd month','Mese del primo deposito: tutti i conti della riga hanno iniziato allora.','First deposit month: all accounts in the row started then.'],
+['dir','totale coorti|cohort total','Somma delle coorti mostrate nella tabella.','Sum of the cohorts shown in the table.'],
+['dir','tutti i diretti|all direct users','Tutti i conti diretti, comprese le coorti più vecchie e i conti senza primo deposito.','All direct accounts, including older cohorts and accounts without a first deposit.'],
+['dir','primo mese|first month','Cosa ha giocato il conto nel mese del primo deposito: solo scommesse, solo casinò o entrambi.','What the account played in its first deposit month: betting only, casino only or both.'],
+['dir','% degli ftd|% of ftds','Peso del gruppo sul totale dei nuovi depositanti.','Group’s share of all new depositors.'],
+['dir','ftd','Conti con primo deposito nel mese che hanno anche giocato.','Accounts with first deposit in the month that also played.'],
+['dir','retention m1|m1','Quota dei conti che gioca ancora nel mese dopo il primo deposito.','Share of accounts still playing one month after the first deposit.'],
+['dir','retention m3','Quota dei conti che gioca ancora 3 mesi dopo il primo deposito.','Share of accounts still playing 3 months after the first deposit.'],
+['dir','valore per ftd m0|value per ftd m0','Rake meno bonus nel mese del primo deposito, diviso per gli FTD.','Rake minus bonus in the first deposit month, divided by FTDs.'],
+['dir','fino a m3|fino a m6|up to m3|up to m6','Rake meno bonus sommato dal primo deposito fino a quel mese, diviso per gli FTD.','Rake minus bonus accumulated from first deposit to that month, divided by FTDs.'],
+['dir','€/ftd ad oggi|€/ftd to date','Rake meno bonus accumulato finora ÷ FTD della coorte. Le coorti vecchie hanno avuto più tempo.','Rake minus bonus accumulated so far ÷ cohort FTDs. Older cohorts have had more time.'],
+['dir','mese reg.|reg. month','Mese in cui il conto è stato registrato.','Month the account was registered.'],
+['dir','registrati|registered','Conti diretti aperti nel mese, anche se non hanno mai giocato o depositato.','Direct accounts opened in the month, even if they never played or deposited.'],
+['dir','verificati nel mese|verified in month','Conti verificati nel mese. Possono comprendere registrati di mesi precedenti.','Accounts verified in the month. May include earlier registrations.'],
+['dir','1° dep. stesso giorno|1st dep. same day','Registrati del mese che hanno depositato il giorno stesso.','Month’s registrations that deposited the same day.'],
+['dir','1° dep. entro 30 gg|1st dep. within 30d|primo deposito entro 30 giorni|first deposit within 30 days','Registrati del mese che hanno fatto il primo deposito entro 30 giorni.','Month’s registrations that made a first deposit within 30 days.'],
+['dir','2° dep. entro 30 gg|2nd dep. within 30d|secondo deposito entro 30 giorni|second deposit within 30 days','Depositanti che hanno fatto almeno un altro deposito entro 30 giorni dal primo.','Depositors that made at least one more deposit within 30 days of the first.'],
+['dir','% dei registrati|% of registered','Quota sui conti registrati nel mese.','Share of accounts registered in the month.'],
+['dir','% dei depositanti|% of depositors','Quota su chi ha fatto il primo deposito.','Share of those who made a first deposit.'],
+['dir','valore|metric','Quale importo mostrare nella prima tabella.','Which amount to show in the first table.'],
+['dir','coorti da|cohorts from','Primo mese di primo deposito da includere nelle tabelle.','First deposit month to start from in the tables.'],
+/* ── VIP ── */
+['vip','ngr|ngr mese|ngr nel mese','NGR del mese = GGR meno bonus. Le imposte non sono tolte.','Month NGR = GGR minus bonuses. Taxes are not deducted.'],
+['vip','ggr|ggr mese','GGR del mese, sport più casinò: giocato meno vincite e rimborsi.','Month GGR, sport plus casino: stakes minus winnings and refunds.'],
+['vip','ggr sport|ggr casino|ggr mese (sport / casino)','GGR del mese diviso tra scommesse e casinò. Negativo = il giocatore ha vinto.','Month GGR split between betting and casino. Negative = the player won.'],
+['vip.lt','ngr|ngr lt|lt ngr|ngr lifetime|lt ngr (sport / casino)','NGR da quando ci sono i dati (marzo 2025) = GGR × 0,73 − bonus: qui sono tolte anche le imposte stimate.','NGR since data starts (March 2025) = GGR × 0.73 − bonuses: estimated taxes are also deducted here.'],
+['vip','ngr lt|lt ngr|ngr lifetime|lt ngr (sport / casino)','NGR da quando ci sono i dati (marzo 2025) = GGR × 0,73 − bonus: qui sono tolte anche le imposte stimate.','NGR since data starts (March 2025) = GGR × 0.73 − bonuses: estimated taxes are also deducted here.'],
+['vip.lt','ggr|ggr lt','GGR totale del giocatore da marzo 2025.','Player’s total GGR since March 2025.'],
+['vip','ggr lt','GGR totale del giocatore da marzo 2025.','Player’s total GGR since March 2025.'],
+['vip.lt','bonus|bonus lt|lt bonus','Bonus totali ricevuti da marzo 2025.','Total bonuses received since March 2025.'],
+['vip','bonus lt|lt bonus','Bonus totali ricevuti da marzo 2025.','Total bonuses received since March 2025.'],
+['vip.lt','depositi|prelievi|cashflow','Totale da quando ci sono i dati (marzo 2025). Cashflow = depositi meno prelievi.','Total since data starts (March 2025). Cashflow = deposits minus withdrawals.'],
+['vip','lt depositi|lt prelievi|lt cashflow|dep. lt|depositi lifetime|lifetime deposits|prelievi lifetime|lt giocato|lt giocato (sport / casino)','Totale del giocatore da quando ci sono i dati (marzo 2025).','Player’s total since data starts (March 2025).'],
+['vip','alert azione|alert azione · % bonus',function(){ return 'Bonus del mese ÷ GGR del mese, per capire chi incentivare: 🔴 sotto '+vipN(VIP_CFG.azRed)+'% (poco incentivato), 🟠 fino a '+vipN(VIP_CFG.azGreen)+'%, 🟢 oltre.'; },function(){ return 'Month bonus ÷ month GGR, to see who to incentivise: 🔴 below '+VIP_CFG.azRed+'% (under-incentivised), 🟠 up to '+VIP_CFG.azGreen+'%, 🟢 above.'; }],
+['vip','alert costo|costo mese|costo lt|% bonus lt',function(){ return 'Bonus ÷ GGR, per capire chi costa troppo: 🟢 sotto '+vipN(VIP_CFG.costGreen)+'%, 🟠 fino a '+vipN(VIP_CFG.costRed)+'%, 🔴 oltre, oppure bonus con GGR negativo.'; },function(){ return 'Bonus ÷ GGR, to see who costs too much: 🟢 below '+VIP_CFG.costGreen+'%, 🟠 up to '+VIP_CFG.costRed+'%, 🔴 above, or bonuses with negative GGR.'; }],
+['vip','budget 20%|budget suggerito|budget',function(){ return 'Bonus suggerito per il mese: '+vipN(VIP_CFG.budgetPct)+'% del GGR, minimo '+fe(VIP_CFG.budgetMin)+'.'; },function(){ return 'Suggested bonus for the month: '+VIP_CFG.budgetPct+'% of GGR, minimum '+fe(VIP_CFG.budgetMin)+'.'; }],
+['vip','spazio budget','Quanto bonus si può ancora dare prima di arrivare al budget suggerito.','How much bonus can still be given before reaching the suggested budget.'],
+['vip','attivi nel mese|attivi','VIP con giocate o depositi nel mese.','VIPs with bets or deposits in the month.'],
+['vip','poco incentivati','VIP con bonus sotto la soglia rossa dell’alert azione.','VIPs with bonus below the red action-alert threshold.'],
+['vip','costo alto nel mese','VIP con bonus oltre la soglia rossa dell’alert costo.','VIPs with bonus above the red cost-alert threshold.'],
+['vip','senza deposito da 30 gg','VIP che non depositano da almeno 30 giorni.','VIPs with no deposit for at least 30 days.'],
+['vip','fermi da oltre 3 mesi','VIP senza giocate né depositi da più di 3 mesi.','VIPs with no bets or deposits for more than 3 months.'],
+['vip','senza giocate né depositi nel mese','VIP completamente fermi nel mese scelto.','VIPs completely inactive in the selected month.'],
+['vip','ultimi 12 mesi','Una barra per mese, alta quanto il giocato. Sotto: mesi attivi e andamento degli ultimi 3 mesi rispetto ai 3 prima.','One bar per month, as tall as stakes. Below: active months and trend of the last 3 months vs the 3 before.'],
+['vip','giorni','Una barra per ogni giorno del mese: verde = depositi (più alta, più soldi), rossa = solo prelievi, grigia = niente.','One bar per day of the month: green = deposits (taller = more money), red = withdrawals only, grey = nothing.'],
+['vip','ultimo mese attivo','Ultimo mese con giocate o depositi.','Last month with bets or deposits.'],
+['vip','mesi fermo|era fermo da|stop medio','Mesi interi senza giocate né depositi.','Full months with no bets or deposits.'],
+['vip','riattivati','VIP tornati attivi dopo almeno un mese intero senza giocate né depositi.','VIPs active again after at least one full month without bets or deposits.'],
+['vip','registrazione','Data di apertura del conto.','Date the account was opened.'],
+['vip','primo deposito|ultimo deposito|ultimo dep.','Data del primo o dell’ultimo deposito del conto.','Date of the account’s first or last deposit.'],
+['vip','limite deposito|limite dep.','Limite di deposito attivo sul conto e periodo a cui si applica.','Active deposit limit on the account and the period it applies to.'],
+['vip','consensi marketing|consensi','Se il giocatore ha accettato comunicazioni promozionali via email e SMS. Senza consenso solo contatti di servizio.','Whether the player accepted promotional email and SMS. Without consent, service contact only.'],
+['vip','autoesclusione|autoescl.','Se il giocatore si è autoescluso, su quali prodotti e fino a quando. Nessuna promozione a chi è autoescluso.','Whether the player is self-excluded, on which products and until when. No promotions to self-excluded players.'],
+['vip','gg senza dep.|giorni senza deposito','Giorni passati dall’ultimo deposito.','Days since the last deposit.'],
+['vip','ngr ultimi 3 mesi','NGR sommato degli ultimi 3 mesi chiusi.','NGR summed over the last 3 closed months.'],
+['vip','ngr medio/mese','NGR medio al mese del VIP: quanto si perde se smette.','VIP’s average monthly NGR: what is lost if they stop.'],
+['vip','rischio','Probabilità stimata che il VIP smetta di depositare il mese prossimo. È una previsione statistica, non una certezza.','Estimated probability that the VIP stops depositing next month. A statistical forecast, not a certainty.'],
+['vip','segnali','Comportamenti che fanno salire il rischio di abbandono.','Behaviours that raise the churn risk.'],
+['vip','azione suggerita','Cosa fare in base a rischio, valore e consensi del VIP.','What to do based on the VIP’s risk, value and consents.'],
+['vip','vip in churn','VIP senza depositi da almeno il numero di giorni scelto.','VIPs with no deposits for at least the chosen number of days.'],
+['vip','ngr lifetime a rischio','NGR lifetime dei VIP che non depositano più.','Lifetime NGR of VIPs that stopped depositing.'],
+['vip','ritmo mensile|proiez. mese','Depositi del mese riportati a un mese intero, per confrontarli con la media.','Month deposits scaled to a full month, to compare with the average.'],
+['vip','vs media lt','Variazione rispetto alla media mensile da quando ci sono i dati.','Change vs the monthly average since data starts.'],
+['vip','media rif.','Media mensile dei depositi negli ultimi mesi chiusi (o lifetime se mancano).','Average monthly deposits in the latest closed months (or lifetime if missing).'],
+['vip','in lista dal|listed since','Giorno in cui il conto è entrato nella Watchlist.','Day the account entered the Watchlist.'],
+['vip','motivo|reason','Regola che ha fatto entrare il conto nella Watchlist: deposito di ieri o media giornaliera sopra soglia.','Rule that put the account in the Watchlist: yesterday’s deposit or daily average above threshold.'],
+['vip','dep. ieri|dep. yesterday','Depositi del giorno prima.','Deposits of the previous day.'],
+['vip','media/g|avg/day','Depositi del mese ÷ giorni trascorsi fino a ieri.','Month deposits ÷ days elapsed up to yesterday.'],
+['vip','vip seguiti|vips followed','VIP selezionati nel mese base, di cui si guarda cosa hanno fatto nel mese di confronto.','VIPs selected in the base month, checked for what they did in the comparison month.'],
+['vip','hanno depositato|vip che hanno depositato','VIP con almeno un deposito nel periodo.','VIPs with at least one deposit in the period.'],
+['vip','inattivi','VIP seguiti che nel mese di confronto non hanno né depositi né giocate; dopo il «+» quelli usciti dall’elenco VIP.','Followed VIPs with no deposits or bets in the comparison month; after “+”, those no longer on the VIP list.'],
+['vip','mese base|mese di confronto','Il mese da cui si parte e quello in cui si guarda cosa hanno fatto gli stessi VIP.','The starting month and the month in which the same VIPs are checked.'],
+['vip','depositi stessi giorni','Depositi confrontati sugli stessi giorni dei due mesi.','Deposits compared over the same days of the two months.'],
+['vip','giorni con deposito','Giorni diversi in cui il conto ha depositato.','Distinct days on which the account deposited.'],
+['vip','rilevato il|detected on','Primo giorno in cui l’aggiornamento ha visto questo stato.','First day the update saw this status.'],
+/* MTD report (intestazioni del file VIP REPORT) */
+['vip','deposit mtd|wd mtd','Depositi o prelievi del mese scelto (Month To Date).','Deposits or withdrawals of the selected month (Month To Date).'],
+['vip','deposit last month|ggr last month','Depositi o GGR del mese precedente intero.','Deposits or GGR of the previous full month.'],
+['vip','deposit last 3 months|withdrawal last 3 months|cashflow last 3 months|ggr last 3 months|bonus last 3 months','Mese scelto più i due precedenti.','Selected month plus the two before it.'],
+['vip','bonus ratio last 3 months','Bonus ÷ GGR negli ultimi 3 mesi.','Bonus ÷ GGR over the last 3 months.'],
+['vip','turnover sport|turnover casino|turnover poker|turnover virtuali','Giocato del mese sul prodotto. Per casinò e poker è il buy-in.','Month stakes on the product. For casino and poker it is the buy-in.'],
+['vip','ggr poker|ggr virtuali','GGR del mese sul prodotto.','Month GGR on the product.'],
+['vip','bonus sport|bonus casino','Bonus del mese spesi sul prodotto.','Month bonuses spent on the product.'],
+['vip','payout sport|payout casino','1 − GGR ÷ turnover: quanto è tornato al giocatore.','1 − GGR ÷ turnover: how much went back to the player.'],
+['vip','ngr sport|ngr casino','GGR − bonus − 24,5% di imposte sul GGR, come nel file VIP REPORT.','GGR − bonus − 24.5% tax on GGR, as in the VIP REPORT file.'],
+['vip','total ngr','GGR totale − bonus − 25% del GGR, come nel file VIP REPORT.','Total GGR − bonus − 25% of GGR, as in the VIP REPORT file.'],
+['vip','real profit','Total NGR meno un altro 25% del GGR, come nel file VIP REPORT.','Total NGR minus a further 25% of GGR, as in the VIP REPORT file.'],
+/* ── gioco responsabile ── */
+['rg','critico|alto|medio|basso',function(){ return 'VIP per livello di rischio di gioco problematico, dal punteggio comportamentale 0–100: medio da '+RGC.medio+', alto da '+RGC.alto+', critico da '+RGC.crit+'.'; },function(){ return 'VIPs by problem-gambling risk level, from the 0–100 behavioural score: medium from '+RGC.medio+', high from '+RGC.alto+', critical from '+RGC.crit+'.'; }],
+['rg','comport.|punteggio comportamentale','Punteggio 0–100: quanto il comportamento di oggi è anomalo, anche rispetto allo storico del conto. Non è una diagnosi.','0–100 score: how unusual today’s behaviour is, also vs the account’s history. Not a diagnosis.'],
+['rg','predittivo|probabilità alto rischio','Probabilità stimata di essere ad alto rischio o critico il mese prossimo.','Estimated probability of being high risk or critical next month.'],
+['rg','attuale|rischio attuale|livello|rischio','Livello di rischio di oggi, dal punteggio comportamentale.','Today’s risk level, from the behavioural score.'],
+['rg','previsto|rischio previsto','Livello di rischio atteso per il mese prossimo.','Risk level expected next month.'],
+['rg','area principale','Gruppo di indicatori che pesa di più sul punteggio.','Group of indicators weighing most on the score.'],
+['rg','azione consigliata|azione','Intervento proposto dalla matrice per quel livello. La decisione resta all’operatore.','Action proposed by the matrix for that level. The decision stays with the operator.'],
+['rg','ultimo intervento','Ultima azione registrata sul conto.','Last action recorded on the account.'],
+['rg','entro|presa in carico entro','Data o tempo massimo per prendere in carico l’alert, secondo la matrice.','Deadline to take charge of the alert, according to the matrix.'],
+['rg','stato','Aperto, in carico o chiuso.','Open, in charge or closed.'],
+['rg','tipo','Cosa ha generato l’alert: livello, escalation, controllo operativo o previsione.','What generated the alert: level, escalation, operational check or forecast.'],
+['rg','motivo','Descrizione di ciò che ha fatto scattare l’alert.','Description of what triggered the alert.'],
+['rg','esito','Risposta del giocatore o risultato dell’intervento.','Player’s response or result of the action.'],
+['rg','follow-up|follow-up dopo','Quando ricontrollare il conto dopo l’intervento.','When to check the account again after the action.'],
+['rg','canale','Mezzo usato per contattare il giocatore.','Means used to contact the player.'],
+['rg','operatore','Chi ha svolto l’intervento.','Who carried out the action.'],
+['rg','perdita netta del mese','Depositi meno prelievi del mese.','Deposits minus withdrawals of the month.'],
+['rg','soglia|giorni oltre|spesa max|ultimo giorno oltre|fascia','Controllo sulla spesa netta giornaliera (giocato meno vincite e rimborsi) rispetto alla soglia della fascia d’età, ultimi 30 giorni.','Check of daily net spend (stakes minus winnings and refunds) against the age-band threshold, last 30 days.'],
+['rg','auc|auc sul mese di test','Qualità del modello: 0,5 = come tirare a caso, 1 = perfetto.','Model quality: 0.5 = random, 1 = perfect.'],
+['rg','precisione|precis.','Tra i VIP segnalati, quanti erano davvero a rischio.','Among flagged VIPs, how many were really at risk.'],
+['rg','sensibilità|sensib.','Tra i VIP davvero a rischio, quanti il modello ha trovato.','Among VIPs really at risk, how many the model found.'],
+['rg','specificità','Tra i VIP non a rischio, quanti il modello ha lasciato fuori correttamente.','Among VIPs not at risk, how many the model correctly left out.'],
+['rg','accuratezza','Quota di previsioni giuste sul totale.','Share of correct predictions overall.'],
+['rg','falsi positivi|fp','VIP segnalati che non erano a rischio.','Flagged VIPs that were not at risk.'],
+['rg','falsi negativi|fn','VIP a rischio che il modello non ha segnalato.','VIPs at risk that the model missed.'],
+['rg','casi|casi di addestramento','Esempi storici usati per il modello: un VIP in un mese.','Historical examples used for the model: one VIP in one month.'],
+['rg','stato del modello|soglia di previsione','Se il modello è addestrato, e la probabilità oltre la quale un VIP è previsto a rischio.','Whether the model is trained, and the probability above which a VIP is predicted at risk.'],
+/* ── investimenti ── */
+['inv','anno concessione|licence year','Anno della concessione a cui si riferiscono gli obiettivi di investimento.','Licence year the investment targets refer to.'],
+['inv','macrosezione|sottovoce','Voce del piano investimenti previsto dalla Convenzione (Art. 8) a cui assegnare la fattura.','Item of the investment plan required by the agreement (Art. 8) to assign the invoice to.'],
+['inv','importo','Importo della fattura che conta per l’obiettivo.','Invoice amount counting towards the target.']
+];
+function HG_DIRM(){ return ({rake:['Rake dei conti diretti: il ricavo lordo come nel P&L.','Rake of direct accounts: gross revenue as in the P&L.'],ggr:['Giocato meno vincite e rimborsi dei conti diretti.','Stakes minus winnings and refunds of direct accounts.'],ngr:['Rake meno bonus dei conti diretti, prima di imposte e altri costi.','Rake minus bonuses of direct accounts, before taxes and other costs.'],bonus:['Bonus spesi dai conti diretti.','Bonuses spent by direct accounts.'],turn:['Totale puntate dei conti diretti.','Total stakes of direct accounts.']})[dirSt.met]; }
+const HG={map:null, lang:'', on:true, el:null, tip:null, tm:0, x:0, y:0, ttl:null};
+try{ HG.on=localStorage.getItem('mbt_help')!=='0'; }catch(e){}
+function hgTxt(e){ return e?String(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim():''; }
+function hgNorm(s, keepPar){
+  s=String(s||'').toLowerCase().replace(/[−–—]/g,'-').replace(/δ/g,'Δ').replace(/[’`]/g,"'").replace(/\s+/g,' ');
+  if(!keepPar) s=s.replace(/\([^)]*\)/g,' ');
+  s=s.replace(/\b(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]*\.? '?(20)?\d{2}\b/g,' ').replace(/\b\d{2}\/\d{2}(\/\d{4})?\b/g,' ');
+  s=s.replace(/[^\p{L}\p{N}%€#°Δ≈/.+&()'→ -]/gu,' ').replace(/\s+/g,' ').trim();
+  return s.replace(/^[-+/.' ]+|[-+/' ]+$/g,'').trim();
+}
+function hgBuild(){
+  const M={}, en=currentLang==='en';
+  const add=function(sc,k,v){ [hgNorm(k,true),hgNorm(k)].forEach(function(n,i){ if(n&&(i===0||!M[sc+':'+n])) M[sc+':'+n]=v; }); };
+  HG_DEF.forEach(function(d){ d[1].split('|').forEach(function(k){ add(d[0],k,d); if(en){ try{ const t=autoEn(k); if(t&&t!==k) add(d[0],t,d); const c=autoEn(k.charAt(0).toUpperCase()+k.slice(1)); if(c) add(d[0],c,d); }catch(e){} } }); });
+  ['it','en'].forEach(function(l){ Object.keys(PNL_HELP[l]).forEach(function(k){ add('pnl',k,['pnl',k,PNL_HELP.it[k]||'',PNL_HELP.en[k]||PNL_HELP.it[k]||'']); }); });
+  if(typeof RG_SIG!=='undefined') RG_SIG.forEach(function(s){ add('rg',s.n,['rg',s.n,s.d+' ('+s.f+').',s.d+' ('+s.f+').']); });
+  HG.map=M; HG.lang=currentLang;
+}
+function hgLook(label, scopes){
+  if(!label||label.length>90) return null; if(!HG.map||HG.lang!==currentLang) hgBuild();
+  const a=hgNorm(label,true), b=hgNorm(label); if(!a&&!b) return null;
+  for(const sc of scopes){ const d=(a&&HG.map[sc+':'+a])||(b&&HG.map[sc+':'+b]); if(d){ let t=d[currentLang==='en'?3:2]; if(typeof t==='function'){ try{ t=t(); }catch(e){ t=''; } } if(t) return t; } }
+  return null;
+}
+function hgScopes(el){
+  const T={overview:'home',affiliati:'aff',trend:'aff',categorie:'cat',operatori:'op',pnl:'pnl',kpi:'kpi',diretti:'dir',vip:'vip',rg:'rg',investimenti:'inv'}; let k='';
+  const home=el.closest('#home'); if(home){ let c=el; while(c.parentElement&&!c.classList.contains('chart-card')&&c!==home) c=c.parentElement; const b=c.querySelector&&c.querySelector('button[onclick^="homeGo"]'), m=b&&/homeGo(Aff)?\('([a-z]+)'/.exec(b.getAttribute('onclick')); if(m) k=m[1]?'affiliati':m[2]; }
+  else if(el.closest('#op-popup')) k='operatori'; else if(el.closest('#aff-popup')) k='affiliati';
+  else { const p=el.closest('.panel')||document.querySelector('.panel.active'); k=p?p.id.replace('tab-',''):''; }
+  const s=T[k]||k; return s?[s,'']:[''];
+}
+/* intestazioni di una colonna, dall'alto in basso, tenendo conto di colspan e rowspan */
+function hgHeads(table, col){
+  const g=[]; Array.from((table.tHead&&table.tHead.rows)||[]).forEach(function(r,i){ g[i]=g[i]||[]; let c=0; Array.from(r.cells).forEach(function(x){ while(g[i][c]) c++; for(let a=0;a<x.rowSpan;a++){ g[i+a]=g[i+a]||[]; for(let b=0;b<x.colSpan;b++) g[i+a][c+b]=x; } c+=x.colSpan; }); });
+  const o=[]; g.forEach(function(r){ const x=r[col]; if(x&&o.indexOf(x)<0) o.push(x); }); return o;
+}
+function hgCol(cell){ let c=0, p=cell.previousElementSibling; while(p){ c+=p.colSpan||1; p=p.previousElementSibling; } return c; }
+function hgHeadTxt(th){ return hgTxt(th).replace(/[▲▼↑↓⇅↕]/g,'').replace(/\s\?$/,'').trim(); }
+function hgRowLbl(tr){ const c=tr.cells[0]; if(!c) return ''; const f=c.querySelector('.aff-code,.rg-link'); let t=f?hgTxt(f):String(c.innerText||'').split('\n').map(function(x){ return x.trim(); }).filter(function(x){ return x&&!/^[▶▸▾▼?📊\s]+$/.test(x); })[0]||''; return t.replace(/^[▶▸▾▼−]\s*/,'').replace(/\s*\?$/,'').trim(); }
+const HG_ARROW={it:'▲▼ e percentuale colorata = variazione rispetto al periodo di confronto.',en:'▲▼ and coloured percentage = change vs the comparison period.'};
+/* cosa c'è sotto il mouse → {t titolo, d[] spiegazioni, c contesto} */
+function hgFind(el){
+  const scopes=hgScopes(el), out={t:'',d:[],c:''}, push=function(x){ if(x&&out.d.indexOf(x)<0) out.d.push(x); };
+  const cell=el.closest('td,th');
+  if(cell&&cell.closest('table')){
+    const tb=cell.closest('table'), tr=cell.parentElement, inHead=!!(tb.tHead&&tb.tHead.contains(cell));
+    const heads=inHead?[cell]:hgHeads(tb,hgCol(cell)); let col=inHead?hgCol(cell):0;
+    if(inHead){ let ri=tr.rowIndex; if(ri===0) heads[0]=cell; else { let c=-1; for(let k=0;k<200;k++){ const h=hgHeads(tb,k); if(!h.length) break; if(h.indexOf(cell)>=0){ c=k; break; } } if(c>=0){ const h=hgHeads(tb,c); heads.length=0; h.slice(0,h.indexOf(cell)+1).forEach(function(x){ heads.push(x); }); } } }
+    const path=heads.map(hgHeadTxt).filter(Boolean), sc=scopes.slice(); if(scopes[0]==='vip'&&/lifetime/i.test(path.slice(0,-1).join(' '))) sc.unshift('vip.lt');
+    const last=path[path.length-1]||'', dl=hgLook(last,sc); let dp=null, pl='';
+    for(let i=path.length-2;i>=0&&!dp;i--){ dp=hgLook(path[i],sc); pl=path[i]; }
+    if(inHead){ if(!dl&&!dp) return null; out.t=last; push(dl); if(dp) push(pl+': '+dp); return out; }
+    const rl=cell.cellIndex===0&&!last?hgTxt(cell):hgRowLbl(tr), dr=hgLook(rl,sc);
+    const sec=cell.closest('section[id]'); let ds=null;
+    if(sec&&cell.cellIndex>0){ if(sec.id==='dir-ggr') ds=HG_DIRM()[currentLang==='en'?1:0]; else if(sec.id==='dir-act') ds=dirSt.act==='p'?tL('Quota dei conti della coorte che gioca ancora nel mese della colonna.','Share of the cohort still playing in the column’s month.'):hgLook(tL('Conti attivi','Active accounts'),['dir']); }
+    if(cell.cellIndex===0&&dr){ out.t=rl; push(dr); return out; }
+    out.t=dl?last:(dp?pl:(dr?rl:(ds?hgHeadTxt(sec.firstElementChild):last)));
+    if(ds) push(ds); else { push(dl); if(dp&&dl) push(pl+': '+dp); else push(dp); }
+    if(dr) push((out.t===rl?'':rl+': ')+dr);
+    if(!out.d.length&&!(last&&rl&&cell.cellIndex>0)) return null;
+    const ctx=[]; path.filter(function(x){ return x!==out.t&&x!==pl; }).forEach(function(x){ ctx.push(x); }); if(cell.cellIndex>0&&rl&&rl!==out.t&&rl.length<60) ctx.unshift(rl);
+    out.c=ctx.join(' · '); if(/[▲▼]\s*[+−-]?\s*\d/.test(cell.textContent)) push(HG_ARROW[currentLang==='en'?'en':'it']);
+    return out;
+  }
+  let e=el; for(let i=0;i<6&&e&&!e.classList.contains('panel')&&e!==document.body;i++,e=e.parentElement){
+    if(e.tagName==='CANVAS'||e.tagName==='TABLE') return null;
+    const kl=e.classList.contains('kpi-card')&&e.querySelector('.kpi-label'); const lab=kl?hgHeadTxt(kl):null;
+    if(lab){ const d=hgLook(lab,scopes); if(!d) return null; out.t=lab; push(d); if(/[▲▼]\s*[+−-]?\s*\d/.test(e.textContent)) push(HG_ARROW[currentLang==='en'?'en':'it']); return out; }
+    const own=hgTxt(e); if(!own||own.length>260){ if(i>0) return null; continue; }
+    const f=e.firstElementChild, ft=f&&e.children.length>1?hgHeadTxt(f):'';
+    const d1=hgLook(own,scopes); if(d1&&!e.closest('button,.tab')){ out.t=own; push(d1); return out; }
+    if(ft&&!e.closest('button,.tab')){ const d2=hgLook(ft,scopes); if(d2){ out.t=ft; push(d2); if(/[▲▼]\s*[+−-]?\s*\d/.test(own)) push(HG_ARROW[currentLang==='en'?'en':'it']); return out; } }
+  }
+  return null;
+}
+function hgHide(){ clearTimeout(HG.tm); if(HG.tip) HG.tip.style.display='none'; if(HG.ttl){ HG.ttl.e.setAttribute('title',HG.ttl.t); HG.ttl=null; } HG.el=null; }
+function hgShow(el){
+  let r=null; try{ r=hgFind(el); }catch(e){ console.warn('[spiegazioni]',e); }
+  const te=el.closest('[title]'); let tt=te?te.getAttribute('title'):''; if(te&&r&&el.closest('td,th')&&!te.closest('td,th')) tt='';
+  if(!r&&!tt) return; if(tt){ HG.ttl={e:te,t:tt}; te.removeAttribute('title'); }
+  if(!HG.tip){ const d=document.createElement('div'); d.id='hg-tip'; d.setAttribute('data-noen','1'); d.setAttribute('role','tooltip');
+    d.style.cssText='position:fixed;z-index:9999;max-width:320px;padding:9px 12px;border-radius:9px;font-size:12px;line-height:1.45;background:#1e293b;color:#f1f5f9;border:1px solid rgba(148,163,184,.35);box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none;display:none'; document.body.appendChild(d); HG.tip=d; }
+  HG.tip.innerHTML=(r&&r.t?'<div style="font-weight:700;margin-bottom:3px">'+vipEsc(r.t)+'</div>':'')+(r?r.d.map(function(x){ return '<div style="margin-top:2px">'+vipEsc(x)+'</div>'; }).join(''):'')+
+    (tt?'<div style="margin-top:'+(r?4:0)+'px">'+vipEsc(tt)+'</div>':'')+(r&&r.c?'<div style="margin-top:5px;font-size:11px;color:#94a3b8">'+vipEsc(r.c)+'</div>':'');
+  HG.tip.style.display='block'; const w=HG.tip.offsetWidth, h=HG.tip.offsetHeight;
+  let x=HG.x+14, y=HG.y+18; if(x+w>innerWidth-8) x=Math.max(8,HG.x-w-10); if(y+h>innerHeight-8) y=Math.max(8,HG.y-h-12);
+  HG.tip.style.left=x+'px'; HG.tip.style.top=y+'px';
+}
+function hgBtn(){ const b=document.getElementById('hg-btn'); if(!b) return; b.style.opacity=HG.on?'1':'.55'; b.style.borderColor=HG.on?'var(--sky)':'var(--border)'; b.setAttribute('title',HG.on?tL('Spiegazioni al passaggio del mouse: attive. Clic per spegnerle.','Hover explanations: on. Click to turn off.'):tL('Spiegazioni al passaggio del mouse: spente. Clic per accenderle.','Hover explanations: off. Click to turn on.')); }
+function hgToggle(){ hgHide(); HG.on=!HG.on; try{ localStorage.setItem('mbt_help',HG.on?'1':'0'); }catch(e){} hgBtn(); showToast(HG.on?tL('Spiegazioni attive','Explanations on'):tL('Spiegazioni spente','Explanations off')); }
+(function(){
+  if(!window.matchMedia||!matchMedia('(hover:hover)').matches) return; /* telefono e tablet: niente mouse */
+  const b=document.createElement('button'); b.type='button'; b.id='hg-btn'; b.textContent='?'; b.setAttribute('data-noen','1'); b.onclick=hgToggle;
+  b.style.cssText='position:fixed;left:14px;bottom:14px;z-index:90;width:30px;height:30px;border-radius:50%;background:var(--navy2);color:var(--text);border:1px solid var(--sky);font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.3)';
+  document.body.appendChild(b); hgBtn();
+  document.addEventListener('mousemove',function(e){ HG.x=e.clientX; HG.y=e.clientY; },{passive:true});
+  document.addEventListener('mouseover',function(e){ const el=e.target; if(!el||!el.closest||el===HG.el) return; hgHide(); if(!HG.on&&!el.closest('#hg-btn')) return; if(el.closest('.pnl-help,#login-screen')) return; HG.el=el; HG.tm=setTimeout(function(){ if(HG.el===el&&el.isConnected) hgShow(el); },350); });
+  document.addEventListener('mouseleave',hgHide); ['scroll','mousedown','keydown'].forEach(function(k){ window.addEventListener(k,hgHide,true); });
+})();
 </script>
 </body>
 </html>
