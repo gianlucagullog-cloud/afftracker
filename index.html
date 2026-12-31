@@ -430,6 +430,11 @@ body.light .opm-up{color:#15803d}body.light .opm-dn{color:#dc2626}
 .dir-t tr.y td{border-top:1px solid var(--border2)}
 .dir-t td.x{background:rgba(148,163,184,.14)}
 .dir-t tr.s td{font-weight:800}
+.dir-stick thead th{position:sticky;top:0;z-index:3;background:var(--navy3);box-shadow:0 1px 0 var(--border2)}
+.dir-stick thead th:first-child{z-index:4;background:var(--navy3)}
+/* schermi larghi: l'intestazione si ferma sotto la barra del sito; stretti: la tabella scorre in un riquadro suo */
+@media(min-width:901px){.dir-stick{overflow:visible}.dir-stick thead th{top:56px}}
+@media(max-width:900px){.dir-stick{max-height:75vh;overflow:auto}}
 .dir-t tr.pm td{border-top:1px solid var(--border2);background:var(--navy3)}
 .dir-t tr.s2 td{color:var(--text3)}
 .dir-t .neg{color:#ef4444}
@@ -12816,7 +12821,7 @@ function dirProdCohort(c,types){
   Object.keys(P).sort().forEach(function(m){ if(m<c) return; const x=get(m); rake+=x[1]; bonus+=x[3]; if(m!==par) age[dirAge(c,m)]=x; });
   return {ftd:n, rake:rake, bonus:bonus, ret:function(a){ return age[a]?age[a][0]/n*100:null; }, cum:function(a){ let s=0; for(let i=0;i<=a;i++){ if(!age[i]) return null; s+=(age[i][1]-age[i][3])/n; } return s; }};
 }
-function dirSimpleTable(head,rows){ return '<div class="dir-wrap dir-l"><table class="dir-t"><thead><tr>'+head.map(function(x){ return '<th>'+x+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr'+(r.cls?' class="'+r.cls+'"':'')+'>'+r.v.map(function(x){ return '<td>'+x+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'; }
+function dirSimpleTable(head,rows,stick){ return '<div class="dir-wrap dir-l'+(stick?' dir-stick':'')+'"><table class="dir-t"><thead><tr>'+head.map(function(x){ return '<th>'+x+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr'+(r.cls?' class="'+r.cls+'"':'')+'>'+r.v.map(function(x){ return '<td>'+x+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'; }
 function dirWait(){ return '<div class="chart-card" style="padding:16px 20px;font-size:12.5px;color:var(--text3)">'+tL('Dati in preparazione: arrivano con il prossimo aggiornamento.','Data being prepared: it arrives with the next update.')+'</div>'; }
 function dirProdHtml(ms){
   const title=tL('Prodotto del primo mese','First month product'), sub=tL('Conti divisi per ciò che hanno giocato nel mese del primo deposito, seguiti nei mesi dopo. Retention e valore sono medie delle coorti alla stessa età, senza il mese in corso.','Accounts split by what they played in their first deposit month, then followed. Retention and value are cohort averages at the same age, excluding the current month.');
@@ -12833,7 +12838,7 @@ function dirProdHtml(ms){
     ms.slice().reverse().forEach(function(c){ const X={}; T.forEach(function(t){ X[t]=dirProdCohort(c,[t]); }); const A=dirProdCohort(c,null); if(!A) return;
       const row=function(l,o,cls){ return {cls:cls,v:[l].concat(o?[fn(o.ftd),pc(o.ftd/A.ftd*100),pc(o.ret(1)),pc(o.ret(3)),e0(o.cum(0)),e0(o.cum(3)),e0(o.cum(6)),o.rake>0?pc(o.bonus/o.rake*100):'—']:['—','—','—','—','—','—','—','—'])}; };
       rows.push(row(kpiMl(c)+' · '+tL('totale','total'),A,'s pm')); T.forEach(function(t){ rows.push(row('<span style="padding-left:12px;font-weight:600">'+nm(t)+'</span>',X[t],'')); }); });
-    det='<div style="margin-top:12px;font-size:12px;font-weight:700;margin-bottom:6px">'+tL('Mese per mese, dal più recente','Month by month, latest first')+'</div>'+dirSimpleTable([tL('Mese FTD','FTD month')].concat(HD),rows)+
+    det='<div style="margin-top:12px;font-size:12px;font-weight:700;margin-bottom:6px">'+tL('Mese per mese, dal più recente','Month by month, latest first')+'</div>'+dirSimpleTable([tL('Mese FTD','FTD month')].concat(HD),rows,true)+
       '<div style="font-size:11px;color:var(--text3);margin-top:6px">'+tL('«—» = il mese non è ancora arrivato a quell’età, o l’età cade nel mese in corso. Il totale comprende anche i pochi conti che nel primo mese non avevano giocato, quindi nei mesi dopo può superare la somma dei gruppi. Sui singoli mesi i gruppi sono piccoli: poche vincite possono spostare molto il valore.','“—” = the month has not reached that age yet, or the age falls in the current month. The total also includes the few accounts that did not play in the first month, so in later months it can exceed the sum of the groups. Single-month groups are small: a few big wins can move the value a lot.')+'</div>'; }
   return kpiSec('dir-prod',title,sub,main+det+'<div style="font-size:11px;color:var(--text3);margin-top:8px">'+tL('Valore = rake meno bonus, cumulato dal primo deposito, prima di imposte e altri costi. Scommesse comprende i virtuali; casinò comprende live, poker e bingo. In verde il valore più alto. Chi ha depositato ma non ha giocato nel primo mese non è in nessun gruppo.','Value = rake minus bonus, cumulative since first deposit, before taxes and other costs. Betting includes virtuals; casino includes live, poker and bingo. Highest value in green. Accounts that deposited but did not play in the first month are in no group.')+'</div>');
 }
