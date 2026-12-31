@@ -12852,17 +12852,10 @@ function renderDiretti(){
   el.innerHTML=h;
   el.querySelectorAll('.dir-wrap').forEach(function(w){ w.scrollLeft=w.scrollWidth; }); /* schermi stretti: si parte dai mesi più recenti */
 }
-/* ── 🧠 UTENTI DIRETTI · ANALISI AI (analista / CFO / CEO): analisi pronte per ruolo + domande libere.
+/* ── 🧠 UTENTI DIRETTI · ANALISI AI: un solo analista, un'analisi divisa per argomento (Finance, CEO, CRM) + domande libere.
    A Claude vanno solo dati aggregati per coorte e mese (nessun conto singolo) con gli indicatori già calcolati;
    il P&L (marketing, FTD) si aggiunge solo se l'utente può vedere la scheda P&L. La conversazione resta in memoria: si perde ricaricando. ── */
-const DIR_AI_ROLES={
-  all:{i:'🧠',n:['Analisi completa','Full analysis']},
-  an:{i:'📊',n:['Analista','Analyst']},
-  cfo:{i:'💶',n:['CFO','CFO']},
-  ceo:{i:'🧭',n:['CEO','CEO']}
-};
-let dirAi={open:false, msgs:[], busy:false, err:'', draft:'', role:'all'};
-function dirAiRoleN(r){ const x=DIR_AI_ROLES[r]; return x.i+' '+tL(x.n[0],x.n[1]); }
+let dirAi={open:false, msgs:[], busy:false, err:'', draft:''};
 function dirAiData(){
   const r0=function(x){ return x===null||x===undefined||!isFinite(x)?null:Math.round(x); }, r1=function(x){ return x===null||x===undefined||!isFinite(x)?null:Math.round(x*10)/10; };
   const D=dirD, ms=D.months.slice().sort(), last=ms[ms.length-1];
@@ -12885,18 +12878,13 @@ function dirAiData(){
 }
 function dirAiSys(){
   return [{type:'text', cache_control:{type:'ephemeral'}, text:
-    'Sei il consulente finanziario e strategico interno di Marathonbet Italia (bookmaker online con concessione ADM). Lavori sugli UTENTI DIRETTI: conti registrati direttamente sul sito marathonbet.it, senza affiliato (nessuna commissione di affiliazione su di loro). Chi ti legge è il country manager. A seconda della richiesta ragioni da analista, da CFO o da CEO.\n\n'+
+    'Sei il consulente finanziario e strategico interno di Marathonbet Italia (bookmaker online con concessione ADM). Lavori sugli UTENTI DIRETTI: conti registrati direttamente sul sito marathonbet.it, senza affiliato (nessuna commissione di affiliazione su di loro). Chi ti legge è il country manager. Sei un solo analista che guarda gli stessi dati da tre punti di vista: Finance (margini, bonus, valore per FTD, payback, rischi), CEO (direzione, priorità, dove investire) e CRM (retention, riattivazione, uso dei bonus per coorte). Le tre letture devono essere coerenti tra loro e non ripetersi. Alle domande libere rispondi dal punto di vista più adatto.\n\n'+
     'Definizioni. Importi in euro. FTD = conti della coorte attivi nel mese del primo deposito. M0 = mese del primo deposito, M1 = mese dopo, e così via. Attivi = conti con almeno una giocata nel mese. Rake = GGR secondo il P&L ed è la misura principale; "ggr" = giocato − vinto. "rake_meno_bonus" non toglie imposte, costi PSP, provider o marketing. "totale_diretti_per_mese" comprende anche le coorti precedenti e i conti senza primo deposito. La curva media per età esclude il mese parziale.\n\n'+
     'Regole. Usa solo i numeri forniti, preferendo gli indicatori già calcolati; se fai un calcolo tuo mostralo. Se il mese in corso è parziale dillo e non confrontarlo come se fosse intero; la proiezione lineare è solo indicativa. Le coorti con pochi FTD o i mesi con rake negativo possono dipendere da poche vincite: segnalalo invece di trarne tendenze. Il marketing e gli FTD in "pnl_societa" riguardano tutta la società, non solo i diretti: un costo per FTD o un payback calcolato da lì è una stima, dillo sempre. Distingui i fatti dalle ipotesi: i dati non dicono perché un numero si è mosso, quindi indica le cause come ipotesi da verificare. Non proporre incentivi a giocatori in difficoltà e ricorda che i consigli commerciali devono rispettare i limiti ADM su pubblicità e gioco responsabile. Se un dato manca, dillo.\n\n'+
     'Stile. Parti dalla conclusione. Frasi brevi, numeri in formato italiano, tabelle markdown piccole (massimo 5 colonne) quando aiutano.'+(currentLang==='en'?' Answer in English.':' Rispondi in italiano.')+
     '\n\n=== DATI ===\n'+JSON.stringify(dirAiData())}];
 }
-const DIR_AI_ASK={
-  all:'Fammi l\'analisi completa degli utenti diretti, massimo 650 parole, con queste sezioni:\n## In sintesi\nTre righe: come va, il problema principale, la decisione più importante.\n## 📊 Analista\nAndamento di rake, attivi e nuovi FTD; retention e valore per FTD delle coorti recenti rispetto alla curva media; coorti migliori e peggiori; anomalie.\n## 💶 CFO\nQualità dei ricavi: peso dei bonus sul rake, dipendenza dalle coorti nuove rispetto alle vecchie, volatilità; valore per FTD e, se c\'è il P&L, stima del payback; rischi con importo in euro.\n## 🧭 CEO\n4–5 decisioni in ordine di impatto: azione, area responsabile, impatto atteso stimato in euro al mese con il calcolo, scadenza. Poi 3 KPI con il valore obiettivo.',
-  an:'Ragiona da analista senior, massimo 400 parole. Analizza ultimo mese chiuso e mese in corso rispetto ai mesi precedenti (rake, attivi, nuovi FTD, rake per attivo), la retention M1–M3 delle coorti recenti rispetto alla media, le coorti migliori e peggiori per valore per FTD e le anomalie da verificare.',
-  cfo:'Ragiona da CFO, massimo 400 parole. Valuta la qualità economica degli utenti diretti: bonus sul rake e dove rende o si spreca, valore cumulato per FTD al netto dei bonus, quanto rake arriva dalle coorti vecchie e quanto dalle nuove, volatilità, stima del costo per FTD e del payback se c\'è il P&L (con i limiti della stima). Chiudi con 3 rischi quantificati in euro e 3 interventi sul margine.',
-  ceo:'Ragiona da CEO, massimo 350 parole. Dimmi se il canale diretto sta crescendo in modo sano, se conviene investire di più in acquisizione o in retention e perché, le 4 decisioni da prendere adesso (azione, responsabile, impatto stimato, scadenza), 3 KPI con il valore obiettivo e una frase pronta da dire alla casa madre.'
-};
+const DIR_AI_ASK='Analizza gli utenti diretti, massimo 650 parole, con queste sezioni:\n## In sintesi\nTre righe: come va (ultimo mese chiuso rispetto ai precedenti e mese in corso), il problema principale, la decisione più importante.\n## 💶 Finance\nAndamento di rake e attivi; peso dei bonus sul rake; valore per FTD al netto dei bonus delle coorti recenti rispetto alla curva media; quanto rake arriva da coorti vecchie e nuove; stima del payback se c\'è il P&L, con i suoi limiti; 2 rischi in euro.\n## 🧭 CEO\nIl canale cresce in modo sano? Conviene spingere su acquisizione o retention, e perché. 3 decisioni in ordine di impatto: azione, responsabile, impatto stimato in euro al mese con il calcolo, scadenza.\n## 💌 CRM\nRetention M1–M3 delle coorti recenti rispetto alla media; dove si perdono più conti; quali coorti riattivare o proteggere per prime, con numero di conti e valore; dove il bonus rende e dove si spreca; 3 azioni CRM concrete con il KPI da misurare e il valore obiettivo.';
 /* markdown di Claude con tabelle: le celle passano da vipMd, che fa l'escape */
 function dirAiMd(t){
   const L=String(t||'').split('\n'); let h='', buf=[];
@@ -12914,9 +12902,9 @@ function dirAiMd(t){
 function dirAiToggle(){ dirAi.open=!dirAi.open; dirAiRender(); }
 function dirAiClear(){ if(dirAi.busy) return; dirAi.msgs=[]; dirAi.err=''; dirAiRender(); }
 function dirAiKey(e){ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); dirAiSend(); } }
-function dirAiAsk(role){ dirAiRun(DIR_AI_ASK[role], dirAiRoleN(role), role); }
-function dirAiSend(){ const q=(dirAi.draft||'').trim(); if(!q||dirAi.busy) return; dirAi.draft=''; dirAiRun(q, null, null); }
-async function dirAiRun(q, label, role){
+function dirAiAsk(){ dirAiRun(DIR_AI_ASK, '🧠 '+tL('Analisi: Finance, CEO, CRM','Analysis: Finance, CEO, CRM')); }
+function dirAiSend(){ const q=(dirAi.draft||'').trim(); if(!q||dirAi.busy) return; dirAi.draft=''; dirAiRun(q, null); }
+async function dirAiRun(q, label){
   if(dirAi.busy||!dirD) return;
   const S=dirAi; S.msgs.push({role:'user', content:q, label:label}); S.busy=true; S.err=''; S.open=true; dirAiRender(true);
   try{
@@ -12935,7 +12923,7 @@ function dirAiRender(scroll){
   const S=dirAi, dis=S.busy?' disabled':'';
   const hdr='<div onclick="if(event.target.closest(\'button\'))return;dirAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
     '<div style="flex:1;min-width:220px"><div style="font-size:15px;font-weight:800;letter-spacing:.06em">🧠 '+tL('ANALISI AI','AI ANALYSIS')+' <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· '+tL('Utenti diretti','Direct users')+'</span></div>'+
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+tL('Analista, CFO e CEO sui dati delle coorti: analisi pronte e domande libere','Analyst, CFO and CEO on cohort data: ready-made analyses and free questions')+'</div></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+tL('Un analista sui dati delle coorti: Finance, CEO e CRM, più domande libere','One analyst on cohort data: Finance, CEO and CRM, plus free questions')+'</div></div>'+
     '<button type="button" class="header-btn" onclick="dirAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(S.open?tL('Chiudi','Close')+' ▲':tL('Apri l\'analisi','Open analysis')+' ▼')+'</button></div>';
   let b='';
   if(S.open){
@@ -12944,7 +12932,7 @@ function dirAiRender(scroll){
         :'<div style="font-size:13px;line-height:1.55">'+dirAiMd(m.content)+'</div>'; }).join('')+
       (S.busy?'<div style="font-size:12px;color:var(--text3)">⏳ '+tL('Claude sta guardando i numeri…','Claude is looking at the numbers…')+'</div>':'');
     b='<div style="padding:14px 18px 16px;border-top:1px solid var(--border)">'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+Object.keys(DIR_AI_ROLES).map(function(r){ return '<button type="button" class="header-btn" onclick="dirAiAsk(\''+r+'\')"'+dis+'>'+dirAiRoleN(r)+'</button>'; }).join('')+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+'<button type="button" class="header-btn" style="font-weight:700" onclick="dirAiAsk()"'+dis+'>🧠 '+(S.msgs.length?tL('Rianalizza','Analyse again'):tL('Analizza','Analyse'))+'</button>'+
         (S.msgs.length&&!S.busy?'<button type="button" class="header-btn" style="margin-left:auto" onclick="dirAiClear()">'+tL('Nuova conversazione','New conversation')+'</button>':'')+'</div>'+
       (log?'<div id="dir-ai-log" style="display:flex;flex-direction:column;gap:12px;max-height:560px;overflow:auto;margin-top:14px;padding-right:6px;position:relative">'+log+'</div>':'')+
       (S.err?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(S.err)+'</div>':'')+
