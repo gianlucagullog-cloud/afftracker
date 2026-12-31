@@ -622,6 +622,7 @@ body.light .opm-up{color:#15803d}body.light .opm-dn{color:#dc2626}
 
   <!-- UTENTI DIRETTI -->
   <div id="tab-diretti" class="panel">
+    <div id="dir-ai"></div>
     <div id="dir-root"></div>
   </div>
 
@@ -12815,6 +12816,7 @@ function dirMonths(){ const last=dirD.months[dirD.months.length-1], o=[]; for(le
 function dirSum(ms,M,f){ return ms.reduce(function(s,c){ return s+(M.c[c]?f(M.c[c]):0); },0); }
 function renderDiretti(){
   const el=document.getElementById('dir-root'); if(!el) return;
+  dirAiRender();
   const btn=isAdminUser?'<button type="button" class="header-btn" onclick="dirSync()"'+(dirBusy?' disabled':'')+'>'+(dirBusy?'⏳ ':'↻ ')+tL('Aggiorna ora','Update now')+'</button>':'';
   const msg=dirMsg?'<div style="font-size:12px;color:var(--text3);margin-top:8px">'+kpiE(dirMsg)+'</div>':'';
   if(dirErr||!dirD){ el.innerHTML='<div class="chart-card" style="padding:22px">'+(dirErr?'<div style="color:#f87171">'+tL('Dati non caricati: ','Data not loaded: ')+kpiE(dirErr)+'</div>':'<div style="color:var(--text3);font-size:13px;margin-bottom:12px">'+tL('Nessun dato ancora: arrivano con la sincronizzazione delle 5:00.','No data yet: it arrives with the 5:00 sync.')+'</div>'+btn)+msg+'</div>'; return; }
@@ -12849,6 +12851,111 @@ function renderDiretti(){
   h+='<div style="font-size:11.5px;color:var(--text3);line-height:1.6">'+tL('«Tutti i diretti» comprende anche le coorti precedenti a quella scelta e i conti senza primo deposito. Ogni giorno si ricalcolano il mese in corso e quello precedente.','"All direct users" also includes cohorts before the selected one and accounts without a first deposit. The current and previous months are recalculated daily.')+'</div>';
   el.innerHTML=h;
   el.querySelectorAll('.dir-wrap').forEach(function(w){ w.scrollLeft=w.scrollWidth; }); /* schermi stretti: si parte dai mesi più recenti */
+}
+/* ── 🧠 UTENTI DIRETTI · ANALISI AI (analista / CFO / CEO): analisi pronte per ruolo + domande libere.
+   A Claude vanno solo dati aggregati per coorte e mese (nessun conto singolo) con gli indicatori già calcolati;
+   il P&L (marketing, FTD) si aggiunge solo se l'utente può vedere la scheda P&L. La conversazione resta in memoria: si perde ricaricando. ── */
+const DIR_AI_ROLES={
+  all:{i:'🧠',n:['Analisi completa','Full analysis']},
+  an:{i:'📊',n:['Analista','Analyst']},
+  cfo:{i:'💶',n:['CFO','CFO']},
+  ceo:{i:'🧭',n:['CEO','CEO']}
+};
+let dirAi={open:false, msgs:[], busy:false, err:'', draft:'', role:'all'};
+function dirAiRoleN(r){ const x=DIR_AI_ROLES[r]; return x.i+' '+tL(x.n[0],x.n[1]); }
+function dirAiData(){
+  const r0=function(x){ return x===null||x===undefined||!isFinite(x)?null:Math.round(x); }, r1=function(x){ return x===null||x===undefined||!isFinite(x)?null:Math.round(x*10)/10; };
+  const D=dirD, ms=D.months.slice().sort(), last=ms[ms.length-1];
+  const dim=new Date(Date.UTC(+last.slice(0,4),+last.slice(5,7),0)).getUTCDate(), day=+D.asOf.slice(8,10), partial=last===D.asOf.slice(0,7)&&day<dim;
+  const cell=function(x){ return {attivi:x[0], rake:r0(x[1]), ggr:r0(x[2]), bonus:r0(x[3]), giocato:r0(x[4]), rake_meno_bonus:r0(x[1]-x[3]), bonus_pct_rake:x[1]>0?r1(x[3]/x[1]*100):null, rake_per_attivo:x[0]?r1(x[1]/x[0]):null}; };
+  const mesi={}, coorti={}, eta={};
+  ms.forEach(function(m){ const M=D.m[m]; if(!M) return;
+    const o=cell(M.tot), nw=M.c[m]; o.nuovi_ftd_attivi=nw?nw[0]:0; o.rake_nuovi=nw?r0(nw[1]):0; o.rake_coorti_precedenti=r0(M.tot[1]-(nw?nw[1]:0));
+    if(m===last&&partial){ o.parziale='dati 1–'+day+' su '+dim+' giorni'; o.proiezione_lineare_mese={rake:r0(M.tot[1]/day*dim), ggr:r0(M.tot[2]/day*dim), bonus:r0(M.tot[3]/day*dim), giocato:r0(M.tot[4]/day*dim)}; }
+    mesi[m]=o; });
+  ms.forEach(function(c){ const M0=D.m[c]&&D.m[c].c[c]; if(!M0||!M0[0]) return; const n=M0[0]; let cr=0, cb=0, ct=0; const per=[];
+    ms.filter(function(m){ return m>=c&&D.m[m]; }).forEach(function(m){ const x=D.m[m].c[c]||[0,0,0,0,0], a=dirAge(c,m), par=m===last&&partial; cr+=x[1]; cb+=x[3]; ct+=x[4];
+      per.push({eta:'M'+a, mese:m, attivi:x[0], retention_pct:r1(x[0]/n*100), rake:r0(x[1]), bonus:r0(x[3]), rake_cumulato_per_ftd:r1(cr/n), rake_meno_bonus_cumulato_per_ftd:r1((cr-cb)/n), parziale:par||undefined});
+      if(!par){ const e=eta[a]||(eta[a]={coorti:0,ftd:0,att:0,rake:0,bonus:0}); e.coorti++; e.ftd+=n; e.att+=x[0]; e.rake+=x[1]; e.bonus+=x[3]; } });
+    coorti[c]={ftd:n, rake_totale:r0(cr), bonus_totale:r0(cb), giocato_totale:r0(ct), rake_meno_bonus_per_ftd:r1((cr-cb)/n), mesi:per}; });
+  const curva=[]; Object.keys(eta).map(Number).sort(function(a,b){ return a-b; }).forEach(function(a){ const e=eta[a]; curva.push({eta:'M'+a, coorti:e.coorti, retention_media_pct:r1(e.att/e.ftd*100), rake_medio_per_ftd:r1(e.rake/e.ftd), rake_meno_bonus_medio_per_ftd:r1((e.rake-e.bonus)/e.ftd)}); });
+  let pnl=null;
+  if(homeTabOk('pnl')){ const o={}; pnlMonths().forEach(function(m){ if(m<ms[0]) return; const v=function(l){ return r0(pnlVal(m,'TOTAL','TOTAL','actuals',l)); }; const x={marketing:v('Marketing'), ftd_totali:v('FTD'), rake_totale:v('GGR/Rake'), ebitda:v('EBITDA')}; if(x.rake_totale!==null) o[m]=x; }); if(Object.keys(o).length) pnl=o; }
+  return {dati_fino_al:D.asOf, mese_in_corso_parziale:partial?last:null, aliquota_imposta_gioco_stimata_sul_rake:KPI_TAX, totale_diretti_per_mese:mesi, coorti_per_mese_primo_deposito:coorti, curva_media_per_eta_della_coorte:curva, pnl_societa:pnl};
+}
+function dirAiSys(){
+  return [{type:'text', cache_control:{type:'ephemeral'}, text:
+    'Sei il consulente finanziario e strategico interno di Marathonbet Italia (bookmaker online con concessione ADM). Lavori sugli UTENTI DIRETTI: conti registrati direttamente sul sito marathonbet.it, senza affiliato (nessuna commissione di affiliazione su di loro). Chi ti legge è il country manager. A seconda della richiesta ragioni da analista, da CFO o da CEO.\n\n'+
+    'Definizioni. Importi in euro. FTD = conti della coorte attivi nel mese del primo deposito. M0 = mese del primo deposito, M1 = mese dopo, e così via. Attivi = conti con almeno una giocata nel mese. Rake = GGR secondo il P&L ed è la misura principale; "ggr" = giocato − vinto. "rake_meno_bonus" non toglie imposte, costi PSP, provider o marketing. "totale_diretti_per_mese" comprende anche le coorti precedenti e i conti senza primo deposito. La curva media per età esclude il mese parziale.\n\n'+
+    'Regole. Usa solo i numeri forniti, preferendo gli indicatori già calcolati; se fai un calcolo tuo mostralo. Se il mese in corso è parziale dillo e non confrontarlo come se fosse intero; la proiezione lineare è solo indicativa. Le coorti con pochi FTD o i mesi con rake negativo possono dipendere da poche vincite: segnalalo invece di trarne tendenze. Il marketing e gli FTD in "pnl_societa" riguardano tutta la società, non solo i diretti: un costo per FTD o un payback calcolato da lì è una stima, dillo sempre. Distingui i fatti dalle ipotesi: i dati non dicono perché un numero si è mosso, quindi indica le cause come ipotesi da verificare. Non proporre incentivi a giocatori in difficoltà e ricorda che i consigli commerciali devono rispettare i limiti ADM su pubblicità e gioco responsabile. Se un dato manca, dillo.\n\n'+
+    'Stile. Parti dalla conclusione. Frasi brevi, numeri in formato italiano, tabelle markdown piccole (massimo 5 colonne) quando aiutano.'+(currentLang==='en'?' Answer in English.':' Rispondi in italiano.')+
+    '\n\n=== DATI ===\n'+JSON.stringify(dirAiData())}];
+}
+const DIR_AI_ASK={
+  all:'Fammi l\'analisi completa degli utenti diretti, massimo 650 parole, con queste sezioni:\n## In sintesi\nTre righe: come va, il problema principale, la decisione più importante.\n## 📊 Analista\nAndamento di rake, attivi e nuovi FTD; retention e valore per FTD delle coorti recenti rispetto alla curva media; coorti migliori e peggiori; anomalie.\n## 💶 CFO\nQualità dei ricavi: peso dei bonus sul rake, dipendenza dalle coorti nuove rispetto alle vecchie, volatilità; valore per FTD e, se c\'è il P&L, stima del payback; rischi con importo in euro.\n## 🧭 CEO\n4–5 decisioni in ordine di impatto: azione, area responsabile, impatto atteso stimato in euro al mese con il calcolo, scadenza. Poi 3 KPI con il valore obiettivo.',
+  an:'Ragiona da analista senior, massimo 400 parole. Analizza ultimo mese chiuso e mese in corso rispetto ai mesi precedenti (rake, attivi, nuovi FTD, rake per attivo), la retention M1–M3 delle coorti recenti rispetto alla media, le coorti migliori e peggiori per valore per FTD e le anomalie da verificare.',
+  cfo:'Ragiona da CFO, massimo 400 parole. Valuta la qualità economica degli utenti diretti: bonus sul rake e dove rende o si spreca, valore cumulato per FTD al netto dei bonus, quanto rake arriva dalle coorti vecchie e quanto dalle nuove, volatilità, stima del costo per FTD e del payback se c\'è il P&L (con i limiti della stima). Chiudi con 3 rischi quantificati in euro e 3 interventi sul margine.',
+  ceo:'Ragiona da CEO, massimo 350 parole. Dimmi se il canale diretto sta crescendo in modo sano, se conviene investire di più in acquisizione o in retention e perché, le 4 decisioni da prendere adesso (azione, responsabile, impatto stimato, scadenza), 3 KPI con il valore obiettivo e una frase pronta da dire alla casa madre.'
+};
+/* markdown di Claude con tabelle: le celle passano da vipMd, che fa l'escape */
+function dirAiMd(t){
+  const L=String(t||'').split('\n'); let h='', buf=[];
+  const flush=function(){ if(buf.length){ h+=vipMd(buf.join('\n')); buf=[]; } };
+  const cells=function(l){ return l.trim().replace(/^\||\|$/g,'').split('|').map(function(c){ return vipEsc(c.trim()).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'); }); };
+  for(let i=0;i<L.length;i++){
+    if(/^\s*\|.*\|\s*$/.test(L[i]) && /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(L[i+1]||'')){
+      flush(); const hd=cells(L[i]); i+=2; const rows=[]; while(i<L.length && /^\s*\|.*\|\s*$/.test(L[i])) rows.push(cells(L[i++])); i--;
+      h+='<div style="overflow-x:auto;margin:8px 0"><table style="width:auto;min-width:50%"><thead><tr>'+hd.map(function(c,k){ return '<th'+(k?' class="th-num"':'')+'>'+c+'</th>'; }).join('')+'</tr></thead><tbody>'+
+        rows.map(function(r){ return '<tr>'+r.map(function(c,k){ return '<td'+(k?' class="td-num"':'')+'>'+c+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>';
+    } else if(/^\s*-{3,}\s*$/.test(L[i])) flush(); else buf.push(L[i]);
+  }
+  flush(); return h;
+}
+function dirAiToggle(){ dirAi.open=!dirAi.open; dirAiRender(); }
+function dirAiClear(){ if(dirAi.busy) return; dirAi.msgs=[]; dirAi.err=''; dirAiRender(); }
+function dirAiKey(e){ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); dirAiSend(); } }
+function dirAiAsk(role){ dirAiRun(DIR_AI_ASK[role], dirAiRoleN(role), role); }
+function dirAiSend(){ const q=(dirAi.draft||'').trim(); if(!q||dirAi.busy) return; dirAi.draft=''; dirAiRun(q, null, null); }
+async function dirAiRun(q, label, role){
+  if(dirAi.busy||!dirD) return;
+  const S=dirAi; S.msgs.push({role:'user', content:q, label:label}); S.busy=true; S.err=''; S.open=true; dirAiRender(true);
+  try{
+    let hist=S.msgs.slice(-21); if(hist[0].role!=='user') hist=hist.slice(1);
+    const j=await claudeApi({model:VIP_AI.model, max_tokens:4000, thinking:{type:'between_tools'}, system:dirAiSys(), messages:hist.map(function(m){ return {role:m.role, content:m.content}; })});
+    let txt=(j.content||[]).filter(function(c){ return c.type==='text'; }).map(function(c){ return c.text; }).join('\n').trim();
+    if(!txt) throw new Error(tL('risposta vuota','empty answer'));
+    if(j.stop_reason==='max_tokens') txt+='\n\n'+tL('(Risposta interrotta per lunghezza: scrivi "continua".)','(Answer cut for length: type "continue".)');
+    S.msgs.push({role:'assistant', content:txt});
+  }catch(e){ S.msgs.pop(); if(!label) S.draft=q; S.err=tL('Errore dall\'API Claude: ','Claude API error: ')+(e.message||e); }
+  S.busy=false; dirAiRender(true);
+}
+function dirAiRender(scroll){
+  const el=document.getElementById('dir-ai'); if(!el) return;
+  if(!dirD||!aiEnabled()){ el.innerHTML=''; return; }
+  const S=dirAi, dis=S.busy?' disabled':'';
+  const hdr='<div onclick="if(event.target.closest(\'button\'))return;dirAiToggle()" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;cursor:pointer;user-select:none;background:linear-gradient(90deg,rgba(129,140,248,.14),rgba(56,189,248,.06))">'+
+    '<div style="flex:1;min-width:220px"><div style="font-size:15px;font-weight:800;letter-spacing:.06em">🧠 '+tL('ANALISI AI','AI ANALYSIS')+' <span style="font-weight:600;letter-spacing:0;font-size:12px;color:var(--text3)">· '+tL('Utenti diretti','Direct users')+'</span></div>'+
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+tL('Analista, CFO e CEO sui dati delle coorti: analisi pronte e domande libere','Analyst, CFO and CEO on cohort data: ready-made analyses and free questions')+'</div></div>'+
+    '<button type="button" class="header-btn" onclick="dirAiToggle()" style="border-color:#818cf8;font-weight:700;padding:8px 16px;background:rgba(129,140,248,.18)">'+(S.open?tL('Chiudi','Close')+' ▲':tL('Apri l\'analisi','Open analysis')+' ▼')+'</button></div>';
+  let b='';
+  if(S.open){
+    const log=S.msgs.map(function(m){ return m.role==='user'
+        ?'<div class="dir-ai-q" style="align-self:flex-end;max-width:85%;background:rgba(129,140,248,.15);border:1px solid rgba(129,140,248,.35);border-radius:10px;padding:8px 12px;font-size:13px;white-space:pre-wrap">'+vipEsc(m.label||m.content)+'</div>'
+        :'<div style="font-size:13px;line-height:1.55">'+dirAiMd(m.content)+'</div>'; }).join('')+
+      (S.busy?'<div style="font-size:12px;color:var(--text3)">⏳ '+tL('Claude sta guardando i numeri…','Claude is looking at the numbers…')+'</div>':'');
+    b='<div style="padding:14px 18px 16px;border-top:1px solid var(--border)">'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+Object.keys(DIR_AI_ROLES).map(function(r){ return '<button type="button" class="header-btn" onclick="dirAiAsk(\''+r+'\')"'+dis+'>'+dirAiRoleN(r)+'</button>'; }).join('')+
+        (S.msgs.length&&!S.busy?'<button type="button" class="header-btn" style="margin-left:auto" onclick="dirAiClear()">'+tL('Nuova conversazione','New conversation')+'</button>':'')+'</div>'+
+      (log?'<div id="dir-ai-log" style="display:flex;flex-direction:column;gap:12px;max-height:560px;overflow:auto;margin-top:14px;padding-right:6px;position:relative">'+log+'</div>':'')+
+      (S.err?'<div style="font-size:12px;color:#f87171;margin-top:10px">'+vipEsc(S.err)+'</div>':'')+
+      '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:14px"><textarea id="dir-ai-q" rows="2" class="tbl-search" style="flex:1;width:auto;resize:vertical;min-height:44px;font-size:13px;padding:8px 10px" placeholder="'+tL('Fai una domanda, es. «Quale coorte rende di più al netto dei bonus?»','Ask a question, e.g. “Which cohort earns the most net of bonuses?”')+'" onkeydown="dirAiKey(event)" oninput="dirAi.draft=this.value"'+dis+'>'+vipEsc(S.draft)+'</textarea>'+
+        '<button type="button" class="header-btn" onclick="dirAiSend()"'+dis+'>'+tL('Invia','Send')+'</button></div>'+
+      '<div style="font-size:10.5px;color:var(--text3);margin-top:8px">'+tL('Ad Anthropic vanno solo dati aggregati per coorte e mese'+(homeTabOk('pnl')?', più marketing, FTD, rake ed EBITDA del P&L':'')+'; nessun conto singolo. Verifica i numeri prima di decidere.','Only data aggregated by cohort and month is sent to Anthropic'+(homeTabOk('pnl')?', plus marketing, FTD, rake and EBITDA from the P&L':'')+'; no single accounts. Check the numbers before deciding.')+'</div></div>';
+  }
+  const old=document.getElementById('dir-ai-log'), top=old?old.scrollTop:0;
+  el.innerHTML='<div class="chart-card" style="padding:0;overflow:hidden;margin-bottom:16px;border:1px solid rgba(129,140,248,.5);border-left:4px solid #818cf8">'+hdr+b+'</div>';
+  const nl=document.getElementById('dir-ai-log');
+  if(nl){ if(scroll){ const q=nl.querySelectorAll('.dir-ai-q'); nl.scrollTop=q.length?q[q.length-1].offsetTop:0; } else nl.scrollTop=top; }
 }
 function dirExport(){
   const ms=dirMonths(), k=dirSt.met, name=dirMets().find(function(x){ return x[0]===k; })[1], rows=[], eurRows=[];
